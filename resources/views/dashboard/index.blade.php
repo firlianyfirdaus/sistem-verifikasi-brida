@@ -4,390 +4,209 @@
 
 @section('content')
 
-<div class="space-y-6">
+@if(Auth::user()->hasRole('Inovator'))
+    <div class="space-y-6">
 
-    {{-- =====================================================
-        PAGE HEADER
-    ====================================================== --}}
-    <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-
-        <div>
-
-            <h1 class="text-2xl font-semibold text-slate-900">
-                Dashboard
-            </h1>
-
-            <p class="mt-1 text-sm text-slate-500">
-                Selamat datang di Sistem Verifikator Dokumen BRIDA Kota Makassar.
-            </p>
-
-        </div>
-
-        {{-- Upload Button --}}
-        <a
-            href="#"
-            class="inline-flex items-center justify-center rounded-lg
-                   bg-[#C62828] px-4 py-2.5
-                   text-sm font-medium text-white
-                   hover:bg-[#8E1B1B]
-                   transition"
-        >
-            + Upload Dokumen
-        </a>
-
-    </div>
-
-
-    {{-- =====================================================
-        SUMMARY CARDS
-    ====================================================== --}}
-    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-
-        {{-- Total Dokumen --}}
-        <div class="rounded-xl border border-slate-200 bg-white p-5">
-
-            <p class="text-sm text-slate-500">
-                Total Dokumen
-            </p>
-
-            <p class="mt-2 text-2xl font-semibold text-slate-900">
-                24
-            </p>
-
-            <p class="mt-1 text-xs text-slate-400">
-                Seluruh dokumen yang diunggah
-            </p>
-
-        </div>
-
-
-        {{-- Menunggu Verifikasi --}}
-        <div class="rounded-xl border border-slate-200 bg-white p-5">
-
-            <p class="text-sm text-slate-500">
-                Menunggu Verifikasi
-            </p>
-
-            <p class="mt-2 text-2xl font-semibold text-slate-900">
-                8
-            </p>
-
-            <p class="mt-1 text-xs text-slate-400">
-                Sedang menunggu pemeriksaan
-            </p>
-
-        </div>
-
-
-        {{-- Terverifikasi --}}
-        <div class="rounded-xl border border-slate-200 bg-white p-5">
-
-            <p class="text-sm text-slate-500">
-                Terverifikasi
-            </p>
-
-            <p class="mt-2 text-2xl font-semibold text-slate-900">
-                12
-            </p>
-
-            <p class="mt-1 text-xs text-slate-400">
-                Dokumen telah disetujui
-            </p>
-
-        </div>
-
-
-        {{-- Perlu Revisi --}}
-        <div class="rounded-xl border border-slate-200 bg-white p-5">
-
-            <p class="text-sm text-slate-500">
-                Perlu Revisi
-            </p>
-
-            <p class="mt-2 text-2xl font-semibold text-slate-900">
-                4
-            </p>
-
-            <p class="mt-1 text-xs text-slate-400">
-                Dokumen perlu diperbaiki
-            </p>
-
-        </div>
-
-    </div>
-
-
-    {{-- =====================================================
-        RECENT DOCUMENTS
-    ====================================================== --}}
-    <div class="rounded-xl border border-slate-200 bg-white">
-
-        {{-- Table Header --}}
-        <div class="flex flex-col gap-2 border-b border-slate-200 px-6 py-5 sm:flex-row sm:items-center sm:justify-between">
-
+        {{-- =====================================================
+            PAGE HEADER
+        ====================================================== --}}
+        <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
             <div>
+                <h1 class="text-2xl font-semibold text-slate-900">Dashboard Inovator</h1>
+                <p class="mt-1 text-sm text-slate-500">Selamat datang, {{ Auth::user()->name }}. Kelola dan pantau progres verifikasi inovasi Anda.</p>
+            </div>
+            
+            @if($perluTindakan->where('status_klaim', 'Menunggu Eviden')->count() > 0)
+                @php
+                    $firstMenunggu = $perluTindakan->where('status_klaim', 'Menunggu Eviden')->first();
+                @endphp
+                <a href="{{ route('inovator.inovasi.klaim', [$firstMenunggu->id_inovasi, $firstMenunggu->parameter->id_indikator]) }}" class="inline-flex items-center justify-center rounded-lg bg-[#C62828] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#8E1B1B] transition">
+                    Lanjutkan Unggah
+                </a>
+            @else
+                <a href="{{ route('inovator.inovasi.create') }}" class="inline-flex items-center justify-center rounded-lg bg-[#C62828] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#8E1B1B] transition">
+                    + Tambah Inovasi
+                </a>
+            @endif
+        </div>
 
-                <h2 class="text-base font-semibold text-slate-900">
-                    Dokumen Terbaru
-                </h2>
+        @if($inovasis->isEmpty())
+            {{-- KEADAAN KOSONG (EMPTY STATE) --}}
+            <div class="flex flex-col items-center justify-center rounded-xl border border-slate-200 bg-white py-20 px-4 text-center shadow-sm">
+                <svg class="h-16 w-16 text-slate-300 mb-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 002-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
+                <h3 class="text-lg font-medium text-slate-900">Belum ada inovasi</h3>
+                <p class="mt-1 text-sm text-slate-500">Mulai dengan menambah inovasi pertama Anda dari OPD.</p>
+                <a href="{{ route('inovator.inovasi.create') }}" class="mt-6 inline-flex items-center justify-center rounded-lg bg-[#8B2424] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#701C1C]">
+                    + Tambah Inovasi
+                </a>
+            </div>
+        @else
 
-                <p class="mt-1 text-sm text-slate-500">
-                    Dokumen yang terakhir Anda unggah.
-                </p>
+            {{-- =====================================================
+                SUMMARY CARDS (KLAIM)
+            ====================================================== --}}
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                {{-- Sedang Diperiksa --}}
+                <div class="rounded-xl border border-blue-200 bg-blue-50/50 p-5 cursor-pointer hover:bg-blue-50 transition">
+                    <p class="text-sm font-medium text-blue-700">Sedang Diperiksa</p>
+                    <p class="mt-2 text-3xl font-bold text-blue-900">{{ $countSedangDiperiksa }}</p>
+                    <p class="mt-1 text-xs text-blue-600">Total klaim menunggu proses</p>
+                </div>
+
+                {{-- Sesuai --}}
+                <div class="rounded-xl border border-green-200 bg-green-50/50 p-5 cursor-pointer hover:bg-green-50 transition">
+                    <p class="text-sm font-medium text-green-700">Sesuai</p>
+                    <p class="mt-2 text-3xl font-bold text-green-900">{{ $countSesuai }}</p>
+                    <p class="mt-1 text-xs text-green-600">Total klaim disetujui</p>
+                </div>
+
+                {{-- Tidak Sesuai --}}
+                <div class="rounded-xl border border-red-200 bg-red-50/50 p-5 cursor-pointer hover:bg-red-50 transition">
+                    <p class="text-sm font-medium text-red-700">Tidak Sesuai</p>
+                    <p class="mt-2 text-3xl font-bold text-red-900">{{ $countTidakSesuai }}</p>
+                    <p class="mt-1 text-xs text-red-600">Total klaim ditolak</p>
+                </div>
+
+                {{-- Perlu Revisi --}}
+                <div class="rounded-xl border border-orange-200 bg-orange-50/50 p-5 cursor-pointer hover:bg-orange-50 transition">
+                    <p class="text-sm font-medium text-orange-700">Perlu Revisi</p>
+                    <p class="mt-2 text-3xl font-bold text-orange-900">{{ $countPerluRevisi }}</p>
+                    <p class="mt-1 text-xs text-orange-600">Total klaim perlu perbaikan</p>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
+                
+                {{-- KIRI: PERLU TINDAKAN & INOVASI SAYA --}}
+                <div class="xl:col-span-2 space-y-6">
+                    
+                    {{-- PANEL PERLU TINDAKAN --}}
+                    <div class="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+                        <div class="border-b border-slate-200 bg-slate-50 px-5 py-4">
+                            <h2 class="text-base font-semibold text-slate-800">Perlu Tindakan</h2>
+                            <p class="mt-0.5 text-xs text-slate-500">Klaim yang membutuhkan unggahan lanjutan atau perbaikan.</p>
+                        </div>
+                        <div class="divide-y divide-slate-100">
+                            @forelse($perluTindakan as $klaim)
+                                <div class="p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 transition hover:bg-slate-50/50">
+                                    <div>
+                                        <p class="text-sm font-semibold text-slate-900">{{ $klaim->inovasi->nama_inovasi }}</p>
+                                        <p class="text-sm text-slate-600">{{ $klaim->parameter->indikator->nama }} (Bintang {{ $klaim->parameter->level_bintang }})</p>
+                                        @if($klaim->status_klaim === 'Perlu Revisi' && $klaim->keputusanTerbaru)
+                                            <div class="mt-2 rounded bg-orange-50 p-2 text-xs text-orange-800 border border-orange-100">
+                                                <strong>Catatan BRIDA:</strong> {{ $klaim->keputusanTerbaru->catatan ?? 'Tidak ada catatan.' }}
+                                            </div>
+                                        @endif
+                                    </div>
+                                    <a href="{{ route('inovator.inovasi.klaim', [$klaim->id_inovasi, $klaim->parameter->id_indikator]) }}" class="shrink-0 inline-flex items-center justify-center rounded-lg border border-{{ $klaim->status_klaim === 'Perlu Revisi' ? 'orange' : 'slate' }}-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50 transition">
+                                        {{ $klaim->status_klaim === 'Perlu Revisi' ? 'Unggah Ulang' : 'Lanjutkan Unggah' }}
+                                    </a>
+                                </div>
+                            @empty
+                                <div class="p-8 text-center text-slate-500 text-sm">
+                                    Tidak ada tindakan yang diperlukan.
+                                </div>
+                            @endforelse
+                        </div>
+                    </div>
+
+                    {{-- TABEL INOVASI SAYA (RINGKAS) --}}
+                    <div class="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+                        <div class="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+                            <h2 class="text-base font-semibold text-slate-800">Inovasi Saya</h2>
+                            <a href="{{ route('inovator.inovasi.index') }}" class="text-sm font-medium text-[#C62828] hover:text-[#8E1B1B] transition">Lihat semua &rarr;</a>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left text-sm">
+                                <thead class="border-b border-slate-100 bg-slate-50">
+                                    <tr>
+                                        <th class="px-5 py-3 font-medium text-slate-500">Nama Inovasi</th>
+                                        <th class="px-5 py-3 font-medium text-slate-500">Tahapan</th>
+                                        <th class="px-5 py-3 font-medium text-slate-500">Progres</th>
+                                        <th class="px-5 py-3 text-right font-medium text-slate-500">Aksi</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-100">
+                                    @php
+                                        $totalIndikator = \App\Models\Indikator::count();
+                                        $totalWajib = \App\Models\Indikator::where('wajib', true)->count();
+                                    @endphp
+                                    @forelse($recentInovasis as $inovasi)
+                                        @php
+                                            $terisi = $inovasi->klaimIndikators->where('status_klaim', '!=', 'Menunggu Eviden')->count();
+                                            $wajibTerisi = $inovasi->klaimIndikators->filter(function($k) {
+                                                return $k->parameter->indikator->wajib && $k->status_klaim !== 'Menunggu Eviden';
+                                            })->count();
+                                        @endphp
+                                        <tr class="hover:bg-slate-50 transition">
+                                            <td class="px-5 py-4 font-medium text-slate-800">{{ $inovasi->nama_inovasi }}</td>
+                                            <td class="px-5 py-4 text-slate-600">{{ $inovasi->tahapan }}</td>
+                                            <td class="px-5 py-4">
+                                                <p class="text-xs font-semibold text-slate-700">{{ $terisi }}/{{ $totalIndikator }} Indikator</p>
+                                                <p class="text-[11px] text-slate-500">{{ $wajibTerisi }}/{{ $totalWajib }} Wajib</p>
+                                            </td>
+                                            <td class="px-5 py-4 text-right">
+                                                <a href="{{ route('inovator.inovasi.show', $inovasi->id) }}" class="text-[#8B2424] hover:text-[#701C1C] font-medium">Detail</a>
+                                            </td>
+                                        </tr>
+                                    @empty
+                                    @endforelse
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                </div>
+
+                {{-- KANAN: DOKUMEN TERBARU --}}
+                <div class="xl:col-span-1">
+                    <div class="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden sticky top-24">
+                        <div class="border-b border-slate-200 px-5 py-4">
+                            <h2 class="text-base font-semibold text-slate-800">Dokumen Terbaru</h2>
+                        </div>
+                        <div class="divide-y divide-slate-100">
+                            @forelse($dokumenTerbaru as $dok)
+                                @php
+                                    $status = $dok->klaim->status_klaim;
+                                    if($status === 'Dalam Verifikasi') $statusColor = 'blue';
+                                    elseif($status === 'Sesuai') $statusColor = 'green';
+                                    elseif($status === 'Tidak Sesuai') $statusColor = 'red';
+                                    elseif($status === 'Perlu Revisi') $statusColor = 'orange';
+                                    else $statusColor = 'slate';
+                                    
+                                    $labelStatus = $status === 'Dalam Verifikasi' ? 'Sedang Diperiksa' : $status;
+                                @endphp
+                                <div class="p-4 hover:bg-slate-50 transition">
+                                    <p class="text-sm font-semibold text-slate-800 line-clamp-1" title="{{ $dok->nama_berkas }}">{{ $dok->nama_berkas }}</p>
+                                    <p class="mt-0.5 text-xs text-slate-500 line-clamp-1">{{ $dok->klaim->inovasi->nama_inovasi }}</p>
+                                    <p class="mt-0.5 text-xs text-slate-500">{{ $dok->klaim->parameter->indikator->nama }}</p>
+                                    
+                                    <div class="mt-3 flex items-center justify-between">
+                                        <span class="text-[10px] text-slate-400">{{ $dok->created_at->format('d M Y') }}</span>
+                                        <span class="inline-flex rounded-md bg-{{ $statusColor }}-50 px-2 py-0.5 text-[10px] font-medium text-{{ $statusColor }}-700 ring-1 ring-inset ring-{{ $statusColor }}-600/20">
+                                            {{ $labelStatus }}
+                                        </span>
+                                    </div>
+                                </div>
+                            @empty
+                                <div class="p-8 text-center text-slate-500 text-sm">
+                                    Belum ada dokumen yang diunggah.
+                                </div>
+                            @endforelse
+                        </div>
+                    </div>
+                </div>
 
             </div>
 
-            <a
-                href="#"
-                class="text-sm font-medium text-[#C62828]
-                       hover:text-[#8E1B1B] transition"
-            >
-                Lihat semua
-            </a>
-
-        </div>
-
-
-        {{-- Table --}}
-        <div class="overflow-x-auto">
-
-            <table class="w-full min-w-[760px] text-left text-sm">
-
-                <thead class="border-b border-slate-200 bg-slate-50">
-
-                    <tr>
-
-                        <th class="px-6 py-3 font-medium text-slate-600">
-                            Nama Dokumen
-                        </th>
-
-                        <th class="px-6 py-3 font-medium text-slate-600">
-                            Inovasi
-                        </th>
-
-                        <th class="px-6 py-3 font-medium text-slate-600">
-                            Indikator
-                        </th>
-
-                        <th class="px-6 py-3 font-medium text-slate-600">
-                            Tanggal
-                        </th>
-
-                        <th class="px-6 py-3 font-medium text-slate-600">
-                            Status
-                        </th>
-
-                    </tr>
-
-                </thead>
-
-
-                <tbody class="divide-y divide-slate-100">
-
-                    {{-- Document 1 --}}
-                    <tr class="hover:bg-slate-50 transition">
-
-                        <td class="px-6 py-4">
-
-                            <p class="font-medium text-slate-700">
-                                SK Inovasi Daerah.pdf
-                            </p>
-
-                            <p class="mt-0.5 text-xs text-slate-400">
-                                PDF · 2.4 MB
-                            </p>
-
-                        </td>
-
-                        <td class="px-6 py-4 text-slate-600">
-                            Sistem Pelayanan Digital
-                        </td>
-
-                        <td class="px-6 py-4 text-slate-600">
-                            Indikator 1
-                        </td>
-
-                        <td class="px-6 py-4 text-slate-500">
-                            26 Sep 2026
-                        </td>
-
-                        <td class="px-6 py-4">
-
-                            <span class="inline-flex rounded-full
-                                         bg-green-50 px-2.5 py-1
-                                         text-xs font-medium text-green-700">
-                                Terverifikasi
-                            </span>
-
-                        </td>
-
-                    </tr>
-
-
-                    {{-- Document 2 --}}
-                    <tr class="hover:bg-slate-50 transition">
-
-                        <td class="px-6 py-4">
-
-                            <p class="font-medium text-slate-700">
-                                Laporan Inovasi.pdf
-                            </p>
-
-                            <p class="mt-0.5 text-xs text-slate-400">
-                                PDF · 3.1 MB
-                            </p>
-
-                        </td>
-
-                        <td class="px-6 py-4 text-slate-600">
-                            Sistem Pelayanan Digital
-                        </td>
-
-                        <td class="px-6 py-4 text-slate-600">
-                            Indikator 4
-                        </td>
-
-                        <td class="px-6 py-4 text-slate-500">
-                            25 Sep 2026
-                        </td>
-
-                        <td class="px-6 py-4">
-
-                            <span class="inline-flex rounded-full
-                                         bg-yellow-50 px-2.5 py-1
-                                         text-xs font-medium text-yellow-700">
-                                Menunggu Verifikasi
-                            </span>
-
-                        </td>
-
-                    </tr>
-
-
-                    {{-- Document 3 --}}
-                    <tr class="hover:bg-slate-50 transition">
-
-                        <td class="px-6 py-4">
-
-                            <p class="font-medium text-slate-700">
-                                Daftar Hadir Kegiatan.pdf
-                            </p>
-
-                            <p class="mt-0.5 text-xs text-slate-400">
-                                PDF · 1.8 MB
-                            </p>
-
-                        </td>
-
-                        <td class="px-6 py-4 text-slate-600">
-                            Sistem Pelayanan Digital
-                        </td>
-
-                        <td class="px-6 py-4 text-slate-600">
-                            Indikator 7
-                        </td>
-
-                        <td class="px-6 py-4 text-slate-500">
-                            24 Sep 2026
-                        </td>
-
-                        <td class="px-6 py-4">
-
-                            <span class="inline-flex rounded-full
-                                         bg-red-50 px-2.5 py-1
-                                         text-xs font-medium text-red-700">
-                                Perlu Revisi
-                            </span>
-
-                        </td>
-
-                    </tr>
-
-
-                    {{-- Document 4 --}}
-                    <tr class="hover:bg-slate-50 transition">
-
-                        <td class="px-6 py-4">
-
-                            <p class="font-medium text-slate-700">
-                                Surat Keputusan.pdf
-                            </p>
-
-                            <p class="mt-0.5 text-xs text-slate-400">
-                                PDF · 2.1 MB
-                            </p>
-
-                        </td>
-
-                        <td class="px-6 py-4 text-slate-600">
-                            Inovasi Pelayanan Publik
-                        </td>
-
-                        <td class="px-6 py-4 text-slate-600">
-                            Indikator 3
-                        </td>
-
-                        <td class="px-6 py-4 text-slate-500">
-                            23 Sep 2026
-                        </td>
-
-                        <td class="px-6 py-4">
-
-                            <span class="inline-flex rounded-full
-                                         bg-green-50 px-2.5 py-1
-                                         text-xs font-medium text-green-700">
-                                Terverifikasi
-                            </span>
-
-                        </td>
-
-                    </tr>
-
-                </tbody>
-
-            </table>
-
-        </div>
-
+        @endif
     </div>
-
-
-    {{-- =====================================================
-        QUICK UPLOAD
-    ====================================================== --}}
-    <div class="rounded-xl border border-slate-200 bg-white p-6">
-
-        <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-
-            <div>
-
-                <h2 class="text-base font-semibold text-slate-900">
-                    Upload Bukti Dukung
-                </h2>
-
-                <p class="mt-1 max-w-2xl text-sm leading-6 text-slate-500">
-                    Unggah dokumen bukti dukung sesuai indikator dan
-                    parameter yang ingin diklaim.
-                </p>
-
-            </div>
-
-
-            <a
-                href="#"
-                class="inline-flex shrink-0 items-center justify-center
-                       rounded-lg border border-[#C62828]
-                       px-4 py-2.5
-                       text-sm font-medium text-[#C62828]
-                       hover:bg-red-50 transition"
-            >
-                Upload Dokumen
-            </a>
-
-        </div>
-
+@else
+    {{-- UNTUK VERIFIKATOR / ADMIN BISA DIBUAT NANTI --}}
+    <div class="rounded-xl border border-slate-200 p-8 text-center bg-white shadow-sm">
+        <h2 class="text-xl font-semibold text-slate-800">Selamat datang, {{ Auth::user()->name }}</h2>
+        <p class="text-slate-500 mt-2">Dashboard untuk peran Anda sedang dalam pengembangan.</p>
     </div>
-
-</div>
+@endif
 
 @endsection

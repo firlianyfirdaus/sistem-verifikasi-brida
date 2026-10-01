@@ -1,0 +1,69 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+class DokumenEviden extends Model
+{
+    protected $table = 'dokumen_evidens';
+
+    protected $fillable = [
+        'id_klaim',
+        'nama_berkas',
+        'path_penyimpanan',
+        'mime_type',
+        'ukuran_byte',
+        'hash_sha256',
+        'jumlah_halaman',
+        'tahun_eviden',
+        'boleh_keluar_lingkungan',
+        'status_proses',
+        'waktu_unggah',
+    ];
+
+    protected $casts = [
+        'boleh_keluar_lingkungan' => 'boolean',
+        'waktu_unggah' => 'datetime',
+    ];
+
+    /** Klaim indikator yang memiliki dokumen ini */
+    public function klaim(): BelongsTo
+    {
+        return $this->belongsTo(KlaimIndikator::class, 'id_klaim');
+    }
+
+    /**
+     * Label status ramah untuk inovator.
+     * "Menunggu Diproses" dan "Diproses" tampil sebagai "Sedang Diperiksa".
+     * Status internal AI/OCR TIDAK BOLEH ditampilkan ke inovator.
+     */
+    public function labelStatusRamah(): string
+    {
+        return match ($this->status_proses) {
+            'Menunggu Diproses'     => 'Sedang Diperiksa',
+            'Diproses'              => 'Sedang Diperiksa',
+            'Selesai'               => 'Selesai',
+            'Perlu Ditinjau Manual' => 'Sedang Diperiksa',
+            'Gagal'                 => 'Gagal Diproses',
+            default                 => 'Sedang Diperiksa',
+        };
+    }
+
+    /**
+     * Format file yang dianggap video.
+     */
+    public static function formatVideo(): array
+    {
+        return ['video/mp4', 'video/quicktime'];
+    }
+
+    /**
+     * Apakah dokumen ini berupa video (Indikator 20)?
+     */
+    public function adalahVideo(): bool
+    {
+        return in_array($this->mime_type, self::formatVideo());
+    }
+}

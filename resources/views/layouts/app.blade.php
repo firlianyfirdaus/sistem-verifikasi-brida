@@ -29,7 +29,7 @@
             <div class="flex h-full items-center justify-between px-6">
 
                 {{-- Logo & System Name --}}
-                <div class="flex items-center gap-3">
+                <a href="{{ route('dashboard') }}" class="flex items-center gap-3 transition hover:opacity-80">
 
                     <img
                         src="{{ asset('image/logo-brida.png') }}"
@@ -49,13 +49,28 @@
 
                     </div>
 
-                </div>
+                </a>
 
 
-                {{-- =================================================
-                    USER MENU
-                ================================================== --}}
-                <div class="relative">
+                <div class="flex items-center gap-4 md:gap-6">
+                    
+                    {{-- Notifikasi Bell --}}
+                    @php
+                        $unreadNotif = \App\Models\Notifikasi::where('id_pengguna', Auth::id())->where('sudah_dibaca', false)->count();
+                    @endphp
+                    <a href="{{ route('inovator.notifikasi.index') }}" class="relative mt-1 text-slate-500 hover:text-[#8B2424] transition focus:outline-none">
+                        <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+                        </svg>
+                        @if($unreadNotif > 0)
+                            <span class="absolute top-0 right-0 block h-2 w-2 rounded-full bg-red-500 ring-2 ring-white"></span>
+                        @endif
+                    </a>
+
+                    {{-- =================================================
+                        USER MENU
+                    ================================================== --}}
+                    <div class="relative">
 
                     {{-- User Button --}}
                     <button
@@ -70,24 +85,32 @@
                         <div class="hidden text-right sm:block">
 
                             <p class="text-sm font-medium text-slate-800">
-                                Firliany F
+                                {{ Auth::user()->name }}
                             </p>
 
                             <p class="text-xs text-slate-500">
-                                Inovator
+                                {{ Auth::user()->getRoleNames()->first() ?? 'Belum ada peran' }}
                             </p>
 
                         </div>
 
 
                         {{-- Avatar --}}
-                        <div
-                            class="flex h-9 w-9 items-center justify-center
-                                   rounded-full bg-[#C62828]
-                                   text-sm font-semibold text-white"
-                        >
-                            F
-                        </div>
+                        @if (Auth::user()->foto_profil)
+                            <img
+                                src="{{ Storage::url(Auth::user()->foto_profil) }}"
+                                alt="Avatar"
+                                class="h-9 w-9 rounded-full object-cover ring-2 ring-slate-100"
+                            >
+                        @else
+                            <div
+                                class="flex h-9 w-9 items-center justify-center
+                                       rounded-full bg-[#C62828]
+                                       text-sm font-semibold text-white uppercase"
+                            >
+                                {{ substr(Auth::user()->name, 0, 1) }}
+                            </div>
+                        @endif
 
                     </button>
 
@@ -105,11 +128,11 @@
                         <div class="border-b border-slate-200 px-4 py-3">
 
                             <p class="text-sm font-semibold text-slate-800">
-                                Firliany F
+                                {{ Auth::user()->name }}
                             </p>
 
                             <p class="mt-0.5 text-xs text-slate-500">
-                                Inovator
+                                {{ Auth::user()->getRoleNames()->first() ?? 'Belum ada peran' }}
                             </p>
 
                         </div>
@@ -117,7 +140,7 @@
 
                         {{-- Profile --}}
                         <a
-                            href="#"
+                            href="{{ route('profil.show') }}"
                             class="block px-4 py-3 text-sm text-slate-600
                                    hover:bg-slate-50 hover:text-slate-900
                                    transition"
@@ -127,18 +150,22 @@
 
 
                         {{-- Logout --}}
-                        <a
-                            href="#"
-                            class="block border-t border-slate-100
-                                   px-4 py-3 text-sm text-slate-600
-                                   hover:bg-red-50 hover:text-[#C62828]
-                                   transition"
-                        >
-                            Keluar
-                        </a>
+                        <form method="POST" action="{{ route('logout') }}">
+                            @csrf
+                            <button
+                                type="submit"
+                                class="block w-full text-left border-t border-slate-100
+                                       px-4 py-3 text-sm text-slate-600
+                                       hover:bg-red-50 hover:text-[#C62828]
+                                       transition"
+                            >
+                                Keluar
+                            </button>
+                        </form>
 
                     </div>
 
+                </div>
                 </div>
 
             </div>
@@ -173,54 +200,24 @@
                         {{-- Dashboard --}}
                         <a
                             href="{{ route('dashboard') }}"
-                            class="flex items-center rounded-lg
-                                   bg-red-50 px-3 py-2.5
-                                   text-sm font-medium text-[#C62828]"
+                            class="flex items-center rounded-lg px-3 py-2.5 text-sm font-medium transition
+                                   {{ request()->routeIs('dashboard') ? 'bg-red-50 text-[#C62828]' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900' }}"
                         >
                             Dashboard
                         </a>
 
 
-                        {{-- Dokumen Saya --}}
+                        {{-- Inovasi Saya --}}
                         <a
-                            href="#"
-                            class="flex items-center rounded-lg
-                                   px-3 py-2.5
-                                   text-sm font-medium text-slate-600
-                                   hover:bg-slate-50
-                                   hover:text-slate-900
-                                   transition"
+                            href="{{ route('inovator.inovasi.index') }}"
+                            class="flex items-center rounded-lg px-3 py-2.5 text-sm font-medium transition
+                                   {{ request()->routeIs('inovator.inovasi.*') ? 'bg-red-50 text-[#C62828]' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900' }}"
                         >
-                            Dokumen Saya
+                            Inovasi Saya
                         </a>
 
 
-                        {{-- Upload Dokumen --}}
-                        <a
-                            href="#"
-                            class="flex items-center rounded-lg
-                                   px-3 py-2.5
-                                   text-sm font-medium text-slate-600
-                                   hover:bg-slate-50
-                                   hover:text-slate-900
-                                   transition"
-                        >
-                            Upload Dokumen
-                        </a>
 
-
-                        {{-- Riwayat Pengajuan --}}
-                        <a
-                            href="#"
-                            class="flex items-center rounded-lg
-                                   px-3 py-2.5
-                                   text-sm font-medium text-slate-600
-                                   hover:bg-slate-50
-                                   hover:text-slate-900
-                                   transition"
-                        >
-                            Riwayat Pengajuan
-                        </a>
 
                     </div>
 

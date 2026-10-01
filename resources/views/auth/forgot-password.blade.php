@@ -50,10 +50,17 @@
         </div>
 
 
+        {{-- PESAN SUKSES GENERIK --}}
+        @if (session('status'))
+            <div class="mb-5 rounded-md border border-green-200 bg-green-50 px-4 py-3">
+                <p class="text-sm text-green-700">{{ session('status') }}</p>
+            </div>
+        @endif
+
         {{-- FORM --}}
         <form
-            action="{{ route('password.email-sent') }}"
-            method="GET"
+            action="{{ route('password.email') }}"
+            method="POST"
             class="space-y-5"
         >
 

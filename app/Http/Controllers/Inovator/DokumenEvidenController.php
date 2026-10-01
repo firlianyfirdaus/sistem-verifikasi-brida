@@ -1,0 +1,193 @@
+<?php
+
+namespace App\Http\Controllers\Inovator;
+
+use App\Http\Controllers\Controller;
+use App\Models\Inovasi;
+use App\Models\Indikator;
+use App\Models\KlaimIndikator;
+use App\Models\DokumenEviden;
+use App\Models\Parameter;
+use App\Models\LogAudit;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\View\View;
+
+use Illuminate\Support\Facades\Gate;
+
+class DokumenEvidenController extends Controller
+{
+    /**
+     * Halaman Stepper Penuh untuk Klaim & Unggah Dokumen
+     */
+    public function klaim(Inovasi $inovasi, Indikator $indikator): View
+    {
+        Gate::authorize('view', $inovasi);
+
+        // Ambil klaim yang mungkin sudah ada (berstatus "Menunggu Eviden")
+        $klaim = KlaimIndikator::where('id_inovasi', $inovasi->id)
+            ->whereHas('parameter', function($q) use ($indikator) {
+                $q->where('id_indikator', $indikator->id);
+            })->with('dokumenEvidens', 'parameter')->first();
+
+        $indikator->load(['parameters' => function ($q) {
+            $q->orderBy('level_bintang', 'asc');
+        }]);
+
+        return view('inovator.dokumen.klaim', compact('inovasi', 'indikator', 'klaim'));
+    }
+
+    /**
+     * Endpoint untuk memproses form 3-Langkah
+     */
+    public function simpanKlaim(Request $request, Inovasi $inovasi, Indikator $indikator)
+    {
+        Gate::authorize('update', $inovasi);
+
+        // 1. Validasi Input Dasar
+        $request->validate([
+            'id_parameter' => 'required|exists:parameters,id',
+            'definisi_operasional_dipilih' => $indikator->nomor_urut == 16 ? 'required|string' : 'nullable',
+            'simpan_draft' => 'nullable|boolean', // jika true, simpan status "Menunggu Eviden" tanpa validasi file ketat
+        ]);
+
+        $parameter = Parameter::findOrFail($request->id_parameter);
+
+        // 2. Buat / Update Klaim
+        $klaim = KlaimIndikator::where('id_inovasi', $inovasi->id)
+            ->whereHas('parameter', function($q) use ($indikator) {
+                $q->where('id_indikator', $indikator->id);
+            })->first();
+
+        if (!$klaim) {
+            $klaim = new KlaimIndikator();
+            $klaim->id_inovasi = $inovasi->id;
+        }
+
+        $klaim->id_parameter = $parameter->id;
+        $klaim->status_klaim = 'Menunggu Eviden';
+        if ($request->filled('definisi_operasional_dipilih')) {
+            $klaim->definisi_operasional_dipilih = $request->definisi_operasional_dipilih;
+        }
+        $klaim->save();
+
+        LogAudit::catat(
+            'KlaimIndikator', 
+            $klaim->id, 
+            'Membuat/Memperbarui Klaim (Tahap 1)', 
+            Auth::id(),
+            null,
+            'Menunggu Eviden',
+            ['keterangan' => 'Data diklaim dengan bintang ' . $parameter->level_bintang]
+        );
+
+        // 3. Proses File
+        if ($request->has('simpan_draft') && $request->simpan_draft == 1) {
+            // User hanya menyimpan draft di step 1, belum upload file
+            return response()->json(['status' => 'draft', 'message' => 'Klaim berhasil disimpan. Lanjutkan unggah berkas kapan saja.', 'klaim_id' => $klaim->id]);
+        }
+
+        // --- Proses Upload File ---
+        // Jika request berisi file atau tautan
+        $filesUploaded = 0;
+        $aturan = $parameter->aturan_keras;
+
+        // Menangani File Dropzone (bisa Array)
+        if ($request->hasFile('files')) {
+            foreach ($request->file('files') as $idx => $file) {
+                // Validasi manual (bisa dipindah ke form request, tapi krn array dinamis dan multiple, kita cek di sini)
+                $ext = strtolower($file->getClientOriginalExtension());
+                if (!in_array($ext, $aturan['format_diizinkan'])) {
+                    return response()->json(['message' => 'Format file ' . $file->getClientOriginalName() . ' tidak diizinkan.'], 422);
+                }
+                if ($file->getSize() > ($aturan['ukuran_maks_mb'] * 1024 * 1024)) {
+                    return response()->json(['message' => 'Ukuran file ' . $file->getClientOriginalName() . ' melebihi ' . $aturan['ukuran_maks_mb'] . 'MB.'], 422);
+                }
+
+                // Cek SHA-256 Dupes (Backend)
+                $hash = hash_file('sha256', $file->getRealPath());
+                $dupe = DokumenEviden::where('id_klaim', $klaim->id)->where('hash_dokumen', $hash)->first();
+                if ($dupe) {
+                    continue; // Skip dupes silently, as frontend should have warned
+                }
+
+                $path = $file->store('eviden/' . date('Y/m'), 'public');
+                $namaBebas = $request->input('nama_berkas.' . $idx, $file->getClientOriginalName());
+                $tahun = $request->input('tahun_eviden.' . $idx, null);
+
+                DokumenEviden::create([
+                    'id_klaim' => $klaim->id,
+                    'nama_berkas' => $namaBebas,
+                    'path_penyimpanan' => $path,
+                    'mime_type' => $ext,
+                    'ukuran_byte' => $file->getSize(),
+                    'hash_sha256' => $hash,
+                    'tahun_eviden' => $tahun,
+                    'waktu_unggah' => now(),
+                    'status_proses' => 'Menunggu Diproses'
+                ]);
+                $filesUploaded++;
+            }
+        }
+
+        // Tautan (Khusus Video / Indikator 20)
+        if ($request->filled('tautan_eviden')) {
+            DokumenEviden::create([
+                'id_klaim' => $klaim->id,
+                'nama_berkas' => 'Tautan Video: ' . $request->tautan_eviden,
+                'path_penyimpanan' => $request->tautan_eviden,
+                'mime_type' => 'link',
+                'ukuran_byte' => 0,
+                'hash_sha256' => hash('sha256', $request->tautan_eviden),
+                'waktu_unggah' => now(),
+                'status_proses' => 'Selesai'
+            ]);
+            $filesUploaded++;
+        }
+
+        // Hitung total berkas di DB sekarang
+        $totalBerkas = DokumenEviden::where('id_klaim', $klaim->id)->count();
+
+        // 4. Ubah status jika syarat minimum terpenuhi
+        if ($totalBerkas >= $parameter->jumlah_eviden_minimum) {
+            $klaim->status_klaim = 'Dalam Verifikasi';
+            $klaim->save();
+            
+            LogAudit::catat(
+                'KlaimIndikator', 
+                $klaim->id, 
+                'Unggah Berkas Selesai', 
+                Auth::id(),
+                'Menunggu Eviden',
+                'Dalam Verifikasi',
+                ['keterangan' => 'Berkas sejumlah ' . $totalBerkas . ' dikirim ke antrean.']
+            );
+            
+            // TODO: Dispatch ProcessOcrJob
+            \App\Jobs\ProcessOcrJob::dispatch($klaim);
+
+            return response()->json(['status' => 'success', 'message' => 'Berkas berhasil dikirim dan masuk antrean proses.']);
+        }
+
+        // Jika belum terpenuhi
+        return response()->json(['status' => 'draft', 'message' => 'Berkas tersimpan, tetapi jumlah minimum belum terpenuhi (kurang ' . ($parameter->jumlah_eviden_minimum - $totalBerkas) . ' berkas).']);
+    }
+
+    /**
+     * Halaman Daftar "Menunggu Eviden" / "Perlu Revisi" (Pintasan di Sidebar)
+     */
+    public function menungguEviden()
+    {
+        $inovator = Auth::user();
+        
+        $klaims = KlaimIndikator::whereHas('inovasi', function($q) use ($inovator) {
+                $q->where('opd_pengusul', $inovator->id_opd);
+            })
+            ->whereIn('status_klaim', ['Menunggu Eviden', 'Perlu Revisi'])
+            ->with(['inovasi', 'parameter.indikator'])
+            ->get();
+
+        return view('inovator.dokumen.menunggu', compact('klaims'));
+    }
+}
