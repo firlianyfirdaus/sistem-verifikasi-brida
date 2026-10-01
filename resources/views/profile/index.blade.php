@@ -4,7 +4,7 @@
 
 @section('content')
 
-<div class="mx-auto max-w-3xl space-y-6">
+<div class="space-y-6 pb-20">
 
     {{-- PAGE HEADER --}}
     <div class="flex items-center gap-4">
@@ -28,10 +28,12 @@
     @endif
 
 
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+
     {{-- ==============================================================
          KARTU 1: INFORMASI PROFIL (nama + foto)
     =============================================================== --}}
-    <div class="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+    <div class="rounded-xl border border-slate-200 bg-white p-6 shadow-sm h-fit">
 
         <h2 class="mb-5 text-base font-semibold text-slate-800">Informasi Profil</h2>
 
@@ -185,7 +187,7 @@
     {{-- ==============================================================
          KARTU 2: UBAH KATA SANDI
     =============================================================== --}}
-    <div class="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+    <div class="rounded-xl border border-slate-200 bg-white p-6 shadow-sm h-fit">
 
         <h2 class="mb-5 text-base font-semibold text-slate-800">Ubah Kata Sandi</h2>
 
@@ -267,6 +269,8 @@
             </div>
 
         </form>
+
+    </div>
 
     </div>
 
