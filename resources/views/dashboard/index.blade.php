@@ -25,7 +25,7 @@
 
         {{-- Upload Button --}}
         <a
-            href="#"
+            href="{{ route('upload.dokumen') }}"
             class="inline-flex items-center justify-center rounded-lg
                    bg-[#C62828] px-4 py-2.5
                    text-sm font-medium text-white

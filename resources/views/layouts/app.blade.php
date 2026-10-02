@@ -1,8 +1,11 @@
 <!DOCTYPE html>
+
 <html lang="id">
 
 <head>
+
     <meta charset="UTF-8">
+
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
     <title>
@@ -12,6 +15,7 @@
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 
     @stack('styles')
+
 </head>
 
 <body class="min-h-screen bg-slate-50 text-slate-800">
@@ -21,6 +25,7 @@
         {{-- =====================================================
             NAVBAR
         ====================================================== --}}
+
         <header
             class="fixed top-0 right-0 left-0 z-50 h-16
                    border-b border-slate-200 bg-white"
@@ -55,6 +60,7 @@
                 {{-- =================================================
                     USER MENU
                 ================================================== --}}
+
                 <div class="relative">
 
                     {{-- User Button --}}
@@ -119,8 +125,8 @@
                         <a
                             href="#"
                             class="block px-4 py-3 text-sm text-slate-600
-                                   hover:bg-slate-50 hover:text-slate-900
-                                   transition"
+                                   transition hover:bg-slate-50
+                                   hover:text-slate-900"
                         >
                             Profil
                         </a>
@@ -131,8 +137,8 @@
                             href="#"
                             class="block border-t border-slate-100
                                    px-4 py-3 text-sm text-slate-600
-                                   hover:bg-red-50 hover:text-[#C62828]
-                                   transition"
+                                   transition hover:bg-red-50
+                                   hover:text-[#C62828]"
                         >
                             Keluar
                         </a>
@@ -146,9 +152,11 @@
         </header>
 
 
+
         {{-- =====================================================
             SIDEBAR
         ====================================================== --}}
+
         <aside
             class="fixed left-0 top-16 bottom-0 z-40
                    hidden w-64 border-r border-slate-200
@@ -187,9 +195,8 @@
                             class="flex items-center rounded-lg
                                    px-3 py-2.5
                                    text-sm font-medium text-slate-600
-                                   hover:bg-slate-50
-                                   hover:text-slate-900
-                                   transition"
+                                   transition hover:bg-slate-50
+                                   hover:text-slate-900"
                         >
                             Dokumen Saya
                         </a>
@@ -197,29 +204,27 @@
 
                         {{-- Upload Dokumen --}}
                         <a
-                            href="#"
+                            href="{{ route('upload.dokumen') }}"
                             class="flex items-center rounded-lg
                                    px-3 py-2.5
                                    text-sm font-medium text-slate-600
-                                   hover:bg-slate-50
-                                   hover:text-slate-900
-                                   transition"
+                                   transition hover:bg-slate-50
+                                   hover:text-slate-900"
                         >
                             Upload Dokumen
                         </a>
 
 
-                        {{-- Riwayat Pengajuan --}}
+                        {{-- Status Verifikasi --}}
                         <a
                             href="#"
                             class="flex items-center rounded-lg
                                    px-3 py-2.5
                                    text-sm font-medium text-slate-600
-                                   hover:bg-slate-50
-                                   hover:text-slate-900
-                                   transition"
+                                   transition hover:bg-slate-50
+                                   hover:text-slate-900"
                         >
-                            Riwayat Pengajuan
+                            Status Verifikasi
                         </a>
 
                     </div>
@@ -231,9 +236,11 @@
         </aside>
 
 
+
         {{-- =====================================================
             MAIN CONTENT
         ====================================================== --}}
+
         <main class="pt-16 lg:pl-64">
 
             <div class="min-h-[calc(100vh-4rem)] p-6 lg:p-8">
@@ -247,13 +254,17 @@
     </div>
 
 
+
     {{-- =========================================================
         USER DROPDOWN SCRIPT
     ========================================================== --}}
+
     <script>
 
         const userMenuButton = document.getElementById('user-menu-button');
+
         const userMenu = document.getElementById('user-menu');
+
 
         if (userMenuButton && userMenu) {
 
