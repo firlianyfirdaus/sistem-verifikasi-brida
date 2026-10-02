@@ -1,0 +1,321 @@
+@extends('layouts.app')
+
+@section('title', 'Verifikasi Klaim - ' . $klaim->parameter->indikator->nama)
+
+@section('content')
+<div class="space-y-6 pb-20">
+
+    {{-- HEADER --}}
+    <div class="flex items-center gap-4">
+        <a href="{{ route('verifikator.klaim.index') }}" class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 shadow-sm transition hover:bg-slate-50">
+            <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
+        </a>
+        <div>
+            <h1 class="text-xl font-semibold text-slate-800">Verifikasi Klaim</h1>
+            <p class="mt-0.5 text-sm text-slate-500">
+                {{ $klaim->inovasi->nama_inovasi }} &bull; Indikator {{ $klaim->parameter->indikator->nomor_urut }}
+            </p>
+        </div>
+        @php
+            $statusMap = [
+                'Dalam Verifikasi' => ['color' => 'blue',   'label' => 'Menunggu Verifikasi'],
+                'Sesuai'           => ['color' => 'green',  'label' => 'Sesuai'],
+                'Tidak Sesuai'     => ['color' => 'red',    'label' => 'Tidak Sesuai'],
+                'Perlu Revisi'     => ['color' => 'orange', 'label' => 'Perlu Revisi'],
+            ];
+            $s = $statusMap[$klaim->status_klaim] ?? ['color' => 'slate', 'label' => $klaim->status_klaim];
+        @endphp
+        <span class="ml-auto inline-flex items-center rounded-full bg-{{ $s['color'] }}-50 px-3 py-1 text-sm font-medium text-{{ $s['color'] }}-700 ring-1 ring-inset ring-{{ $s['color'] }}-600/20">
+            {{ $s['label'] }}
+        </span>
+    </div>
+
+    {{-- BODY: 3 KOLOM (sesuai SRS §2.2.2 "berdampingan") --}}
+    <div class="grid grid-cols-1 gap-6 xl:grid-cols-12">
+
+        {{-- =============================================
+            KOLOM KIRI: Info Klaim & Indikator
+        ============================================== --}}
+        <div class="xl:col-span-3 space-y-4">
+
+            {{-- Info Inovasi --}}
+            <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+                <h2 class="text-sm font-semibold text-slate-800 mb-4">Informasi Inovasi</h2>
+                <dl class="space-y-3 text-sm">
+                    <div>
+                        <dt class="text-xs text-slate-400 font-medium uppercase tracking-wide">Nama Inovasi</dt>
+                        <dd class="mt-0.5 font-medium text-slate-800">{{ $klaim->inovasi->nama_inovasi }}</dd>
+                    </div>
+                    <div>
+                        <dt class="text-xs text-slate-400 font-medium uppercase tracking-wide">OPD Pengusul</dt>
+                        <dd class="mt-0.5 text-slate-700">{{ $klaim->inovasi->opd?->nama_opd ?? $klaim->inovasi->opd_pengusul }}</dd>
+                    </div>
+                    <div>
+                        <dt class="text-xs text-slate-400 font-medium uppercase tracking-wide">Inovator</dt>
+                        <dd class="mt-0.5 text-slate-700">{{ $klaim->inovasi->pengguna?->name ?? '-' }}</dd>
+                    </div>
+                    <div>
+                        <dt class="text-xs text-slate-400 font-medium uppercase tracking-wide">Tahun Ukur</dt>
+                        <dd class="mt-0.5 text-slate-700">IID {{ $klaim->inovasi->tahun_ukur }}</dd>
+                    </div>
+                    <div>
+                        <dt class="text-xs text-slate-400 font-medium uppercase tracking-wide">Tahapan</dt>
+                        <dd class="mt-0.5"><span class="inline-flex rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">{{ $klaim->inovasi->tahapan }}</span></dd>
+                    </div>
+                </dl>
+            </div>
+
+            {{-- Info Indikator --}}
+            <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+                <h2 class="text-sm font-semibold text-slate-800 mb-4">Indikator yang Diklaim</h2>
+                <dl class="space-y-3 text-sm">
+                    <div>
+                        <dt class="text-xs text-slate-400 font-medium uppercase tracking-wide">Indikator</dt>
+                        <dd class="mt-0.5 font-medium text-slate-800 flex items-start gap-2">
+                            <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-bold">{{ $klaim->parameter->indikator->nomor_urut }}</span>
+                            {{ $klaim->parameter->indikator->nama }}
+                        </dd>
+                    </div>
+                    <div class="flex gap-2">
+                        @if($klaim->parameter->indikator->wajib)
+                        <span class="inline-flex rounded-md bg-[#8B2424]/10 px-2 py-0.5 text-xs font-semibold text-[#8B2424]">WAJIB</span>
+                        @endif
+                        <span class="inline-flex rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">Bobot: {{ $klaim->parameter->indikator->bobot }}</span>
+                    </div>
+                    <div>
+                        <dt class="text-xs text-slate-400 font-medium uppercase tracking-wide">Bintang Diklaim</dt>
+                        <dd class="mt-0.5 font-bold text-amber-700 text-lg">★ Bintang {{ $klaim->parameter->level_bintang }}</dd>
+                    </div>
+                    <div>
+                        <dt class="text-xs text-slate-400 font-medium uppercase tracking-wide">Kriteria</dt>
+                        <dd class="mt-0.5 text-slate-700 text-xs leading-relaxed">{{ $klaim->parameter->kriteria_teks }}</dd>
+                    </div>
+                    @if($klaim->varian_dipilih)
+                    <div>
+                        <dt class="text-xs text-slate-400 font-medium uppercase tracking-wide">Varian Dipilih</dt>
+                        <dd class="mt-0.5 text-slate-700">{{ $klaim->varian_dipilih }}</dd>
+                    </div>
+                    @endif
+                </dl>
+            </div>
+
+            {{-- Riwayat Keputusan --}}
+            @if($riwayatKeputusan->isNotEmpty())
+            <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+                <h2 class="text-sm font-semibold text-slate-800 mb-3">Riwayat Keputusan</h2>
+                <div class="space-y-3">
+                    @foreach($riwayatKeputusan as $r)
+                    @php
+                        $rc = match($r->keputusan) {
+                            'Sesuai' => 'green', 'Tidak Sesuai' => 'red', 'Perlu Revisi' => 'orange', default => 'slate'
+                        };
+                    @endphp
+                    <div class="rounded-lg bg-slate-50 p-3 border border-slate-100">
+                        <div class="flex items-center justify-between mb-1">
+                            <span class="inline-flex rounded-full bg-{{ $rc }}-50 px-2 py-0.5 text-xs font-semibold text-{{ $rc }}-700 ring-1 ring-{{ $rc }}-600/20">{{ $r->keputusan }}</span>
+                            <span class="text-[11px] text-slate-400">{{ $r->waktu_keputusan->locale('id')->translatedFormat('d M Y H:i') }}</span>
+                        </div>
+                        @if($r->catatan)
+                        <p class="text-xs text-slate-600 mt-1">{{ $r->catatan }}</p>
+                        @endif
+                    </div>
+                    @endforeach
+                </div>
+            </div>
+            @endif
+
+        </div>
+
+        {{-- =============================================
+            KOLOM TENGAH: Berkas Eviden per Slot
+        ============================================== --}}
+        <div class="xl:col-span-5 space-y-4">
+            <h2 class="text-base font-semibold text-slate-800">Berkas Eviden</h2>
+
+            @php
+                $slots = $klaim->parameter->slot_eviden ?? [];
+                $dokumenPerSlot = $klaim->dokumenEvidens->groupBy('slot');
+                $totalBerkas = $klaim->dokumenEvidens->count();
+            @endphp
+
+            @if($totalBerkas === 0)
+            <div class="rounded-xl border border-slate-200 bg-white p-10 text-center shadow-sm">
+                <svg class="mx-auto h-10 w-10 text-slate-300 mb-3" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
+                <p class="text-sm font-medium text-slate-600">Belum ada berkas yang diunggah.</p>
+            </div>
+            @else
+
+            {{-- Jika ada slot definition, tampilkan per-slot --}}
+            @if(!empty($slots))
+                @foreach($slots as $slot)
+                @php
+                    $berkasSlot = $dokumenPerSlot->get($slot['kode'] ?? null, collect());
+                    $terpenuhi = $berkasSlot->count() >= ($slot['min'] ?? 1);
+                @endphp
+                <div class="rounded-xl border {{ $terpenuhi ? 'border-green-200' : 'border-orange-200' }} bg-white p-5 shadow-sm">
+                    <div class="flex items-center justify-between mb-3">
+                        <h3 class="text-sm font-semibold text-slate-800">{{ $slot['label'] ?? $slot['kode'] }}</h3>
+                        <span class="inline-flex items-center rounded-full {{ $terpenuhi ? 'bg-green-50 text-green-700 ring-green-600/20' : 'bg-orange-50 text-orange-700 ring-orange-600/20' }} px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset">
+                            {{ $berkasSlot->count() }}/{{ $slot['min'] ?? '?' }} berkas
+                        </span>
+                    </div>
+
+                    @if($berkasSlot->isEmpty())
+                    <p class="text-xs text-slate-400 italic">Belum ada berkas di slot ini.</p>
+                    @else
+                    <div class="space-y-2">
+                        @foreach($berkasSlot as $dok)
+                        @include('verifikator.klaim._berkas-item', ['dok' => $dok])
+                        @endforeach
+                    </div>
+                    @endif
+                </div>
+                @endforeach
+
+                {{-- Berkas tanpa slot --}}
+                @if($dokumenPerSlot->has(null) || $dokumenPerSlot->has(''))
+                <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+                    <h3 class="text-sm font-semibold text-slate-800 mb-3">Berkas Lainnya</h3>
+                    <div class="space-y-2">
+                        @foreach($dokumenPerSlot->get(null, collect())->merge($dokumenPerSlot->get('', collect())) as $dok)
+                        @include('verifikator.klaim._berkas-item', ['dok' => $dok])
+                        @endforeach
+                    </div>
+                </div>
+                @endif
+
+            @else
+                {{-- Tanpa slot definition, tampilkan semua berkas --}}
+                <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+                    <div class="space-y-2">
+                        @foreach($klaim->dokumenEvidens as $dok)
+                        @include('verifikator.klaim._berkas-item', ['dok' => $dok])
+                        @endforeach
+                    </div>
+                </div>
+            @endif
+
+            @endif
+        </div>
+
+        {{-- =============================================
+            KOLOM KANAN: Form Keputusan
+        ============================================== --}}
+        <div class="xl:col-span-4">
+            <div class="sticky top-24 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+                <h2 class="text-base font-semibold text-slate-800 mb-1">Buat Keputusan</h2>
+                <p class="text-xs text-slate-500 mb-5">Periksa seluruh berkas eviden sebelum membuat keputusan akhir.</p>
+
+                @if($klaim->status_klaim !== 'Dalam Verifikasi')
+                <div class="rounded-lg border border-blue-200 bg-blue-50 p-4 mb-4 text-sm text-blue-800">
+                    <strong>Status klaim ini sudah diputuskan ({{ $klaim->status_klaim }}).</strong><br>
+                    Anda masih dapat membuat keputusan baru untuk memperbarui status.
+                </div>
+                @endif
+
+                <form id="form-keputusan" action="{{ route('verifikator.klaim.putuskan', $klaim->id) }}" method="POST" x-data="{ keputusan: '' }">
+                    @csrf
+
+                    {{-- Pilih Keputusan --}}
+                    <div class="space-y-2 mb-5">
+                        <label class="text-xs font-semibold text-slate-700 uppercase tracking-wide">Keputusan <span class="text-red-500">*</span></label>
+
+                        <label class="flex items-center gap-3 rounded-lg border-2 cursor-pointer p-3.5 transition"
+                               :class="keputusan === 'Sesuai' ? 'border-green-500 bg-green-50' : 'border-slate-200 hover:border-slate-300'">
+                            <input type="radio" name="keputusan" value="Sesuai" x-model="keputusan" class="text-green-600">
+                            <div>
+                                <p class="text-sm font-semibold text-slate-800">Sesuai</p>
+                                <p class="text-xs text-slate-500">Eviden memenuhi kriteria indikator yang diklaim.</p>
+                            </div>
+                        </label>
+
+                        <label class="flex items-center gap-3 rounded-lg border-2 cursor-pointer p-3.5 transition"
+                               :class="keputusan === 'Perlu Revisi' ? 'border-orange-400 bg-orange-50' : 'border-slate-200 hover:border-slate-300'">
+                            <input type="radio" name="keputusan" value="Perlu Revisi" x-model="keputusan" class="text-orange-500">
+                            <div>
+                                <p class="text-sm font-semibold text-slate-800">Perlu Revisi</p>
+                                <p class="text-xs text-slate-500">Berkas perlu diperbaiki atau dilengkapi inovator.</p>
+                            </div>
+                        </label>
+
+                        <label class="flex items-center gap-3 rounded-lg border-2 cursor-pointer p-3.5 transition"
+                               :class="keputusan === 'Tidak Sesuai' ? 'border-red-400 bg-red-50' : 'border-slate-200 hover:border-slate-300'">
+                            <input type="radio" name="keputusan" value="Tidak Sesuai" x-model="keputusan" class="text-red-600">
+                            <div>
+                                <p class="text-sm font-semibold text-slate-800">Tidak Sesuai</p>
+                                <p class="text-xs text-slate-500">Eviden tidak memenuhi kriteria yang diklaim.</p>
+                            </div>
+                        </label>
+
+                        @error('keputusan')
+                        <p class="text-xs text-red-600">{{ $message }}</p>
+                        @enderror
+                    </div>
+
+                    {{-- Catatan --}}
+                    <div class="mb-5">
+                        <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1.5">
+                            Catatan untuk Inovator
+                            <span x-show="keputusan !== 'Sesuai'" class="text-red-500">*</span>
+                        </label>
+                        <textarea
+                            name="catatan"
+                            rows="5"
+                            class="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-[#8B2424] resize-none"
+                            placeholder="Jelaskan alasan keputusan dan apa yang perlu diperbaiki (jika ada)..."
+                        >{{ old('catatan') }}</textarea>
+
+                        {{-- PERINGATAN ATURAN BISNIS --}}
+                        <div class="mt-2 rounded bg-amber-50 border border-amber-200 p-2.5 text-xs text-amber-800">
+                            ⚠️ <strong>Perhatian:</strong> Catatan ini akan dilihat oleh inovator. Jangan cantumkan skor otomatis atau istilah teknis sistem.
+                        </div>
+
+                        @error('catatan')
+                        <p class="text-xs text-red-600 mt-1">{{ $message }}</p>
+                        @enderror
+                    </div>
+
+                    <button
+                        type="button"
+                        id="btn-submit-keputusan"
+                        class="w-full rounded-lg bg-[#8B2424] px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-[#701C1C] disabled:opacity-50"
+                        :disabled="!keputusan"
+                    >
+                        Kirim Keputusan
+                    </button>
+                </form>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+@push('scripts')
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const btnSubmit = document.getElementById('btn-submit-keputusan');
+        const formKeputusan = document.getElementById('form-keputusan');
+
+        if (btnSubmit && formKeputusan) {
+            btnSubmit.addEventListener('click', function () {
+                Swal.fire({
+                    title: 'Kirim Keputusan?',
+                    text: "Tindakan ini akan langsung diberitahukan ke inovator.",
+                    icon: 'warning',
+                    showCancelButton: true,
+                    confirmButtonColor: '#8B2424',
+                    cancelButtonColor: '#64748b',
+                    confirmButtonText: 'Ya, Kirim!',
+                    cancelButtonText: 'Batal'
+                }).then((result) => {
+                    if (result.isConfirmed) {
+                        formKeputusan.submit();
+                    }
+                });
+            });
+        }
+    });
+</script>
+@endpush
+
+@endsection

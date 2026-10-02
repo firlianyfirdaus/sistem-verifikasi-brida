@@ -49,16 +49,17 @@
                     <label for="tahun_ukur" class="mb-1.5 block text-sm font-medium text-slate-700">
                         Tahun Ukur <span class="text-red-500">*</span>
                     </label>
-                    <input
-                        type="number"
+                    <select
                         id="tahun_ukur"
                         name="tahun_ukur"
-                        value="{{ old('tahun_ukur', date('Y')) }}"
-                        min="2000"
-                        max="2099"
                         required
-                        class="h-10 w-full rounded-lg border border-slate-300 px-3.5 text-sm outline-none transition focus:border-[#8B2424] focus:ring-2 focus:ring-[#8B2424]/10 @error('tahun_ukur') border-red-400 @enderror"
+                        class="h-10 w-full rounded-lg border border-slate-300 px-3.5 text-sm outline-none transition focus:border-[#8B2424] focus:ring-2 focus:ring-[#8B2424]/10 bg-white @error('tahun_ukur') border-red-400 @enderror"
                     >
+                        <option value="" disabled {{ old('tahun_ukur') ? '' : 'selected' }}>Pilih Tahun...</option>
+                        @foreach($tahunOptions as $thn)
+                            <option value="{{ $thn }}" {{ old('tahun_ukur', date('Y')) == $thn ? 'selected' : '' }}>{{ $thn }}</option>
+                        @endforeach
+                    </select>
                     @error('tahun_ukur')
                         <p class="mt-1.5 text-xs text-red-600">{{ $message }}</p>
                     @enderror
@@ -84,6 +85,25 @@
                         <p class="mt-1.5 text-xs text-red-600">{{ $message }}</p>
                     @enderror
                 </div>
+            </div>
+
+            {{-- Nomor Registrasi Resmi (BSKDN) --}}
+            <div>
+                <label for="nomor_registrasi_bskdn" class="mb-1.5 block text-sm font-medium text-slate-700">
+                    Nomor Registrasi Resmi (BSKDN) <span class="text-xs text-slate-400 font-normal">(Opsional)</span>
+                </label>
+                <input
+                    type="text"
+                    id="nomor_registrasi_bskdn"
+                    name="nomor_registrasi_bskdn"
+                    value="{{ old('nomor_registrasi_bskdn') }}"
+                    placeholder="Contoh: 73.71-229597-2025"
+                    class="h-10 w-full rounded-lg border border-slate-300 px-3.5 text-sm outline-none transition focus:border-[#8B2424] focus:ring-2 focus:ring-[#8B2424]/10 @error('nomor_registrasi_bskdn') border-red-400 @enderror"
+                >
+                <p class="mt-1 text-xs text-slate-500">Isi jika inovasi Anda telah dilaporkan ke BSKDN dan memiliki nomor registrasi resmi.</p>
+                @error('nomor_registrasi_bskdn')
+                    <p class="mt-1.5 text-xs text-red-600">{{ $message }}</p>
+                @enderror
             </div>
 
             <div class="flex justify-end pt-4 border-t border-slate-100 mt-2">

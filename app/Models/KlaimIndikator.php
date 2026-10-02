@@ -14,7 +14,7 @@ class KlaimIndikator extends Model
     protected $fillable = [
         'id_inovasi',
         'id_parameter',
-        'definisi_operasional_dipilih',
+        'varian_dipilih',
         'status_klaim',
     ];
 
@@ -41,6 +41,13 @@ class KlaimIndikator extends Model
     {
         return $this->hasOne(KeputusanVerifikasi::class, 'id_klaim')
                     ->latestOfMany('waktu_keputusan');
+    }
+
+    /** Semua riwayat keputusan (append-only) */
+    public function keputusanVerifikasis(): HasMany
+    {
+        return $this->hasMany(KeputusanVerifikasi::class, 'id_klaim')
+                    ->orderBy('waktu_keputusan', 'desc');
     }
 
     /**

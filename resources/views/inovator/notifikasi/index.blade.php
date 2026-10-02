@@ -4,7 +4,7 @@
 
 @section('content')
 
-<div class="mx-auto max-w-4xl space-y-6 pb-20">
+<div class="space-y-6 pb-20">
 
     <div class="flex items-center justify-between">
         <div>

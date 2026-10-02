@@ -48,7 +48,7 @@ class DokumenEvidenController extends Controller
         // 1. Validasi Input Dasar
         $request->validate([
             'id_parameter' => 'required|exists:parameters,id',
-            'definisi_operasional_dipilih' => $indikator->nomor_urut == 16 ? 'required|string' : 'nullable',
+            'varian_dipilih' => $indikator->nomor_urut == 13 || $indikator->nomor_urut == 16 ? 'required|string' : 'nullable',
             'simpan_draft' => 'nullable|boolean', // jika true, simpan status "Menunggu Eviden" tanpa validasi file ketat
         ]);
 
@@ -60,27 +60,48 @@ class DokumenEvidenController extends Controller
                 $q->where('id_indikator', $indikator->id);
             })->first();
 
+        $isNewKlaim = false;
+        $isChanged = false;
+
         if (!$klaim) {
             $klaim = new KlaimIndikator();
             $klaim->id_inovasi = $inovasi->id;
+            $klaim->status_klaim = 'Menunggu Eviden';
+            $isNewKlaim = true;
+        } else {
+            if ($klaim->id_parameter != $parameter->id || $klaim->varian_dipilih != $request->varian_dipilih) {
+                $isChanged = true;
+            }
         }
 
         $klaim->id_parameter = $parameter->id;
-        $klaim->status_klaim = 'Menunggu Eviden';
-        if ($request->filled('definisi_operasional_dipilih')) {
-            $klaim->definisi_operasional_dipilih = $request->definisi_operasional_dipilih;
+        
+        if ($request->filled('varian_dipilih')) {
+            $klaim->varian_dipilih = $request->varian_dipilih;
         }
         $klaim->save();
 
-        LogAudit::catat(
-            'KlaimIndikator', 
-            $klaim->id, 
-            'Membuat/Memperbarui Klaim (Tahap 1)', 
-            Auth::id(),
-            null,
-            'Menunggu Eviden',
-            ['keterangan' => 'Data diklaim dengan bintang ' . $parameter->level_bintang]
-        );
+        if ($isNewKlaim) {
+            LogAudit::catat(
+                'KlaimIndikator', 
+                $klaim->id, 
+                'klaim_dibuat', 
+                Auth::id(),
+                null,
+                'Menunggu Eviden',
+                ['keterangan' => 'Klaim awal dibuat dengan bintang ' . $parameter->level_bintang]
+            );
+        } elseif ($isChanged) {
+            LogAudit::catat(
+                'KlaimIndikator', 
+                $klaim->id, 
+                'klaim_diubah', 
+                Auth::id(),
+                $klaim->status_klaim,
+                $klaim->status_klaim,
+                ['keterangan' => 'Klaim diubah ke bintang ' . $parameter->level_bintang . ($request->filled('varian_dipilih') ? ' (' . $request->varian_dipilih . ')' : '')]
+            );
+        }
 
         // 3. Proses File
         if ($request->has('simpan_draft') && $request->simpan_draft == 1) {
@@ -107,7 +128,7 @@ class DokumenEvidenController extends Controller
 
                 // Cek SHA-256 Dupes (Backend)
                 $hash = hash_file('sha256', $file->getRealPath());
-                $dupe = DokumenEviden::where('id_klaim', $klaim->id)->where('hash_dokumen', $hash)->first();
+                $dupe = DokumenEviden::where('id_klaim', $klaim->id)->where('hash_sha256', $hash)->first();
                 if ($dupe) {
                     continue; // Skip dupes silently, as frontend should have warned
                 }
@@ -115,6 +136,8 @@ class DokumenEvidenController extends Controller
                 $path = $file->store('eviden/' . date('Y/m'), 'public');
                 $namaBebas = $request->input('nama_berkas.' . $idx, $file->getClientOriginalName());
                 $tahun = $request->input('tahun_eviden.' . $idx, null);
+                $slotCode = $request->input('slot.' . $idx, null);
+                $keteranganSlot = $request->input('keterangan.' . $idx, null);
 
                 DokumenEviden::create([
                     'id_klaim' => $klaim->id,
@@ -125,25 +148,66 @@ class DokumenEvidenController extends Controller
                     'hash_sha256' => $hash,
                     'tahun_eviden' => $tahun,
                     'waktu_unggah' => now(),
-                    'status_proses' => 'Menunggu Diproses'
+                    'status_proses' => 'Menunggu Diproses',
+                    'slot' => $slotCode,
+                    'keterangan' => $keteranganSlot,
                 ]);
                 $filesUploaded++;
+                $uploadedNames[] = $namaBebas;
             }
         }
 
         // Tautan (Khusus Video / Indikator 20)
         if ($request->filled('tautan_eviden')) {
-            DokumenEviden::create([
-                'id_klaim' => $klaim->id,
-                'nama_berkas' => 'Tautan Video: ' . $request->tautan_eviden,
-                'path_penyimpanan' => $request->tautan_eviden,
-                'mime_type' => 'link',
-                'ukuran_byte' => 0,
-                'hash_sha256' => hash('sha256', $request->tautan_eviden),
-                'waktu_unggah' => now(),
-                'status_proses' => 'Selesai'
-            ]);
-            $filesUploaded++;
+            $tautans = $request->input('tautan_eviden');
+            $tautanSlots = $request->input('tautan_slot');
+            
+            if (is_array($tautans)) {
+                foreach ($tautans as $tIdx => $tautan) {
+                    if (empty($tautan)) continue;
+                    $tSlot = $tautanSlots[$tIdx] ?? null;
+                    DokumenEviden::create([
+                        'id_klaim' => $klaim->id,
+                        'nama_berkas' => 'Tautan Video: ' . $tautan,
+                        'path_penyimpanan' => $tautan,
+                        'mime_type' => 'link',
+                        'ukuran_byte' => 0,
+                        'hash_sha256' => hash('sha256', $tautan),
+                        'waktu_unggah' => now(),
+                        'status_proses' => 'Selesai',
+                        'slot' => $tSlot,
+                    ]);
+                    $filesUploaded++;
+                    $uploadedNames[] = 'Tautan Video';
+                }
+            } else {
+                DokumenEviden::create([
+                    'id_klaim' => $klaim->id,
+                    'nama_berkas' => 'Tautan Video: ' . $request->tautan_eviden,
+                    'path_penyimpanan' => $request->tautan_eviden,
+                    'mime_type' => 'link',
+                    'ukuran_byte' => 0,
+                    'hash_sha256' => hash('sha256', $request->tautan_eviden),
+                    'waktu_unggah' => now(),
+                    'status_proses' => 'Selesai'
+                ]);
+                $filesUploaded++;
+                $uploadedNames[] = 'Tautan Video';
+            }
+        }
+
+        if ($filesUploaded > 0) {
+            $isRevisi = ($klaim->status_klaim === 'Perlu Revisi');
+            $aksi = $isRevisi ? 'unggah_revisi' : 'unggah_berkas';
+            LogAudit::catat(
+                'KlaimIndikator', 
+                $klaim->id, 
+                $aksi, 
+                Auth::id(),
+                $klaim->status_klaim,
+                $klaim->status_klaim,
+                ['keterangan' => 'Mengunggah ' . $filesUploaded . ' berkas: ' . implode(', ', $uploadedNames)]
+            );
         }
 
         // Hitung total berkas di DB sekarang
@@ -157,11 +221,11 @@ class DokumenEvidenController extends Controller
             LogAudit::catat(
                 'KlaimIndikator', 
                 $klaim->id, 
-                'Unggah Berkas Selesai', 
+                'kirim_klaim', 
                 Auth::id(),
                 'Menunggu Eviden',
                 'Dalam Verifikasi',
-                ['keterangan' => 'Berkas sejumlah ' . $totalBerkas . ' dikirim ke antrean.']
+                ['keterangan' => 'Klaim dikirim untuk diperiksa oleh verifikator.']
             );
             
             // TODO: Dispatch ProcessOcrJob

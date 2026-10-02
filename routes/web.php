@@ -100,7 +100,32 @@ Route::middleware('auth')->group(function () {
     // -----------------------------------------------------------------
     Route::middleware(['role:Verifikator'])->prefix('verifikator')->name('verifikator.')->group(function () {
 
-        Route::get('/validasi', fn () => 'Halaman Validasi Verifikator — Tahap 5')
+        // Antrian Klaim (SKPL-08 / UC-07)
+        Route::get('/klaim', [\App\Http\Controllers\Verifikator\KlaimVerifikasiController::class, 'index'])
+            ->name('klaim.index');
+
+        Route::get('/klaim/{klaim}', [\App\Http\Controllers\Verifikator\KlaimVerifikasiController::class, 'show'])
+            ->name('klaim.show');
+
+        Route::post('/klaim/{klaim}/putuskan', [\App\Http\Controllers\Verifikator\KlaimVerifikasiController::class, 'putuskan'])
+            ->name('klaim.putuskan');
+
+        // Riwayat Keputusan (readonly)
+        Route::get('/riwayat', [\App\Http\Controllers\Verifikator\RiwayatController::class, 'index'])
+            ->name('riwayat.index');
+
+        // Laporan & Rekapitulasi (SKPL-13 / UC-11)
+        Route::get('/laporan', [\App\Http\Controllers\Verifikator\LaporanController::class, 'index'])
+            ->name('laporan.index');
+
+        // Pratinjau & Unduh Berkas Aman (streaming)
+        Route::get('/berkas/{dokumen}/pratinjau', [\App\Http\Controllers\Verifikator\BerkasController::class, 'pratinjau'])
+            ->name('berkas.pratinjau');
+        Route::get('/berkas/{dokumen}/unduh', [\App\Http\Controllers\Verifikator\BerkasController::class, 'unduh'])
+            ->name('berkas.unduh');
+
+        // Redirect: /verifikator/validasi (legacy placeholder) → klaim.index
+        Route::get('/validasi', fn() => redirect()->route('verifikator.klaim.index'))
             ->name('validasi');
     });
 

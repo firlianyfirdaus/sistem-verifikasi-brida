@@ -16,18 +16,9 @@
                 <p class="mt-1 text-sm text-slate-500">Selamat datang, {{ Auth::user()->name }}. Kelola dan pantau progres verifikasi inovasi Anda.</p>
             </div>
             
-            @if($perluTindakan->where('status_klaim', 'Menunggu Eviden')->count() > 0)
-                @php
-                    $firstMenunggu = $perluTindakan->where('status_klaim', 'Menunggu Eviden')->first();
-                @endphp
-                <a href="{{ route('inovator.inovasi.klaim', [$firstMenunggu->id_inovasi, $firstMenunggu->parameter->id_indikator]) }}" class="inline-flex items-center justify-center rounded-lg bg-[#C62828] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#8E1B1B] transition">
-                    Lanjutkan Unggah
-                </a>
-            @else
-                <a href="{{ route('inovator.inovasi.create') }}" class="inline-flex items-center justify-center rounded-lg bg-[#C62828] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#8E1B1B] transition">
-                    + Tambah Inovasi
-                </a>
-            @endif
+            <a href="{{ route('inovator.inovasi.create') }}" class="inline-flex items-center justify-center rounded-lg bg-[#C62828] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#8E1B1B] transition shadow-sm">
+                + Tambah Inovasi
+            </a>
         </div>
 
         {{-- Upload Button --}}
@@ -204,8 +195,88 @@
 
         @endif
     </div>
+@elseif(Auth::user()->hasRole('Verifikator'))
+    {{-- ============================================================
+        DASHBOARD VERIFIKATOR (SKPL-08)
+    ============================================================= --}}
+    <div class="space-y-6">
+
+        <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+                <h1 class="text-2xl font-semibold text-slate-900">Dashboard Verifikator</h1>
+                <p class="mt-1 text-sm text-slate-500">Selamat datang, {{ Auth::user()->name }}. Berikut ringkasan antrian verifikasi hari ini.</p>
+            </div>
+            <a href="{{ route('verifikator.klaim.index') }}" class="inline-flex items-center justify-center rounded-lg bg-[#8B2424] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#701C1C] transition shadow-sm">
+                Lihat Semua Antrian &rarr;
+            </a>
+        </div>
+
+        {{-- KARTU STATISTIK --}}
+        <div class="grid grid-cols-2 gap-4 sm:grid-cols-4">
+            <div class="rounded-xl border border-blue-200 bg-blue-50/50 p-5 shadow-sm">
+                <p class="text-sm font-medium text-blue-700">Menunggu Verifikasi</p>
+                <p class="mt-2 text-3xl font-bold text-blue-900">{{ $countMenunggu }}</p>
+                <p class="mt-1 text-xs text-blue-600">Klaim dalam antrean</p>
+            </div>
+            <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+                <p class="text-sm font-medium text-slate-600">Diverifikasi Hari Ini</p>
+                <p class="mt-2 text-3xl font-bold text-slate-900">{{ $diverifikasiHariIni }}</p>
+                <p class="mt-1 text-xs text-slate-500">Total keputusan hari ini</p>
+            </div>
+            <div class="rounded-xl border border-green-200 bg-green-50/50 p-5 shadow-sm">
+                <p class="text-sm font-medium text-green-700">Sesuai</p>
+                <p class="mt-2 text-3xl font-bold text-green-900">{{ $countSesuai }}</p>
+                <p class="mt-1 text-xs text-green-600">Total klaim disetujui</p>
+            </div>
+            <div class="rounded-xl border border-orange-200 bg-orange-50/50 p-5 shadow-sm">
+                <p class="text-sm font-medium text-orange-700">Perlu Revisi</p>
+                <p class="mt-2 text-3xl font-bold text-orange-900">{{ $countRevisi }}</p>
+                <p class="mt-1 text-xs text-orange-600">Dikembalikan ke inovator</p>
+            </div>
+        </div>
+
+        {{-- TABEL ANTRIAN PRIORITAS --}}
+        <div class="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+            <div class="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+                <div>
+                    <h2 class="text-base font-semibold text-slate-800">Antrian Prioritas</h2>
+                    <p class="mt-0.5 text-xs text-slate-500">Klaim yang paling lama menunggu, siap untuk diperiksa.</p>
+                </div>
+                <a href="{{ route('verifikator.klaim.index', ['status' => 'Dalam Verifikasi']) }}" class="text-sm font-medium text-[#8B2424] hover:text-[#701C1C]">Lihat semua &rarr;</a>
+            </div>
+            <div class="divide-y divide-slate-100">
+                @forelse($antrianPrioritas as $klaim)
+                <div class="flex items-center justify-between gap-4 px-5 py-4 hover:bg-slate-50 transition">
+                    <div class="flex items-center gap-3 overflow-hidden">
+                        <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-amber-50 text-sm font-bold text-amber-700 ring-1 ring-amber-300/50">
+                            {{ $klaim->parameter->level_bintang }}
+                        </span>
+                        <div class="overflow-hidden">
+                            <p class="font-semibold text-slate-800 truncate">{{ $klaim->inovasi->nama_inovasi }}</p>
+                            <p class="text-xs text-slate-500 truncate">Ind. {{ $klaim->parameter->indikator->nomor_urut }}: {{ $klaim->parameter->indikator->nama }}</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-3 shrink-0">
+                        <span class="text-xs text-slate-400 hidden sm:block">{{ $klaim->updated_at->locale('id')->diffForHumans() }}</span>
+                        <a href="{{ route('verifikator.klaim.show', $klaim->id) }}"
+                           class="inline-flex items-center gap-1 rounded-lg bg-[#8B2424] px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-[#701C1C]">
+                            Verifikasi
+                        </a>
+                    </div>
+                </div>
+                @empty
+                <div class="px-5 py-12 text-center text-slate-500">
+                    <svg class="mx-auto h-10 w-10 text-green-400 mb-3" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                    <p class="font-medium text-slate-700">Tidak ada klaim yang menunggu.</p>
+                    <p class="text-sm mt-1">Semua klaim telah diproses. Kerja bagus!</p>
+                </div>
+                @endforelse
+            </div>
+        </div>
+
+    </div>
 @else
-    {{-- UNTUK VERIFIKATOR / ADMIN BISA DIBUAT NANTI --}}
+    {{-- UNTUK ADMIN / ROLE LAIN --}}
     <div class="rounded-xl border border-slate-200 p-8 text-center bg-white shadow-sm">
         <h2 class="text-xl font-semibold text-slate-800">Selamat datang, {{ Auth::user()->name }}</h2>
         <p class="text-slate-500 mt-2">Dashboard untuk peran Anda sedang dalam pengembangan.</p>

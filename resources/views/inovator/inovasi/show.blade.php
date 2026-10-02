@@ -126,10 +126,14 @@
                         $isWarning = in_array($statusKlaimW, ['Tidak Sesuai', 'Perlu Revisi']);
                     @endphp
                     <div class="flex items-start gap-3 rounded-lg border {{ $isWarning ? 'border-red-200 bg-red-50' : 'border-slate-100 bg-slate-50' }} p-3">
-                        {{-- Ikon Ceklis --}}
-                        <div class="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full {{ $terisi ? 'bg-green-100 text-green-600' : 'bg-slate-200 text-slate-400' }}">
-                            @if($terisi)
+                        @php
+                            $isSesuai = $statusKlaimW === 'Sesuai';
+                        @endphp
+                        <div class="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full {{ $isSesuai ? 'bg-green-100 text-green-600' : ($terisi ? 'bg-blue-100 text-blue-600' : 'bg-slate-200 text-slate-400') }}">
+                            @if($isSesuai)
                                 <svg class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+                            @elseif($terisi)
+                                <svg class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
                             @else
                                 <span class="text-[10px] font-bold">!</span>
                             @endif
@@ -138,7 +142,7 @@
                         {{-- Detail --}}
                         <div>
                             <p class="text-xs font-semibold text-slate-800 line-clamp-1" title="{{ $wajib->nama }}">
-                                {{ $wajib->nomor_urut }}. {{ $wajib->nama }}
+                                {{ $wajib->nama }}
                             </p>
                             <div class="mt-1 flex flex-wrap gap-2 text-[10px]">
                                 <span class="rounded px-1.5 py-0.5 font-medium {{ $terisi ? 'bg-blue-100 text-blue-700' : 'bg-slate-200 text-slate-500' }}">
@@ -163,8 +167,46 @@
     </div>
 
     {{-- DAFTAR INDIKATOR --}}
-    <div>
-        <h2 class="mb-4 text-lg font-semibold text-slate-800">Daftar Indikator (IID 2026)</h2>
+    <div x-data="{ filter: 'semua', dropdownOpen: false, filterLabel: 'Semua Indikator' }">
+        <div class="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <h2 class="text-lg font-semibold text-slate-800">Daftar Indikator (IID {{ $inovasi->tahun_ukur }})</h2>
+            
+            {{-- DROPDOWN FILTER --}}
+            <div class="relative" @click.outside="dropdownOpen = false">
+                <button 
+                    @click="dropdownOpen = !dropdownOpen" 
+                    type="button"
+                    class="flex items-center justify-between gap-2 w-48 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-[#8B2424]/20"
+                >
+                    <span x-text="filterLabel">Semua Indikator</span>
+                    <svg class="h-4 w-4 text-slate-400 transition-transform" :class="dropdownOpen ? 'rotate-180' : ''" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                </button>
+
+                <div 
+                    x-show="dropdownOpen" 
+                    x-transition.opacity.duration.200ms
+                    class="absolute right-0 top-full mt-2 w-56 rounded-lg border border-slate-200 bg-white py-1 shadow-lg z-10"
+                    style="display: none;"
+                >
+                    <button @click="filter = 'semua'; filterLabel = 'Semua Indikator'; dropdownOpen = false" class="block w-full px-4 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 hover:text-[#8B2424]">Semua Indikator</button>
+                    
+                    <div class="border-t border-slate-100 my-1"></div>
+                    <button @click="filter = 'wajib'; filterLabel = 'Indikator Wajib'; dropdownOpen = false" class="block w-full px-4 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 hover:text-[#8B2424]">Indikator Wajib</button>
+                    
+                    <div class="border-t border-slate-100 my-1"></div>
+                    <p class="px-4 py-1 text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Status Pengisian</p>
+                    <button @click="filter = 'sudah-diisi'; filterLabel = 'Sudah Diisi'; dropdownOpen = false" class="block w-full px-4 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 hover:text-[#8B2424]">Sudah Diisi</button>
+                    <button @click="filter = 'belum-diisi'; filterLabel = 'Belum Diisi'; dropdownOpen = false" class="block w-full px-4 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 hover:text-[#8B2424]">Belum Diisi</button>
+                    
+                    <div class="border-t border-slate-100 my-1"></div>
+                    <p class="px-4 py-1 text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Bobot Indikator</p>
+                    <button @click="filter = 'bobot-1'; filterLabel = 'Bobot 1'; dropdownOpen = false" class="block w-full px-4 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 hover:text-[#8B2424]">Bobot 1</button>
+                    <button @click="filter = 'bobot-2'; filterLabel = 'Bobot 2'; dropdownOpen = false" class="block w-full px-4 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 hover:text-[#8B2424]">Bobot 2</button>
+                    <button @click="filter = 'bobot-3'; filterLabel = 'Bobot 3'; dropdownOpen = false" class="block w-full px-4 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 hover:text-[#8B2424]">Bobot 3</button>
+                    <button @click="filter = 'bobot-4'; filterLabel = 'Bobot 4'; dropdownOpen = false" class="block w-full px-4 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 hover:text-[#8B2424]">Bobot 4</button>
+                </div>
+            </div>
+        </div>
         
         <div class="space-y-4">
             @foreach ($indikators as $indikator)
@@ -173,8 +215,23 @@
                     $status = $klaim ? $klaim->status_klaim : null;
                     $jmlBerkas = $klaim ? $klaim->dokumenEvidens->count() : 0;
                     $logs = $klaim ? ($logAudits[$klaim->id] ?? collect()) : collect();
+                    $isTerisi = ($klaim && $status !== 'Menunggu Eviden') ? 'true' : 'false';
                 @endphp
-                <div class="rounded-xl border {{ $status ? 'border-blue-200 bg-blue-50/20' : 'border-slate-200 bg-white' }} p-5 shadow-sm transition hover:border-slate-300">
+                <div 
+                    x-data="{ isWajib: {{ $indikator->wajib ? 'true' : 'false' }}, bobot: {{ $indikator->bobot }}, terisi: {{ $isTerisi }} }"
+                    x-show="
+                        filter === 'semua' || 
+                        (filter === 'wajib' && isWajib) || 
+                        (filter === 'sudah-diisi' && terisi) || 
+                        (filter === 'belum-diisi' && !terisi) || 
+                        (filter === 'bobot-1' && bobot === 1) || 
+                        (filter === 'bobot-2' && bobot === 2) || 
+                        (filter === 'bobot-3' && bobot === 3) || 
+                        (filter === 'bobot-4' && bobot === 4)
+                    " 
+                    x-transition
+                    class="rounded-xl border {{ $status ? 'border-blue-200 bg-blue-50/20' : 'border-slate-200 bg-white' }} p-5 shadow-sm transition hover:border-slate-300"
+                >
                     <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                         
                         {{-- Judul & Deskripsi --}}
@@ -207,18 +264,27 @@
                             </div>
                             
                             {{-- Riwayat (Jejak Audit) --}}
-                            @if($logs->isNotEmpty())
                             <details class="mt-4 group cursor-pointer text-sm text-slate-600">
                                 <summary class="flex items-center gap-1 font-medium hover:text-[#8B2424] outline-none">
                                     <svg class="h-4 w-4 transition-transform group-open:rotate-90" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
-                                    Lihat Riwayat Verifikasi
+                                    Riwayat Aktivitas
                                 </summary>
                                 <div class="mt-3 pl-5 border-l-2 border-slate-200 space-y-3 pb-2 cursor-auto">
-                                    @foreach($logs as $log)
+                                    @forelse($logs as $log)
+                                        @php
+                                            $judulAksi = match($log->aksi) {
+                                                'unggah_berkas' => 'Berkas Diunggah',
+                                                'unggah_revisi' => 'Berkas Revisi Diunggah',
+                                                'kirim_klaim' => 'Klaim Dikirim',
+                                                'keputusan_verifikator' => 'Keputusan Verifikator',
+                                                'revisi_diminta' => 'Permintaan Revisi',
+                                                default => 'Aktivitas'
+                                            };
+                                        @endphp
                                     <div class="relative">
                                         <div class="absolute -left-[25px] top-1.5 h-2 w-2 rounded-full bg-slate-300"></div>
-                                        <p class="text-xs font-semibold text-slate-800">{{ $log->aksi }}</p>
-                                        <p class="text-[11px] text-slate-500">{{ $log->waktu->format('d M Y H:i') }}</p>
+                                        <p class="text-xs font-semibold text-slate-800">{{ $judulAksi }}</p>
+                                        <p class="text-[11px] text-slate-500">{{ $log->waktu->locale('id')->translatedFormat('d M Y H:i') }} WITA</p>
                                         @if(!empty($log->metadata['keterangan']))
                                             <p class="mt-0.5 text-xs text-slate-600">{{ $log->metadata['keterangan'] }}</p>
                                         @endif
@@ -228,10 +294,11 @@
                                             </div>
                                         @endif
                                     </div>
-                                    @endforeach
+                                    @empty
+                                    <p class="text-xs italic text-slate-400">Belum ada aktivitas.</p>
+                                    @endforelse
                                 </div>
                             </details>
-                            @endif
                             @endif
                         </div>
 

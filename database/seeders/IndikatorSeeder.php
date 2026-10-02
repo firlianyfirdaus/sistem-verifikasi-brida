@@ -5,247 +5,1769 @@ namespace Database\Seeders;
 use App\Models\Indikator;
 use App\Models\Parameter;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
 
-/**
- * IndikatorSeeder
- *
- * Menyemai 20 Indikator IID tahun 2026 beserta 3 level bintang (Parameter) masing-masing.
- * Data berdasarkan SRS "Sistem Verifikasi Dokumen BRIDA Kota Makassar" (Kelompok 3).
- *
- * 5 INDIKATOR WAJIB:
- *   No.  1 - Regulasi           (bobot 3)
- *   No.  3 - Dukungan Anggaran  (bobot 2)
- *   No.  8 - Jejaring           (bobot 1)
- *   No. 16 - Kemanfaatan        (bobot 3)
- *   No. 20 - Kualitas/Video     (bobot 4)
- *
- * TODO: Perbarui kriteria_teks dan jenis_eviden setiap level bintang
- *       dengan teks verbatim dari buku Panduan IID 2026.
- */
 class IndikatorSeeder extends Seeder
 {
     public function run(): void
     {
         $tahun = 2026;
-
-        $indikators = $this->dataMasterIndikator();
-
-        foreach ($indikators as $data) {
-            $indikator = Indikator::firstOrCreate(
-                ['nomor_urut' => $data['nomor_urut'], 'tahun_berlaku' => $tahun],
-                [
-                    'nama'                 => $data['nama'],
-                    'definisi_operasional' => $data['definisi_operasional'],
-                    'bobot'                => $data['bobot'],
-                    'wajib'                => $data['wajib'],
-                    'arketipe_verifikasi'  => $data['arketipe_verifikasi'],
-                ]
-            );
+        $data = array (
+  0 => 
+  array (
+    'nomor_urut' => 1,
+    'nama' => 'Regulasi Inovasi Daerah',
+    'definisi_operasional' => 'Regulasi yang menetapkan nama-nama inovasi daerah yang menjadi landasan operasional penerapan inovasi daerah.',
+    'bobot' => 3,
+    'wajib' => true,
+    'arketipe' => 'teks',
+    'kriteria' => 
+    array (
+      1 => 'SK Kepala Perangkat Daerah',
+      2 => 'SK Kepala Daerah',
+      3 => 'Peraturan Kepala Daerah / Peraturan Daerah',
+    ),
+    'slots' => 
+    array (
+      1 => 
+      array (
+        0 => 
+        array (
+          'kode' => 'regulasi',
+          'label' => 'Perda/Perkada/SK + halaman memuat nama inovasi',
+          'format' => 
+          array (
+            0 => 'pdf',
+          ),
+          'min' => 1,
+          'per_tahun' => true,
+        ),
+      ),
+      2 => 
+      array (
+        0 => 
+        array (
+          'kode' => 'regulasi',
+          'label' => 'Perda/Perkada/SK + halaman memuat nama inovasi',
+          'format' => 
+          array (
+            0 => 'pdf',
+          ),
+          'min' => 1,
+          'per_tahun' => true,
+        ),
+      ),
+      3 => 
+      array (
+        0 => 
+        array (
+          'kode' => 'regulasi',
+          'label' => 'Perda/Perkada/SK + halaman memuat nama inovasi',
+          'format' => 
+          array (
+            0 => 'pdf',
+          ),
+          'min' => 1,
+          'per_tahun' => true,
+        ),
+      ),
+    ),
+  ),
+  1 => 
+  array (
+    'nomor_urut' => 2,
+    'nama' => 'Ketersediaan SDM Terhadap Inovasi Daerah',
+    'definisi_operasional' => 'Jumlah SDM yang mengelola inovasi (tahun terakhir).',
+    'bobot' => 2,
+    'wajib' => false,
+    'arketipe' => 'teks',
+    'kriteria' => 
+    array (
+      1 => '1 - 10',
+      2 => '11 - 30',
+      3 => 'Lebih dari 30',
+    ),
+    'slots' => 
+    array (
+      1 => 
+      array (
+        0 => 
+        array (
+          'kode' => 'sk_sdm',
+          'label' => 'SK/ST Pengelola',
+          'format' => 
+          array (
+            0 => 'pdf',
+          ),
+          'min' => 1,
+          'per_tahun' => true,
+        ),
+      ),
+      2 => 
+      array (
+        0 => 
+        array (
+          'kode' => 'sk_sdm',
+          'label' => 'SK/ST Pengelola',
+          'format' => 
+          array (
+            0 => 'pdf',
+          ),
+          'min' => 1,
+          'per_tahun' => true,
+        ),
+      ),
+      3 => 
+      array (
+        0 => 
+        array (
+          'kode' => 'sk_sdm',
+          'label' => 'SK/ST Pengelola',
+          'format' => 
+          array (
+            0 => 'pdf',
+          ),
+          'min' => 1,
+          'per_tahun' => true,
+        ),
+      ),
+    ),
+  ),
+  2 => 
+  array (
+    'nomor_urut' => 3,
+    'nama' => 'Dukungan Anggaran',
+    'definisi_operasional' => 'Anggaran inovasi daerah dalam APBD dengan tahapan penerapan.',
+    'bobot' => 2,
+    'wajib' => true,
+    'arketipe' => 'tabel',
+    'kriteria' => 
+    array (
+      1 => 'Anggaran dialokasikan pada kegiatan penerapan inovasi di T-0 (Tahun berjalan)',
+      2 => 'Anggaran dialokasikan pada kegiatan penerapan inovasi di T-1 atau T-2',
+      3 => 'Anggaran dialokasikan pada kegiatan penerapan inovasi di T-0, T-1 dan T-2',
+    ),
+    'slots' => 
+    array (
+      1 => 
+      array (
+        0 => 
+        array (
+          'kode' => 'anggaran_t0',
+          'label' => 'Dokumen Anggaran',
+          'format' => 
+          array (
+            0 => 'pdf',
+          ),
+          'min' => 1,
+          'per_tahun' => true,
+          'tahun_syarat' => 'T-0',
+        ),
+      ),
+      2 => 
+      array (
+        0 => 
+        array (
+          'kode' => 'anggaran_t1_t2',
+          'label' => 'Dokumen Anggaran',
+          'format' => 
+          array (
+            0 => 'pdf',
+          ),
+          'min' => 1,
+          'per_tahun' => true,
+          'tahun_syarat' => 'T-1/T-2',
+        ),
+      ),
+      3 => 
+      array (
+        0 => 
+        array (
+          'kode' => 'anggaran_t0_t1_t2',
+          'label' => 'Dokumen Anggaran',
+          'format' => 
+          array (
+            0 => 'pdf',
+          ),
+          'min' => 3,
+          'per_tahun' => true,
+          'tahun_syarat' => 'T-0,T-1,T-2',
+        ),
+      ),
+    ),
+  ),
+  3 => 
+  array (
+    'nomor_urut' => 4,
+    'nama' => 'Bimtek Inovasi',
+    'definisi_operasional' => 'Peningkatan kapasitas dan kompetensi pelaksana inovasi daerah.',
+    'bobot' => 1,
+    'wajib' => false,
+    'arketipe' => 'teks',
+    'kriteria' => 
+    array (
+      1 => 'Dalam 2 tahun terakhir pernah 1 kali kegiatan transfer pengetahuan (Bimtek, sharing, FGD, atau kegiatan transfer pengetahuan yang lain)',
+      2 => 'Dalam 2 tahun terakhir pernah 2 kali bimtek (Bimtek, training dan TOT)',
+      3 => 'Dalam 2 tahun terakhir pernah lebih dari 2 kali bimtek (Bimtek, training dan TOT)',
+    ),
+    'slots' => 
+    array (
+      1 => 
+      array (
+        0 => 
+        array (
+          'kode' => 'bimtek_1_sk',
+          'label' => 'SK/ST Kegiatan 1',
+          'format' => 
+          array (
+            0 => 'pdf',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+        1 => 
+        array (
+          'kode' => 'bimtek_1_hadir',
+          'label' => 'Daftar Hadir Kegiatan 1',
+          'format' => 
+          array (
+            0 => 'pdf',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+        2 => 
+        array (
+          'kode' => 'bimtek_1_undang',
+          'label' => 'Undangan Kegiatan 1',
+          'format' => 
+          array (
+            0 => 'pdf',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+      ),
+      2 => 
+      array (
+        0 => 
+        array (
+          'kode' => 'bimtek_1_sk',
+          'label' => 'SK/ST Kegiatan 1',
+          'format' => 
+          array (
+            0 => 'pdf',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+        1 => 
+        array (
+          'kode' => 'bimtek_1_hadir',
+          'label' => 'Daftar Hadir Kegiatan 1',
+          'format' => 
+          array (
+            0 => 'pdf',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+        2 => 
+        array (
+          'kode' => 'bimtek_1_undang',
+          'label' => 'Undangan Kegiatan 1',
+          'format' => 
+          array (
+            0 => 'pdf',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+        3 => 
+        array (
+          'kode' => 'bimtek_2_sk',
+          'label' => 'SK/ST Kegiatan 2',
+          'format' => 
+          array (
+            0 => 'pdf',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+        4 => 
+        array (
+          'kode' => 'bimtek_2_hadir',
+          'label' => 'Daftar Hadir Kegiatan 2',
+          'format' => 
+          array (
+            0 => 'pdf',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+        5 => 
+        array (
+          'kode' => 'bimtek_2_undang',
+          'label' => 'Undangan Kegiatan 2',
+          'format' => 
+          array (
+            0 => 'pdf',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+      ),
+      3 => 
+      array (
+        0 => 
+        array (
+          'kode' => 'bimtek_1_sk',
+          'label' => 'SK/ST Kegiatan 1',
+          'format' => 
+          array (
+            0 => 'pdf',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+        1 => 
+        array (
+          'kode' => 'bimtek_1_hadir',
+          'label' => 'Daftar Hadir Kegiatan 1',
+          'format' => 
+          array (
+            0 => 'pdf',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+        2 => 
+        array (
+          'kode' => 'bimtek_1_undang',
+          'label' => 'Undangan Kegiatan 1',
+          'format' => 
+          array (
+            0 => 'pdf',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+        3 => 
+        array (
+          'kode' => 'bimtek_2_sk',
+          'label' => 'SK/ST Kegiatan 2',
+          'format' => 
+          array (
+            0 => 'pdf',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+        4 => 
+        array (
+          'kode' => 'bimtek_2_hadir',
+          'label' => 'Daftar Hadir Kegiatan 2',
+          'format' => 
+          array (
+            0 => 'pdf',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+        5 => 
+        array (
+          'kode' => 'bimtek_2_undang',
+          'label' => 'Undangan Kegiatan 2',
+          'format' => 
+          array (
+            0 => 'pdf',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+        6 => 
+        array (
+          'kode' => 'bimtek_3_sk',
+          'label' => 'SK/ST Kegiatan 3',
+          'format' => 
+          array (
+            0 => 'pdf',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+        7 => 
+        array (
+          'kode' => 'bimtek_3_hadir',
+          'label' => 'Daftar Hadir Kegiatan 3',
+          'format' => 
+          array (
+            0 => 'pdf',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+        8 => 
+        array (
+          'kode' => 'bimtek_3_undang',
+          'label' => 'Undangan Kegiatan 3',
+          'format' => 
+          array (
+            0 => 'pdf',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+      ),
+    ),
+  ),
+  4 => 
+  array (
+    'nomor_urut' => 5,
+    'nama' => 'Integrasi Program Dan Kegiatan Inovasi Dalam RKPD',
+    'definisi_operasional' => 'Inovasi perangkat daerah telah dituangkan dalam program pembangunan daerah.',
+    'bobot' => 2,
+    'wajib' => false,
+    'arketipe' => 'teks',
+    'kriteria' => 
+    array (
+      1 => 'Pemerintah daerah sudah menuangkan program inovasi daerah dalam RKPD T-1 atau T-2',
+      2 => 'Pemerintah daerah sudah menuangkan program inovasi daerah dalam RKPD T-1 dan T-2',
+      3 => 'Pemerintah daerah sudah menuangkan program inovasi daerah dalam RKPD T-1, T-2 dan T-0',
+    ),
+    'slots' => 
+    array (
+      1 => 
+      array (
+        0 => 
+        array (
+          'kode' => 'rkpd_t1_t2',
+          'label' => 'Dokumen RKPD',
+          'format' => 
+          array (
+            0 => 'pdf',
+          ),
+          'min' => 1,
+          'per_tahun' => true,
+          'tahun_syarat' => 'T-1/T-2',
+        ),
+      ),
+      2 => 
+      array (
+        0 => 
+        array (
+          'kode' => 'rkpd_t1_t2_both',
+          'label' => 'Dokumen RKPD',
+          'format' => 
+          array (
+            0 => 'pdf',
+          ),
+          'min' => 2,
+          'per_tahun' => true,
+          'tahun_syarat' => 'T-1,T-2',
+        ),
+      ),
+      3 => 
+      array (
+        0 => 
+        array (
+          'kode' => 'rkpd_t0_t1_t2',
+          'label' => 'Dokumen RKPD',
+          'format' => 
+          array (
+            0 => 'pdf',
+          ),
+          'min' => 3,
+          'per_tahun' => true,
+          'tahun_syarat' => 'T-0,T-1,T-2',
+        ),
+      ),
+    ),
+  ),
+  5 => 
+  array (
+    'nomor_urut' => 6,
+    'nama' => 'Keterlibatan Aktor Inovasi',
+    'definisi_operasional' => 'Keikutsertaan unsur stakeholder dalam pelaksanaan inovasi daerah.',
+    'bobot' => 1,
+    'wajib' => false,
+    'arketipe' => 'teks',
+    'kriteria' => 
+    array (
+      1 => 'Inovasi melibatkan 3 aktor',
+      2 => 'Inovasi melibatkan 4 aktor',
+      3 => 'Inovasi melibatkan lebih dari 5 aktor',
+    ),
+    'slots' => 
+    array (
+      1 => 
+      array (
+        0 => 
+        array (
+          'kode' => 'aktor',
+          'label' => 'SK Perangkat Daerah / Undangan Rapat (2 Tahun Terakhir)',
+          'format' => 
+          array (
+            0 => 'pdf',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+      ),
+      2 => 
+      array (
+        0 => 
+        array (
+          'kode' => 'aktor',
+          'label' => 'SK Perangkat Daerah / Undangan Rapat (2 Tahun Terakhir)',
+          'format' => 
+          array (
+            0 => 'pdf',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+      ),
+      3 => 
+      array (
+        0 => 
+        array (
+          'kode' => 'aktor',
+          'label' => 'SK Perangkat Daerah / Undangan Rapat (2 Tahun Terakhir)',
+          'format' => 
+          array (
+            0 => 'pdf',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+      ),
+    ),
+  ),
+  6 => 
+  array (
+    'nomor_urut' => 7,
+    'nama' => 'Pelaksana Inovasi Daerah',
+    'definisi_operasional' => 'Penetapan tim pelaksana inovasi daerah.',
+    'bobot' => 1,
+    'wajib' => false,
+    'arketipe' => 'teks',
+    'kriteria' => 
+    array (
+      1 => 'Ada pelaksana namun tidak ditetapkan dengan SK Kepala Perangkat Daerah',
+      2 => 'Ada pelaksana dan ditetapkan dengan SK Kepala Perangkat Daerah',
+      3 => 'Ada pelaksana dan ditetapkan dengan SK Kepala Daerah',
+    ),
+    'slots' => 
+    array (
+      1 => 
+      array (
+        0 => 
+        array (
+          'kode' => 'sk_pelaksana',
+          'label' => 'SK Penetapan Kepala Daerah/OPD',
+          'format' => 
+          array (
+            0 => 'pdf',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+      ),
+      2 => 
+      array (
+        0 => 
+        array (
+          'kode' => 'sk_pelaksana',
+          'label' => 'SK Penetapan Kepala Daerah/OPD',
+          'format' => 
+          array (
+            0 => 'pdf',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+      ),
+      3 => 
+      array (
+        0 => 
+        array (
+          'kode' => 'sk_pelaksana',
+          'label' => 'SK Penetapan Kepala Daerah/OPD',
+          'format' => 
+          array (
+            0 => 'pdf',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+      ),
+    ),
+  ),
+  7 => 
+  array (
+    'nomor_urut' => 8,
+    'nama' => 'Jejaring Inovasi Daerah',
+    'definisi_operasional' => 'Jumlah perangkat daerah yang terlibat dalam penerapan inovasi.',
+    'bobot' => 1,
+    'wajib' => true,
+    'arketipe' => 'teks',
+    'kriteria' => 
+    array (
+      1 => 'Inovasi melibatkan 1-2 Perangkat Daerah atau lebih',
+      2 => 'Inovasi melibatkan 3-4 Perangkat Daerah',
+      3 => 'Inovasi melibatkan 5 atau lebih Perangkat Daerah',
+    ),
+    'slots' => 
+    array (
+      1 => 
+      array (
+        0 => 
+        array (
+          'kode' => 'sk_jejaring',
+          'label' => 'SK/ST Tim Pengelola (2 Tahun Terakhir)',
+          'format' => 
+          array (
+            0 => 'pdf',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+      ),
+      2 => 
+      array (
+        0 => 
+        array (
+          'kode' => 'sk_jejaring',
+          'label' => 'SK/ST Tim Pengelola (2 Tahun Terakhir)',
+          'format' => 
+          array (
+            0 => 'pdf',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+      ),
+      3 => 
+      array (
+        0 => 
+        array (
+          'kode' => 'sk_jejaring',
+          'label' => 'SK/ST Tim Pengelola (2 Tahun Terakhir)',
+          'format' => 
+          array (
+            0 => 'pdf',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+      ),
+    ),
+  ),
+  8 => 
+  array (
+    'nomor_urut' => 9,
+    'nama' => 'Sosialisasi Inovasi Daerah',
+    'definisi_operasional' => 'Penyebarluasan informasi kebijakan inovasi daerah.',
+    'bobot' => 1,
+    'wajib' => false,
+    'arketipe' => 'teks',
+    'kriteria' => 
+    array (
+      1 => 'Foto kegiatan yang berlatar belakang spanduk kegiatan inovasi yang diterapkan',
+      2 => 'Konten melalui media sosial',
+      3 => 'Media berita',
+    ),
+    'slots' => 
+    array (
+      1 => 
+      array (
+        0 => 
+        array (
+          'kode' => 'sos_spanduk',
+          'label' => 'Foto Kegiatan (Berlatar Spanduk)',
+          'format' => 
+          array (
+            0 => 'jpg',
+            1 => 'jpeg',
+            2 => 'png',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+      ),
+      2 => 
+      array (
+        0 => 
+        array (
+          'kode' => 'sos_medsos',
+          'label' => 'Screenshot Konten Medsos',
+          'format' => 
+          array (
+            0 => 'jpg',
+            1 => 'jpeg',
+            2 => 'png',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+      ),
+      3 => 
+      array (
+        0 => 
+        array (
+          'kode' => 'sos_berita',
+          'label' => 'Screenshot Media Berita',
+          'format' => 
+          array (
+            0 => 'jpg',
+            1 => 'jpeg',
+            2 => 'png',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+      ),
+    ),
+  ),
+  9 => 
+  array (
+    'nomor_urut' => 10,
+    'nama' => 'Pedoman Teknis',
+    'definisi_operasional' => 'Ketentuan dasar penggunaan inovasi daerah berupa buku petunjuk / manual book.',
+    'bobot' => 1,
+    'wajib' => false,
+    'arketipe' => 'teks',
+    'kriteria' => 
+    array (
+      1 => 'Telah terdapat pedoman teknis berupa buku manual / cetak',
+      2 => 'Telah terdapat pedoman teknis berupa buku dalam bentuk elektronik',
+      3 => 'Telah terdapat pedoman teknis berupa buku yang dapat diakses secara online',
+    ),
+    'slots' => 
+    array (
+      1 => 
+      array (
+        0 => 
+        array (
+          'kode' => 'pedoman',
+          'label' => 'Manual Book / Screenshot Penggunaan',
+          'format' => 
+          array (
+            0 => 'pdf',
+            1 => 'jpg',
+            2 => 'jpeg',
+            3 => 'png',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+      ),
+      2 => 
+      array (
+        0 => 
+        array (
+          'kode' => 'pedoman',
+          'label' => 'Manual Book / Screenshot Penggunaan',
+          'format' => 
+          array (
+            0 => 'pdf',
+            1 => 'jpg',
+            2 => 'jpeg',
+            3 => 'png',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+      ),
+      3 => 
+      array (
+        0 => 
+        array (
+          'kode' => 'pedoman',
+          'label' => 'Manual Book / Screenshot Penggunaan',
+          'format' => 
+          array (
+            0 => 'pdf',
+            1 => 'jpg',
+            2 => 'jpeg',
+            3 => 'png',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+      ),
+    ),
+  ),
+  10 => 
+  array (
+    'nomor_urut' => 11,
+    'nama' => 'Kuantitas / Jumlah Media Informasi Layanan',
+    'definisi_operasional' => 'Jumlah media yang digunakan dalam penerapan inovasi.',
+    'bobot' => 1,
+    'wajib' => false,
+    'arketipe' => 'teks',
+    'kriteria' => 
+    array (
+      1 => 'Layanan melalui 1 dari 4 media (1/4)',
+      2 => 'Layanan melalui 2 dari 4 media (2/4)',
+      3 => 'Layanan melalui 3 media atau lebih (3/4 atau 4/4)',
+    ),
+    'slots' => 
+    array (
+      1 => 
+      array (
+        0 => 
+        array (
+          'kode' => 'media_tatapmuka',
+          'label' => 'Tatap Muka (Buku Tamu + Foto)',
+          'format' => 
+          array (
+            0 => 'pdf',
+            1 => 'jpg',
+            2 => 'jpeg',
+            3 => 'png',
+          ),
+          'min' => 0,
+          'per_tahun' => false,
+        ),
+        1 => 
+        array (
+          'kode' => 'media_hotline',
+          'label' => 'Hotline (Screenshot Email/No)',
+          'format' => 
+          array (
+            0 => 'pdf',
+            1 => 'jpg',
+            2 => 'jpeg',
+            3 => 'png',
+          ),
+          'min' => 0,
+          'per_tahun' => false,
+        ),
+        2 => 
+        array (
+          'kode' => 'media_medsos',
+          'label' => 'Media Sosial (Screenshot)',
+          'format' => 
+          array (
+            0 => 'pdf',
+            1 => 'jpg',
+            2 => 'jpeg',
+            3 => 'png',
+          ),
+          'min' => 0,
+          'per_tahun' => false,
+        ),
+        3 => 
+        array (
+          'kode' => 'media_daring',
+          'label' => 'Layanan Daring (Screenshot Web/App)',
+          'format' => 
+          array (
+            0 => 'pdf',
+            1 => 'jpg',
+            2 => 'jpeg',
+            3 => 'png',
+          ),
+          'min' => 0,
+          'per_tahun' => false,
+        ),
+      ),
+      2 => 
+      array (
+        0 => 
+        array (
+          'kode' => 'media_tatapmuka',
+          'label' => 'Tatap Muka (Buku Tamu + Foto)',
+          'format' => 
+          array (
+            0 => 'pdf',
+            1 => 'jpg',
+            2 => 'jpeg',
+            3 => 'png',
+          ),
+          'min' => 0,
+          'per_tahun' => false,
+        ),
+        1 => 
+        array (
+          'kode' => 'media_hotline',
+          'label' => 'Hotline (Screenshot Email/No)',
+          'format' => 
+          array (
+            0 => 'pdf',
+            1 => 'jpg',
+            2 => 'jpeg',
+            3 => 'png',
+          ),
+          'min' => 0,
+          'per_tahun' => false,
+        ),
+        2 => 
+        array (
+          'kode' => 'media_medsos',
+          'label' => 'Media Sosial (Screenshot)',
+          'format' => 
+          array (
+            0 => 'pdf',
+            1 => 'jpg',
+            2 => 'jpeg',
+            3 => 'png',
+          ),
+          'min' => 0,
+          'per_tahun' => false,
+        ),
+        3 => 
+        array (
+          'kode' => 'media_daring',
+          'label' => 'Layanan Daring (Screenshot Web/App)',
+          'format' => 
+          array (
+            0 => 'pdf',
+            1 => 'jpg',
+            2 => 'jpeg',
+            3 => 'png',
+          ),
+          'min' => 0,
+          'per_tahun' => false,
+        ),
+      ),
+      3 => 
+      array (
+        0 => 
+        array (
+          'kode' => 'media_tatapmuka',
+          'label' => 'Tatap Muka (Buku Tamu + Foto)',
+          'format' => 
+          array (
+            0 => 'pdf',
+            1 => 'jpg',
+            2 => 'jpeg',
+            3 => 'png',
+          ),
+          'min' => 0,
+          'per_tahun' => false,
+        ),
+        1 => 
+        array (
+          'kode' => 'media_hotline',
+          'label' => 'Hotline (Screenshot Email/No)',
+          'format' => 
+          array (
+            0 => 'pdf',
+            1 => 'jpg',
+            2 => 'jpeg',
+            3 => 'png',
+          ),
+          'min' => 0,
+          'per_tahun' => false,
+        ),
+        2 => 
+        array (
+          'kode' => 'media_medsos',
+          'label' => 'Media Sosial (Screenshot)',
+          'format' => 
+          array (
+            0 => 'pdf',
+            1 => 'jpg',
+            2 => 'jpeg',
+            3 => 'png',
+          ),
+          'min' => 0,
+          'per_tahun' => false,
+        ),
+        3 => 
+        array (
+          'kode' => 'media_daring',
+          'label' => 'Layanan Daring (Screenshot Web/App)',
+          'format' => 
+          array (
+            0 => 'pdf',
+            1 => 'jpg',
+            2 => 'jpeg',
+            3 => 'png',
+          ),
+          'min' => 0,
+          'per_tahun' => false,
+        ),
+      ),
+    ),
+  ),
+  11 => 
+  array (
+    'nomor_urut' => 12,
+    'nama' => 'Kemudahan Proses Inovasi Yang Dihasilkan',
+    'definisi_operasional' => 'Indikator ini ditujukan untuk mengukur kecepatan layanan yang diperoleh oleh pengguna.',
+    'bobot' => 2,
+    'wajib' => false,
+    'arketipe' => 'tabel',
+    'kriteria' => 
+    array (
+      1 => 'Hasil inovasi diperoleh dalam waktu 6 hari atau lebih',
+      2 => 'Hasil inovasi diperoleh dalam waktu 2-5 hari',
+      3 => 'Hasil inovasi diperoleh dalam waktu 1 hari',
+    ),
+    'slots' => 
+    array (
+      1 => 
+      array (
+        0 => 
+        array (
+          'kode' => 'kemudahan_sop',
+          'label' => 'SOP Memuat Durasi Layanan',
+          'format' => 
+          array (
+            0 => 'pdf',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+      ),
+      2 => 
+      array (
+        0 => 
+        array (
+          'kode' => 'kemudahan_sop',
+          'label' => 'SOP Memuat Durasi Layanan',
+          'format' => 
+          array (
+            0 => 'pdf',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+      ),
+      3 => 
+      array (
+        0 => 
+        array (
+          'kode' => 'kemudahan_sop',
+          'label' => 'SOP Memuat Durasi Layanan',
+          'format' => 
+          array (
+            0 => 'pdf',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+      ),
+    ),
+  ),
+  12 => 
+  array (
+    'nomor_urut' => 13,
+    'nama' => 'Integrasi Layanan',
+    'definisi_operasional' => 'Inovasi dibangun secara terpadu, mengedepankan prinsip integrasi.',
+    'bobot' => 2,
+    'wajib' => false,
+    'arketipe' => 'teks',
+    'kriteria' => 
+    array (
+      1 => 'Layanan inovasi berjalan secara tersendiri (mandiri/independen) atau informasi berjalan terpisah',
+      2 => 'Layanan terintegrasi dalam satu unit organisasi',
+      3 => 'Layanan terintegrasi dengan unit organisasi lain',
+    ),
+    'varians' => 
+    array (
+      'Daring' => 
+      array (
+        'kriteria' => 
+        array (
+          1 => 'Layanan berjalan sendiri',
+          2 => 'Terintegrasi satu unit',
+          3 => 'Terintegrasi antar unit',
+        ),
+        'slots' => 
+        array (
+          0 => 
+          array (
+            'kode' => 'integrasi_daring',
+            'label' => 'Screenshot Dukungan Aplikasi/Medsos Terintegrasi',
+            'format' => 
+            array (
+              0 => 'pdf',
+              1 => 'jpg',
+              2 => 'jpeg',
+              3 => 'png',
+            ),
+            'min' => 1,
+            'per_tahun' => false,
+          ),
+        ),
+      ),
+      'Luring' => 
+      array (
+        'kriteria' => 
+        array (
+          1 => 'Program berjalan sendiri',
+          2 => 'Program terintegrasi satu unit',
+          3 => 'Program terintegrasi antar unit',
+        ),
+        'slots' => 
+        array (
+          0 => 
+          array (
+            'kode' => 'integrasi_luring',
+            'label' => 'Dokumen Program/Data Terintegrasi',
+            'format' => 
+            array (
+              0 => 'pdf',
+              1 => 'jpg',
+              2 => 'jpeg',
+              3 => 'png',
+            ),
+            'min' => 1,
+            'per_tahun' => false,
+          ),
+        ),
+      ),
+    ),
+    'slots' => 
+    array (
+      1 => 
+      array (
+      ),
+      2 => 
+      array (
+      ),
+      3 => 
+      array (
+      ),
+    ),
+  ),
+  13 => 
+  array (
+    'nomor_urut' => 14,
+    'nama' => 'Replikasi',
+    'definisi_operasional' => 'Inovasi daerah telah direplikasi oleh pemerintah daerah lain.',
+    'bobot' => 3,
+    'wajib' => false,
+    'arketipe' => 'teks',
+    'kriteria' => 
+    array (
+      1 => 'Pernah 1 kali direplikasi di daerah lain',
+      2 => 'Pernah 2 kali direplikasi di daerah lain yang berbeda',
+      3 => 'Pernah 3 kali direplikasi di daerah lain yang berbeda',
+    ),
+    'slots' => 
+    array (
+      1 => 
+      array (
+        0 => 
+        array (
+          'kode' => 'replikasi_1',
+          'label' => 'PKS/MoU Daerah 1',
+          'format' => 
+          array (
+            0 => 'pdf',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+      ),
+      2 => 
+      array (
+        0 => 
+        array (
+          'kode' => 'replikasi_1',
+          'label' => 'PKS/MoU Daerah 1',
+          'format' => 
+          array (
+            0 => 'pdf',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+        1 => 
+        array (
+          'kode' => 'replikasi_2',
+          'label' => 'PKS/MoU Daerah 2',
+          'format' => 
+          array (
+            0 => 'pdf',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+      ),
+      3 => 
+      array (
+        0 => 
+        array (
+          'kode' => 'replikasi_1',
+          'label' => 'PKS/MoU Daerah 1',
+          'format' => 
+          array (
+            0 => 'pdf',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+        1 => 
+        array (
+          'kode' => 'replikasi_2',
+          'label' => 'PKS/MoU Daerah 2',
+          'format' => 
+          array (
+            0 => 'pdf',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+        2 => 
+        array (
+          'kode' => 'replikasi_3',
+          'label' => 'PKS/MoU Daerah 3',
+          'format' => 
+          array (
+            0 => 'pdf',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+      ),
+    ),
+  ),
+  14 => 
+  array (
+    'nomor_urut' => 15,
+    'nama' => 'Alat Kerja',
+    'definisi_operasional' => 'Pengunaan IT dalam inovasi yang diterapkan.',
+    'bobot' => 2,
+    'wajib' => false,
+    'arketipe' => 'teks',
+    'kriteria' => 
+    array (
+      1 => 'Pelaksanaan kerja secara manual/non elektronik. (Contoh: tatap muka/jemput bola/noken)',
+      2 => 'Pelaksanaan kerja didukung dengan perangkat elektronik (Contoh: mesin edc, telp.)',
+      3 => 'Pelaksanaan kerja sudah didukung sistem informasi online/ daring',
+    ),
+    'slots' => 
+    array (
+      1 => 
+      array (
+        0 => 
+        array (
+          'kode' => 'alat_manual',
+          'label' => 'Foto Tatap Muka/Layanan Manual',
+          'format' => 
+          array (
+            0 => 'pdf',
+            1 => 'jpg',
+            2 => 'jpeg',
+            3 => 'png',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+      ),
+      2 => 
+      array (
+        0 => 
+        array (
+          'kode' => 'alat_elektronik',
+          'label' => 'Foto/Screenshot Perangkat Elektronik/No Telp',
+          'format' => 
+          array (
+            0 => 'pdf',
+            1 => 'jpg',
+            2 => 'jpeg',
+            3 => 'png',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+      ),
+      3 => 
+      array (
+        0 => 
+        array (
+          'kode' => 'alat_daring',
+          'label' => 'Screenshot Platform Daring',
+          'format' => 
+          array (
+            0 => 'pdf',
+            1 => 'jpg',
+            2 => 'jpeg',
+            3 => 'png',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+      ),
+    ),
+  ),
+  15 => 
+  array (
+    'nomor_urut' => 16,
+    'nama' => 'Kemanfaatan Inovasi Daerah',
+    'definisi_operasional' => 'Jumlah pengguna atau penerima manfaat inovasi daerah. Wajib pilih satu.',
+    'bobot' => 3,
+    'wajib' => true,
+    'arketipe' => 'tabel',
+    'kriteria' => 
+    array (
+      1 => '1-100 Orang / 5-20% Unit / 0,1-10% Efisiensi / 0,1-49,99% Pendapatan / 1-100 Produk',
+      2 => '101-200 Orang / 20,1-50% Unit / 10,1-20% Efisiensi / 50-99,99% Pendapatan / 101-200 Produk',
+      3 => '201 Orang Keatas / >50% Unit / >20,1% Efisiensi / >100% Pendapatan / >201 Produk',
+    ),
+    'varians' => 
+    array (
+      'Jumlah Penerima Manfaat' => 
+      array (
+        'slots' => 
+        array (
+          0 => 
+          array (
+            'kode' => 'kemanfaatan_penerima',
+            'label' => 'Daftar Penerima (PDF) / Screenshot Pengguna',
+            'format' => 
+            array (
+              0 => 'pdf',
+              1 => 'jpg',
+              2 => 'jpeg',
+              3 => 'png',
+            ),
+            'min' => 1,
+            'per_tahun' => false,
+          ),
+        ),
+      ),
+      '% Peningkatan Jumlah Unit' => 
+      array (
+        'slots' => 
+        array (
+          0 => 
+          array (
+            'kode' => 'kemanfaatan_unit',
+            'label' => 'Rekapitulasi Unit Sebelum-Sesudah',
+            'format' => 
+            array (
+              0 => 'pdf',
+              1 => 'jpg',
+              2 => 'jpeg',
+              3 => 'png',
+            ),
+            'min' => 1,
+            'per_tahun' => false,
+          ),
+        ),
+      ),
+      'Efisiensi Belanja' => 
+      array (
+        'slots' => 
+        array (
+          0 => 
+          array (
+            'kode' => 'kemanfaatan_belanja',
+            'label' => 'Laporan Belanja Sebelum-Sesudah',
+            'format' => 
+            array (
+              0 => 'pdf',
+              1 => 'jpg',
+              2 => 'jpeg',
+              3 => 'png',
+            ),
+            'min' => 1,
+            'per_tahun' => false,
+          ),
+        ),
+      ),
+      'Peningkatan Pendapatan' => 
+      array (
+        'slots' => 
+        array (
+          0 => 
+          array (
+            'kode' => 'kemanfaatan_pendapatan',
+            'label' => 'Laporan Keuangan Sebelum-Sesudah',
+            'format' => 
+            array (
+              0 => 'pdf',
+              1 => 'jpg',
+              2 => 'jpeg',
+              3 => 'png',
+            ),
+            'min' => 1,
+            'per_tahun' => false,
+          ),
+        ),
+      ),
+      'Jumlah Produk' => 
+      array (
+        'slots' => 
+        array (
+          0 => 
+          array (
+            'kode' => 'kemanfaatan_produk',
+            'label' => 'Rekapitulasi Jumlah Produk',
+            'format' => 
+            array (
+              0 => 'pdf',
+              1 => 'jpg',
+              2 => 'jpeg',
+              3 => 'png',
+            ),
+            'min' => 1,
+            'per_tahun' => false,
+          ),
+        ),
+      ),
+    ),
+    'slots' => 
+    array (
+      1 => 
+      array (
+      ),
+      2 => 
+      array (
+      ),
+      3 => 
+      array (
+      ),
+    ),
+  ),
+  16 => 
+  array (
+    'nomor_urut' => 17,
+    'nama' => 'Kecepatan Penciptaan Inovasi Daerah',
+    'definisi_operasional' => 'Rentang waktu yang digunakan untuk menciptakan inovasi daerah.',
+    'bobot' => 2,
+    'wajib' => false,
+    'arketipe' => 'teks',
+    'kriteria' => 
+    array (
+      1 => 'Inovasi dapat diciptakan dalam waktu 9 bulan keatas',
+      2 => 'Inovasi dapat diciptakan dalam waktu 5-8 bulan',
+      3 => 'Inovasi dapat diciptakan dalam waktu 1-4 bulan',
+    ),
+    'slots' => 
+    array (
+      1 => 
+      array (
+        0 => 
+        array (
+          'kode' => 'kecepatan_dok',
+          'label' => 'Dokumen/Laporan/Proposal Tahapan',
+          'format' => 
+          array (
+            0 => 'pdf',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+      ),
+      2 => 
+      array (
+        0 => 
+        array (
+          'kode' => 'kecepatan_dok',
+          'label' => 'Dokumen/Laporan/Proposal Tahapan',
+          'format' => 
+          array (
+            0 => 'pdf',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+      ),
+      3 => 
+      array (
+        0 => 
+        array (
+          'kode' => 'kecepatan_dok',
+          'label' => 'Dokumen/Laporan/Proposal Tahapan',
+          'format' => 
+          array (
+            0 => 'pdf',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+      ),
+    ),
+  ),
+  17 => 
+  array (
+    'nomor_urut' => 18,
+    'nama' => 'Penyelesaian Layanan Pengaduan',
+    'definisi_operasional' => 'Rasio pengaduan yang tertangani.',
+    'bobot' => 1,
+    'wajib' => false,
+    'arketipe' => 'tabel',
+    'kriteria' => 
+    array (
+      1 => '<= 50% atau tidak ada pengaduan',
+      2 => '51% s.d. 85%',
+      3 => '≥ 86%',
+    ),
+    'slots' => 
+    array (
+      1 => 
+      array (
+        0 => 
+        array (
+          'kode' => 'pengaduan_foto',
+          'label' => 'Foto/Screenshot Penyelesaian Pengaduan',
+          'format' => 
+          array (
+            0 => 'pdf',
+            1 => 'jpg',
+            2 => 'jpeg',
+            3 => 'png',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+        1 => 
+        array (
+          'kode' => 'pengaduan_rekap',
+          'label' => 'Rekapitulasi & Rasio',
+          'format' => 
+          array (
+            0 => 'pdf',
+            1 => 'jpg',
+            2 => 'jpeg',
+            3 => 'png',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+      ),
+      2 => 
+      array (
+        0 => 
+        array (
+          'kode' => 'pengaduan_foto',
+          'label' => 'Foto/Screenshot Penyelesaian Pengaduan',
+          'format' => 
+          array (
+            0 => 'pdf',
+            1 => 'jpg',
+            2 => 'jpeg',
+            3 => 'png',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+        1 => 
+        array (
+          'kode' => 'pengaduan_rekap',
+          'label' => 'Rekapitulasi & Rasio',
+          'format' => 
+          array (
+            0 => 'pdf',
+            1 => 'jpg',
+            2 => 'jpeg',
+            3 => 'png',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+      ),
+      3 => 
+      array (
+        0 => 
+        array (
+          'kode' => 'pengaduan_foto',
+          'label' => 'Foto/Screenshot Penyelesaian Pengaduan',
+          'format' => 
+          array (
+            0 => 'pdf',
+            1 => 'jpg',
+            2 => 'jpeg',
+            3 => 'png',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+        1 => 
+        array (
+          'kode' => 'pengaduan_rekap',
+          'label' => 'Rekapitulasi & Rasio',
+          'format' => 
+          array (
+            0 => 'pdf',
+            1 => 'jpg',
+            2 => 'jpeg',
+            3 => 'png',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+      ),
+    ),
+  ),
+  18 => 
+  array (
+    'nomor_urut' => 19,
+    'nama' => 'Monitoring & Evaluasi Inovasi Daerah',
+    'definisi_operasional' => 'Kepuasan pelaksanaan penggunaan inovasi daerah.',
+    'bobot' => 2,
+    'wajib' => false,
+    'arketipe' => 'teks',
+    'kriteria' => 
+    array (
+      1 => 'Hasil laporan monev internal Perangkat Daerah',
+      2 => 'Hasil pengukuran kepuasan pengguna dari evaluasi Survei Kepuasan Masyarakat',
+      3 => 'Hasil laporan monev eksternal berdasarkan hasil penelitian/kajian/analisis',
+    ),
+    'slots' => 
+    array (
+      1 => 
+      array (
+        0 => 
+        array (
+          'kode' => 'monev_bukti',
+          'label' => 'Screenshot Testimoni / Laporan SKM / Penelitian',
+          'format' => 
+          array (
+            0 => 'pdf',
+            1 => 'jpg',
+            2 => 'jpeg',
+            3 => 'png',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+      ),
+      2 => 
+      array (
+        0 => 
+        array (
+          'kode' => 'monev_bukti',
+          'label' => 'Screenshot Testimoni / Laporan SKM / Penelitian',
+          'format' => 
+          array (
+            0 => 'pdf',
+            1 => 'jpg',
+            2 => 'jpeg',
+            3 => 'png',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+      ),
+      3 => 
+      array (
+        0 => 
+        array (
+          'kode' => 'monev_bukti',
+          'label' => 'Screenshot Testimoni / Laporan SKM / Penelitian',
+          'format' => 
+          array (
+            0 => 'pdf',
+            1 => 'jpg',
+            2 => 'jpeg',
+            3 => 'png',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+      ),
+    ),
+  ),
+  19 => 
+  array (
+    'nomor_urut' => 20,
+    'nama' => 'Kualitas Inovasi Daerah',
+    'definisi_operasional' => 'Kualitas inovasi daerah dapat dibuktikan dengan video penerapan.',
+    'bobot' => 4,
+    'wajib' => true,
+    'arketipe' => 'video',
+    'kriteria' => 
+    array (
+      1 => 'Memenuhi 1 atau 2 unsur substansi (Latar Belakang, Ide, Pemilihan, Manfaat, Dampak)',
+      2 => 'Memenuhi 3 atau 4 unsur substansi',
+      3 => 'Memenuhi 5 unsur substansi',
+    ),
+    'slots' => 
+    array (
+      1 => 
+      array (
+        0 => 
+        array (
+          'kode' => 'video_penerapan',
+          'label' => 'Video Penerapan / Tautan YouTube',
+          'format' => 
+          array (
+            0 => 'mp4',
+            1 => 'mov',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+      ),
+      2 => 
+      array (
+        0 => 
+        array (
+          'kode' => 'video_penerapan',
+          'label' => 'Video Penerapan / Tautan YouTube',
+          'format' => 
+          array (
+            0 => 'mp4',
+            1 => 'mov',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+      ),
+      3 => 
+      array (
+        0 => 
+        array (
+          'kode' => 'video_penerapan',
+          'label' => 'Video Penerapan / Tautan YouTube',
+          'format' => 
+          array (
+            0 => 'mp4',
+            1 => 'mov',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
+      ),
+    ),
+  ),
+);
+        foreach ($data as $ind) {
+            $indikator = Indikator::firstOrCreate([
+                'nomor_urut' => $ind['nomor_urut'],
+                'tahun_berlaku' => $tahun
+            ], [
+                'nama' => $ind['nama'],
+                'kode_indikator' => 'ind_' . $ind['nomor_urut'],
+                'definisi_operasional' => $ind['definisi_operasional'],
+                'bobot' => $ind['bobot'],
+                'wajib' => $ind['wajib'],
+                'arketipe_verifikasi' => $ind['arketipe'],
+            ]);
 
             foreach ([1, 2, 3] as $bintang) {
-                $this->buatParameter($indikator->id, $bintang, $data['nomor_urut'], $tahun, $data['arketipe_verifikasi']);
+                $kriteriaTeks = $ind['kriteria'][$bintang] ?? 'Kriteria belum ditentukan';
+                $slots = $ind['slots'][$bintang] ?? [];
+                $aturanKeras = [
+                    'format_diizinkan' => ['pdf', 'jpg', 'jpeg', 'png', 'mp4', 'mov'],
+                    'ukuran_maks_mb' => ($ind['arketipe'] === 'video') ? 200 : 25,
+                    'terima_tautan' => ($ind['arketipe'] === 'video')
+                ];
+                $varian = isset($ind['varians']) ? json_encode($ind['varians']) : null;
+                $slotEviden = json_encode($slots);
+                Parameter::updateOrCreate([
+                    'id_indikator' => $indikator->id,
+                    'level_bintang' => $bintang,
+                    'tahun_berlaku' => $tahun
+                ], [
+                    'kriteria_teks' => $kriteriaTeks,
+                    'jenis_eviden' => '-',
+                    'jumlah_eviden_minimum' => 1,
+                    'aturan_keras' => $aturanKeras,
+                    'slot_eviden' => $slotEviden,
+                    'varian' => $varian
+                ]);
             }
         }
-    }
-
-    private function buatParameter(int $idIndikator, int $bintang, int $nomorUrut, int $tahun, string $arketipe): void
-    {
-        $aturanDefault   = $this->getAturanDefault($arketipe);
-        $jenisEviden     = $this->jenisEvidenDefault($nomorUrut, $bintang);
-        $kriteria        = $this->kriteriaDefault($nomorUrut, $bintang);
-        $minEviden       = $this->minEvidenDefault($nomorUrut, $bintang);
-
-        Parameter::firstOrCreate(
-            ['id_indikator' => $idIndikator, 'level_bintang' => $bintang, 'tahun_berlaku' => $tahun],
-            [
-                'kriteria_teks'         => $kriteria,
-                'jenis_eviden'          => $jenisEviden,
-                'jumlah_eviden_minimum' => $minEviden,
-                'aturan_keras'          => $aturanDefault,
-            ]
-        );
-    }
-
-    private function getAturanDefault(string $arketipe): array
-    {
-        if ($arketipe === 'video') {
-            return [
-                'format_diizinkan' => ['mp4', 'mov'],
-                'ukuran_maks_mb'   => 200,
-                'terima_tautan'    => true,
-            ];
-        }
-
-        return [
-            'format_diizinkan' => ['pdf', 'jpg', 'jpeg', 'png'],
-            'ukuran_maks_mb'   => 25,
-        ];
-    }
-
-    private function kriteriaDefault(int $nomor, int $bintang): string
-    {
-        $kriteria = [
-            1 => [
-                1 => 'SK KEPALA PERANGKAT DAERAH',
-                2 => 'SK KEPALA DAERAH',
-                3 => 'PERATURAN KEPALA DAERAH / PERATURAN DAERAH'
-            ],
-            2 => [
-                1 => '1 - 10',
-                2 => '11 - 30',
-                3 => 'LEBIH DARI 30'
-            ],
-            3 => [
-                1 => 'ANGGARAN DIALOKASIKAN PADA KEGIATAN PENERAPAN INOVASI DI T-0 (TAHUN BERJALAN)',
-                2 => 'ANGGARAN DIALOKASIKAN PADA KEGIATAN PENERAPAN INOVASI DI T-1 ATAU T-2',
-                3 => 'ANGGARAN DIALOKASIKAN PADA KEGIATAN PENERAPAN INOVASI DI T-0, T-1 DAN T-2'
-            ],
-            4 => [
-                1 => 'DALAM 2 TAHUN TERAKHIR PERNAH 1 KALI KEGIATAN TRANSFER PENGETAHUAN (BIMTEK, SHARING, FGD, ATAU KEGIATAN TRANSFER PENGETAHUAN YANG LAIN)',
-                2 => 'DALAM 2 TAHUN TERAKHIR PERNAH 2 KALI BIMTEK (BIMTEK, TRAINING DAN TOT)',
-                3 => 'DALAM 2 TAHUN TERAKHIR PERNAH LEBIH DARI 2 KALI BIMTEK (BIMTEK,TRAINING DAN TOT)'
-            ],
-            5 => [
-                1 => 'PEMERINTAH DAERAH SUDAH MENUANGKAN PROGRAM INOVASI DAERAH DALAM RKPD T-1 ATAU T-2',
-                2 => 'PEMERINTAH DAERAH SUDAH MENUANGKAN PROGRAM INOVASI DAERAH DALAM RKPD T-1 DAN T-2',
-                3 => 'PEMERINTAH DAERAH SUDAH MENUANGKAN PROGRAM INOVASI DAERAH DALAM RKPD T-1, T-2 DAN T0'
-            ],
-            6 => [
-                1 => 'INOVASI MELIBATKAN 3 AKTOR',
-                2 => 'INOVASI MELIBATKAN 4 AKTOR',
-                3 => 'INOVASI MELIBATKAN LEBIH DARI 5 AKTOR'
-            ],
-            7 => [
-                1 => 'ADA PELAKSANA NAMUN TIDAK DITETAPKAN DENGAN SK KEPALA PERANGKAT DAERAH',
-                2 => 'ADA PELAKSANA DAN DITETAPKAN DENGAN SK KEPALA PERANGKAT DAERAH',
-                3 => 'ADA PELAKSANA DAN DITETAPKAN DENGAN SK KEPALA DAERAH'
-            ],
-            8 => [
-                1 => 'INOVASI MELIBATKAN 1-2 PERANGKAT DAERAH ATAU LEBIH',
-                2 => 'INOVASI MELIBATKAN 3-4 PERANGKAT DAERAH',
-                3 => 'INOVASI MELIBATKAN 5 ATAU LEBIH PERANGKAT DAERAH'
-            ],
-            9 => [
-                1 => 'FOTO KEGIATAN YANG BERLATAR BELAKANG SPANDUK KEGIATAN INOVASI YANG DITERAPKAN',
-                2 => 'KONTEN MELALUI MEDIA SOSIAL',
-                3 => 'MEDIA BERITA'
-            ],
-            10 => [
-                1 => 'TELAH TERDAPAT PEDOMAN TEKNIS BERUPA BUKU MANUAL / CETAK',
-                2 => 'TELAH TERDAPAT PEDOMAN TEKNIS BERUPA BUKU DALAM BENTUK ELEKTRONIK',
-                3 => 'TELAH TERDAPAT PEDOMAN TEKNIS BERUPA BUKU YANG DAPAT DIAKSES SECARA ONLINE'
-            ],
-            11 => [
-                1 => 'LAYANAN MELALUI 1 DARI 4 MEDIA (1/4)',
-                2 => 'LAYANAN MELALUI 2 DARI 4 MEDIA (2/4)',
-                3 => 'LAYANAN MELALUI 3 MEDIA ATAU LEBIH (3/4 ATAU 4/4)'
-            ],
-            12 => [
-                1 => 'HASIL INOVASI DIPEROLEH DALAM WAKTU 6 HARI ATAU LEBIH',
-                2 => 'HASIL INOVASI DIPEROLEH DALAM WAKTU 2-5 HARI',
-                3 => 'HASIL INOVASI DIPEROLEH DALAM WAKTU 1 HARI'
-            ],
-            13 => [
-                1 => 'LAYANAN INOVASI BERJALAN SECARA TERSENDIRI (MANDIRI/INDEPENDEN) ATAU INFORMASI BERJALAN TERPISAH',
-                2 => 'LAYANAN TERINTEGRASI DALAM SATU UNIT ORGANISASI',
-                3 => 'LAYANAN TERINTEGRASI DENGAN UNIT ORGANISASI LAIN'
-            ],
-            14 => [
-                1 => 'PERNAH 1 KALI DIREPLIKASI DI DAERAH LAIN',
-                2 => 'PERNAH 2 KALI DIREPLIKASI DI DAERAH LAIN YANG BERBEDA',
-                3 => 'PERNAH 3 KALI DIREPLIKASI DI DAERAH LAIN YANG BERBEDA'
-            ],
-            15 => [
-                1 => 'PELAKSANAAN KERJA SECARA MANUAL/NON ELEKTRONIK. (Contoh: tatap muka/jemput bola/noken)',
-                2 => 'PELAKSANAAN KERJA DIDUKUNG DENGAN PERANGKAT ELEKTRONIK (Contoh: mesin edc, telp.)',
-                3 => 'PELAKSANAAN KERJA SUDAH DIDUKUNG SISTEM INFORMASI ONLINE/ DARING'
-            ],
-            16 => [
-                1 => '1-100 ORANG / 5-20% UNIT / 0,1-10% EFISIENSI / 0,1-49,99% PENDAPATAN / 1-100 PRODUK',
-                2 => '101-200 ORANG / 20,1-50% UNIT / 10,1-20% EFISIENSI / 50-99,99% PENDAPATAN / 101-200 PRODUK',
-                3 => '201 ORANG KEATAS / >50% UNIT / >20,1% EFISIENSI / >100% PENDAPATAN / >201 PRODUK'
-            ],
-            17 => [
-                1 => 'INOVASI DAPAT DICIPTAKAN DALAM WAKTU 9 BULAN KEATAS',
-                2 => 'INOVASI DAPAT DICIPTAKAN DALAM WAKTU 5-8 BULAN',
-                3 => 'INOVASI DAPAT DICIPTAKAN DALAM WAKTU 1-4 BULAN'
-            ],
-            18 => [
-                1 => '≤ 50% TIDAK ADA PENGADUAN',
-                2 => '51% S.D. 85%',
-                3 => '≥ 86%'
-            ],
-            19 => [
-                1 => 'Hasil laporan monev internal Perangkat Daerah',
-                2 => 'Hasil pengukuran kepuasan pengguna dari evaluasi Survei Kepuasan Masyarakat',
-                3 => 'Hasil laporan monev eksternal berdasarkan hasil penelitian/kajian/analisis'
-            ],
-            20 => [
-                1 => 'Memenuhi 1 atau 2 unsur substansi (Latar Belakang, Ide, Pemilihan, Manfaat, Dampak)',
-                2 => 'Memenuhi 3 atau 4 unsur substansi',
-                3 => 'Memenuhi 5 unsur substansi'
-            ],
-        ];
-
-        return $kriteria[$nomor][$bintang] ?? "Kriteria belum ditentukan.";
-    }
-
-    private function jenisEvidenDefault(int $nomor, int $bintang): string
-    {
-        $jenis = [
-            1 => 'PERDA ATAU PERKADA ATAU SK KEPALA DAERAH ATAU SK KEPALA PERANGKAT DAERAH (PDF)',
-            2 => 'SK ATAU ST YANG DITETAPKAN OLEH KEPALA DAERAH/KEPALA PERANGKAT DAERAH (PDF)',
-            3 => 'DOKUMEN ANGGARAN (PDF)',
-            4 => 'SK KEGIATAN/SURAT TUGAS, DAFTAR HADIR, UNDANGAN (PDF)',
-            5 => 'DOKUMEN RKPD (PDF)',
-            6 => 'SURAT KEPUTUSAN/UNDANGAN RAPAT (PDF)',
-            7 => 'SK PENETAPAN OLEH KEPALA DAERAH/KEPALA OPD (PDF)',
-            8 => 'SK/ST TIM PENGELOLA PENERAPAN INOVASI (PDF)',
-            9 => 'DOKUMENTASI FOTO/SCREENSHOT (JPG/PNG)',
-            10 => 'DOKUMEN MANUAL BOOK (PDF) / SCREENSHOT (JPG/PNG)',
-            11 => 'BUKU TAMU/FOTO/SCREENSHOT (JPG/PNG)',
-            12 => 'SOP PELAKSANAAN (PDF)',
-            13 => 'PICSCREEN APLIKASI / DOKUMEN PROGRAM TERINTEGRASI (PDF/JPG/PNG)',
-            14 => 'DOKUMEN PKS/MOU/SURAT PERNYATAAN REPLIKASI (PDF)',
-            15 => 'PICSCREEN/FOTO PERANGKAT ELEKTRONIK (JPG/PNG)',
-            16 => 'DAFTAR PENERIMA MANFAAT / LAPORAN KEUANGAN (PDF)',
-            17 => 'DOKUMEN/PROPOSAL TAHAPAN INOVASI (PDF)',
-            18 => 'FOTO KEGIATAN / SCREENSHOT REKAP PENGADUAN (JPG/PNG)',
-            19 => 'SCREENSHOT TESTIMONI / LAPORAN SURVEI KEPUASAN (PDF/JPG/PNG)',
-            20 => 'VIDEO PENERAPAN INOVASI (MP4/MOV) / LINK GOOGLE DRIVE/YOUTUBE',
-        ];
-
-        return $jenis[$nomor] ?? 'Dokumen Pendukung (PDF/Foto)';
-    }
-
-    private function minEvidenDefault(int $nomor, int $bintang): int
-    {
-        return 1;
-    }
-
-    private function dataMasterIndikator(): array
-    {
-        return [
-            [ 'nomor_urut' => 1, 'nama' => 'REGULASI INOVASI DAERAH', 'bobot' => 3, 'wajib' => true, 'arketipe_verifikasi' => 'teks', 'definisi_operasional' => 'REGULASI YANG MENETAPKAN NAMA-NAMA INOVASI DAERAH YANG MENJADI LANDASAN OPERASIONAL PENERAPAN INOVASI DAERAH' ],
-            [ 'nomor_urut' => 2, 'nama' => 'KETERSEDIAAN SDM TERHADAP INOVASI DAERAH', 'bobot' => 2, 'wajib' => false, 'arketipe_verifikasi' => 'teks', 'definisi_operasional' => 'JUMLAH SDM YANG MENGELOLA INOVASI (TAHUN TERAKHIR)' ],
-            [ 'nomor_urut' => 3, 'nama' => 'DUKUNGAN ANGGARAN', 'bobot' => 2, 'wajib' => true, 'arketipe_verifikasi' => 'tabel', 'definisi_operasional' => 'ANGGARAN INOVASI DAERAH DALAM APBD DENGAN TAHAPAN PENERAPAN' ],
-            [ 'nomor_urut' => 4, 'nama' => 'BIMTEK INOVASI', 'bobot' => 1, 'wajib' => false, 'arketipe_verifikasi' => 'teks', 'definisi_operasional' => 'PENINGKATAN KAPASITAS DAN KOMPETENSI PELAKSANA INOVASI DAERAH' ],
-            [ 'nomor_urut' => 5, 'nama' => 'INTEGRASI PROGRAM DAN KEGIATAN INOVASI DALAM RKPD', 'bobot' => 2, 'wajib' => false, 'arketipe_verifikasi' => 'teks', 'definisi_operasional' => 'INOVASI PERANGKAT DAERAH TELAH DITUANGKAN DALAM PROGRAM PEMBANGUNAN DAERAH' ],
-            [ 'nomor_urut' => 6, 'nama' => 'KETERLIBATAN AKTOR INOVASI', 'bobot' => 1, 'wajib' => false, 'arketipe_verifikasi' => 'teks', 'definisi_operasional' => 'KEIKUTSERTAAN UNSUR STAKEHOLDER DALAM PELAKSANAAN INOVASI DAERAH' ],
-            [ 'nomor_urut' => 7, 'nama' => 'PELAKSANA INOVASI DAERAH', 'bobot' => 1, 'wajib' => false, 'arketipe_verifikasi' => 'teks', 'definisi_operasional' => 'PENETAPAN TIM PELAKSANA INOVASI DAERAH' ],
-            [ 'nomor_urut' => 8, 'nama' => 'JEJARING INOVASI DAERAH', 'bobot' => 1, 'wajib' => true, 'arketipe_verifikasi' => 'teks', 'definisi_operasional' => 'JUMLAH PERANGKAT DAERAH YANG TERLIBAT DALAM PENERAPAN INOVASI' ],
-            [ 'nomor_urut' => 9, 'nama' => 'SOSIALISASI INOVASI DAERAH', 'bobot' => 1, 'wajib' => false, 'arketipe_verifikasi' => 'teks', 'definisi_operasional' => 'PENYEBARLUASAN INFORMASI KEBIJAKAN INOVASI DAERAH' ],
-            [ 'nomor_urut' => 10, 'nama' => 'PEDOMAN TEKNIS', 'bobot' => 1, 'wajib' => false, 'arketipe_verifikasi' => 'teks', 'definisi_operasional' => 'KETENTUAN DASAR PENGGUNAAN INOVASI DAERAH BERUPA BUKU PETUNJUK / MANUAL BOOK' ],
-            [ 'nomor_urut' => 11, 'nama' => 'KUANTITAS / JUMLAH MEDIA INFORMASI LAYANAN', 'bobot' => 1, 'wajib' => false, 'arketipe_verifikasi' => 'teks', 'definisi_operasional' => 'JUMLAH MEDIA YANG DIGUNAKAN DALAM PENERAPAN INOVASI' ],
-            [ 'nomor_urut' => 12, 'nama' => 'KEMUDAHAN PROSES INOVASI YANG DIHASILKAN', 'bobot' => 2, 'wajib' => false, 'arketipe_verifikasi' => 'tabel', 'definisi_operasional' => 'INDIKATOR INI DITUJUKAN UNTUK MENGUKUR KECEPATAN LAYANAN YANG DIPEROLEH OLEH PENGGUNA' ],
-            [ 'nomor_urut' => 13, 'nama' => 'INTEGRASI LAYANAN', 'bobot' => 2, 'wajib' => false, 'arketipe_verifikasi' => 'teks', 'definisi_operasional' => 'INOVASI DIBANGUN SECARA TERPADU, MENGEDEPANKAN PRINSIP INTEGRASI' ],
-            [ 'nomor_urut' => 14, 'nama' => 'REPLIKASI', 'bobot' => 3, 'wajib' => false, 'arketipe_verifikasi' => 'teks', 'definisi_operasional' => 'INOVASI DAERAH TELAH DIREPLIKASI OLEH PEMERINTAH DAERAH LAIN' ],
-            [ 'nomor_urut' => 15, 'nama' => 'ALAT KERJA', 'bobot' => 2, 'wajib' => false, 'arketipe_verifikasi' => 'teks', 'definisi_operasional' => 'PENGUNAAN IT DALAM INOVASI YANG DITERAPKAN' ],
-            [ 'nomor_urut' => 16, 'nama' => 'KEMANFAATAN INOVASI DAERAH', 'bobot' => 3, 'wajib' => true, 'arketipe_verifikasi' => 'tabel', 'definisi_operasional' => 'JUMLAH PENGGUNA ATAU PENERIMA MANFAAT INOVASI DAERAH. WAJIB PILIH SATU.' ],
-            [ 'nomor_urut' => 17, 'nama' => 'KECEPATAN PENCIPTAAN INOVASI DAERAH', 'bobot' => 2, 'wajib' => false, 'arketipe_verifikasi' => 'teks', 'definisi_operasional' => 'RENTANG WAKTU YANG DIGUNAKAN UNTUK MENCIPTAKAN INOVASI DAERAH' ],
-            [ 'nomor_urut' => 18, 'nama' => 'PENYELESAIAN LAYANAN PENGADUAN', 'bobot' => 1, 'wajib' => false, 'arketipe_verifikasi' => 'tabel', 'definisi_operasional' => 'RASIO PENGADUAN YANG TERTANGANI' ],
-            [ 'nomor_urut' => 19, 'nama' => 'MONITORING & EVALUASI INOVASI DAERAH', 'bobot' => 2, 'wajib' => false, 'arketipe_verifikasi' => 'teks', 'definisi_operasional' => 'KEPUASAN PELAKSANAAN PENGGUNAAN INOVASI DAERAH' ],
-            [ 'nomor_urut' => 20, 'nama' => 'KUALITAS INOVASI DAERAH', 'bobot' => 4, 'wajib' => true, 'arketipe_verifikasi' => 'video', 'definisi_operasional' => 'KUALITAS INOVASI DAERAH DAPAT DIBUKTIKAN DENGAN VIDEO PENERAPAN' ],
-        ];
     }
 }
