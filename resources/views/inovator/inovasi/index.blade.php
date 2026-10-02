@@ -47,7 +47,8 @@
                                 {{ $inovasi->nomor_registrasi }}
                             </td>
                             <td class="px-6 py-4">
-                                {{ $inovasi->nama_inovasi }}
+                                <p class="font-medium text-slate-900">{{ $inovasi->nama_inovasi }}</p>
+                                <p class="text-xs text-slate-500 mt-0.5">{{ $inovasi->opd?->nama_opd ?? $inovasi->opd_pengusul }}</p>
                             </td>
                             <td class="whitespace-nowrap px-6 py-4">
                                 {{ $inovasi->tahun_ukur }}

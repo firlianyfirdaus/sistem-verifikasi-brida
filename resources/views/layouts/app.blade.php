@@ -10,6 +10,12 @@
     </title>
 
     @vite(['resources/css/app.css', 'resources/js/app.js'])
+    
+    {{-- Alpine.js --}}
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+
+    {{-- SweetAlert2 --}}
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
     @stack('styles')
 </head>
@@ -54,11 +60,13 @@
 
                 <div class="flex items-center gap-4 md:gap-6">
                     
-                    {{-- Notifikasi Bell --}}
+        {{-- Notifikasi Bell (Kondisional per Role) --}}
                     @php
                         $unreadNotif = \App\Models\Notifikasi::where('id_pengguna', Auth::id())->where('sudah_dibaca', false)->count();
+                        $notifRoute = Auth::user()->hasRole('Inovator') ? route('inovator.notifikasi.index') : '#';
                     @endphp
-                    <a href="{{ route('inovator.notifikasi.index') }}" class="relative mt-1 text-slate-500 hover:text-[#8B2424] transition focus:outline-none">
+                    @if(Auth::user()->hasRole('Inovator'))
+                    <a href="{{ $notifRoute }}" class="relative mt-1 text-slate-500 hover:text-[#8B2424] transition focus:outline-none">
                         <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
                         </svg>
@@ -66,6 +74,7 @@
                             <span class="absolute top-0 right-0 block h-2 w-2 rounded-full bg-red-500 ring-2 ring-white"></span>
                         @endif
                     </a>
+                    @endif
 
                     {{-- =================================================
                         USER MENU
@@ -184,40 +193,98 @@
 
             <div class="flex h-full flex-col">
 
-                {{-- Navigation --}}
                 <nav class="flex-1 px-4 py-6">
 
-                    <p
-                        class="mb-3 px-3 text-xs font-semibold
-                               uppercase tracking-wider text-slate-400"
-                    >
+                    <p class="mb-3 px-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
                         Menu Utama
                     </p>
 
-
                     <div class="space-y-1">
 
-                        {{-- Dashboard --}}
+                        {{-- Dashboard (semua role) --}}
                         <a
                             href="{{ route('dashboard') }}"
-                            class="flex items-center rounded-lg px-3 py-2.5 text-sm font-medium transition
+                            class="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium transition
                                    {{ request()->routeIs('dashboard') ? 'bg-red-50 text-[#C62828]' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900' }}"
                         >
+                            <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
                             Dashboard
                         </a>
 
+                        {{-- ================================================
+                            MENU INOVATOR
+                        ================================================= --}}
+                        @if(Auth::user()->hasRole('Inovator'))
 
-                        {{-- Inovasi Saya --}}
                         <a
                             href="{{ route('inovator.inovasi.index') }}"
-                            class="flex items-center rounded-lg px-3 py-2.5 text-sm font-medium transition
+                            class="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium transition
                                    {{ request()->routeIs('inovator.inovasi.*') ? 'bg-red-50 text-[#C62828]' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900' }}"
                         >
+                            <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
                             Inovasi Saya
                         </a>
 
+                        @endif
 
+                        {{-- ================================================
+                            MENU VERIFIKATOR
+                        ================================================= --}}
+                        @if(Auth::user()->hasRole('Verifikator'))
 
+                        <a
+                            href="{{ route('verifikator.klaim.index') }}"
+                            class="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium transition
+                                   {{ request()->routeIs('verifikator.klaim.*') ? 'bg-red-50 text-[#C62828]' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900' }}"
+                        >
+                            <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
+                            Antrian Klaim
+                        </a>
+
+                        <a
+                            href="{{ route('verifikator.riwayat.index') }}"
+                            class="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium transition
+                                   {{ request()->routeIs('verifikator.riwayat.*') ? 'bg-red-50 text-[#C62828]' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900' }}"
+                        >
+                            <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                            Riwayat Keputusan
+                        </a>
+
+                        <a
+                            href="{{ route('verifikator.laporan.index') }}"
+                            class="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium transition
+                                   {{ request()->routeIs('verifikator.laporan.*') ? 'bg-red-50 text-[#C62828]' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900' }}"
+                        >
+                            <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                            Laporan & Rekapitulasi
+                        </a>
+
+                        @endif
+
+                        {{-- ================================================
+                            MENU ADMIN
+                        ================================================= --}}
+                        @if(Auth::user()->hasRole('Admin'))
+
+                        <a
+                            href="{{ route('admin.master-data') }}"
+                            class="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium transition
+                                   {{ request()->routeIs('admin.master-data*') ? 'bg-red-50 text-[#C62828]' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900' }}"
+                        >
+                            <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4"/></svg>
+                            Master Data
+                        </a>
+
+                        <a
+                            href="{{ route('admin.kelola-akun') }}"
+                            class="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium transition
+                                   {{ request()->routeIs('admin.kelola-akun*') ? 'bg-red-50 text-[#C62828]' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900' }}"
+                        >
+                            <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
+                            Kelola Akun
+                        </a>
+
+                        @endif
 
                     </div>
 

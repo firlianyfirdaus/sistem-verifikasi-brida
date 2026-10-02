@@ -15,11 +15,14 @@ class Parameter extends Model
         'jenis_eviden',
         'jumlah_eviden_minimum',
         'aturan_keras',
+        'slot_eviden',
+        'varian',
         'tahun_berlaku',
     ];
 
     protected $casts = [
         'aturan_keras' => 'array',
+        'slot_eviden' => 'array',
     ];
 
     /** Indikator induk */

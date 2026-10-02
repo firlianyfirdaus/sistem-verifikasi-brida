@@ -37,7 +37,8 @@ class InovasiController extends Controller
     {
         $this->authorize('create', Inovasi::class);
 
-        return view('inovator.inovasi.create');
+        $tahunOptions = \App\Models\Indikator::select('tahun_berlaku')->distinct()->pluck('tahun_berlaku');
+        return view('inovator.inovasi.create', compact('tahunOptions'));
     }
 
     /**
@@ -51,10 +52,12 @@ class InovasiController extends Controller
             'nama_inovasi' => ['required', 'string', 'max:255'],
             'tahun_ukur'   => ['required', 'integer', 'min:2000', 'max:2099'],
             'tahapan'      => ['required', 'in:Inisiasi,Uji Coba,Implementasi'],
+            'nomor_registrasi_bskdn' => ['nullable', 'string', 'max:255'],
         ]);
 
         $inovasi = Inovasi::create([
             'nomor_registrasi' => 'INV-' . date('YmdHis') . '-' . Auth::user()->id_opd,
+            'nomor_registrasi_bskdn' => $request->nomor_registrasi_bskdn,
             'nama_inovasi'     => $request->nama_inovasi,
             'opd_pengusul'     => Auth::user()->id_opd,
             'id_opd'           => Auth::user()->id_opd,
@@ -95,9 +98,15 @@ class InovasiController extends Controller
             return $klaim->parameter->id_indikator ?? null;
         });
 
-        // Ambil Log Audit (Jejak Rekam) untuk klaim-klaim tersebut
         $logAudits = \App\Models\LogAudit::where('entitas', 'KlaimIndikator')
             ->whereIn('id_entitas', $inovasi->klaimIndikators->pluck('id'))
+            ->whereIn('aksi', [
+                'unggah_berkas', 
+                'kirim_klaim', 
+                'keputusan_verifikator', 
+                'revisi_diminta', 
+                'unggah_revisi'
+            ])
             ->orderBy('waktu', 'asc')
             ->get()
             ->groupBy('id_entitas');
@@ -112,7 +121,8 @@ class InovasiController extends Controller
     {
         $this->authorize('update', $inovasi);
 
-        return view('inovator.inovasi.edit', compact('inovasi'));
+        $tahunOptions = \App\Models\Indikator::select('tahun_berlaku')->distinct()->pluck('tahun_berlaku');
+        return view('inovator.inovasi.edit', compact('inovasi', 'tahunOptions'));
     }
 
     /**
@@ -126,11 +136,12 @@ class InovasiController extends Controller
             'nama_inovasi' => ['required', 'string', 'max:255'],
             'tahun_ukur'   => ['required', 'integer', 'min:2000', 'max:2099'],
             'tahapan'      => ['required', 'in:Inisiasi,Uji Coba,Implementasi'],
+            'nomor_registrasi_bskdn' => ['nullable', 'string', 'max:255'],
         ]);
 
         $statusSebelum = "nama:{$inovasi->nama_inovasi}, tahap:{$inovasi->tahapan}";
 
-        $inovasi->update($request->only('nama_inovasi', 'tahun_ukur', 'tahapan'));
+        $inovasi->update($request->only('nama_inovasi', 'tahun_ukur', 'tahapan', 'nomor_registrasi_bskdn'));
 
         LogAudit::catat(
             entitas: 'Inovasi',

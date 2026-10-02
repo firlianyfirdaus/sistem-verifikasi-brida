@@ -21,6 +21,8 @@ class DokumenEviden extends Model
         'boleh_keluar_lingkungan',
         'status_proses',
         'waktu_unggah',
+        'slot',
+        'keterangan',
     ];
 
     protected $casts = [

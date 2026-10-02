@@ -51,7 +51,30 @@ class DashboardController extends Controller
                 'perluTindakan', 'recentInovasis', 'dokumenTerbaru', 'inovasis'
             ));
         }
-        
+
+        if ($user->hasRole('Verifikator')) {
+            // Statistik antrian
+            $countMenunggu   = KlaimIndikator::where('status_klaim', 'Dalam Verifikasi')->count();
+            $countSesuai     = KlaimIndikator::where('status_klaim', 'Sesuai')->count();
+            $countRevisi     = KlaimIndikator::where('status_klaim', 'Perlu Revisi')->count();
+            $countTidakSesuai = KlaimIndikator::where('status_klaim', 'Tidak Sesuai')->count();
+
+            // Antrian prioritas — klaim yang menunggu verifikasi, diurutkan terlama duluan
+            $antrianPrioritas = KlaimIndikator::with(['inovasi.opd', 'parameter.indikator'])
+                ->where('status_klaim', 'Dalam Verifikasi')
+                ->orderBy('updated_at', 'asc')
+                ->take(10)
+                ->get();
+
+            // Diverifikasi hari ini (oleh siapapun)
+            $diverifikasiHariIni = \App\Models\KeputusanVerifikasi::whereDate('waktu_keputusan', today())->count();
+
+            return view('dashboard.index', compact(
+                'countMenunggu', 'countSesuai', 'countRevisi', 'countTidakSesuai',
+                'antrianPrioritas', 'diverifikasiHariIni'
+            ));
+        }
+
         return view('dashboard.index');
     }
 }
