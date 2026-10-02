@@ -52,7 +52,7 @@
             {{-- FORM --}}
 
             <form
-                action="#"
+                action="{{ route('login') }}"
                 method="POST"
                 class="space-y-5"
             >

@@ -1,0 +1,53 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+class Inovasi extends Model
+{
+    protected $fillable = [
+        'nomor_registrasi',
+        'nama_inovasi',
+        'opd_pengusul',
+        'id_opd',
+        'id_pengguna',
+        'tahun_ukur',
+        'tahapan',
+    ];
+
+    /** Inovator pemilik inovasi */
+    public function pengguna(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'id_pengguna');
+    }
+
+    /** OPD pengusul */
+    public function opd(): BelongsTo
+    {
+        return $this->belongsTo(Opd::class, 'id_opd');
+    }
+
+    /** Semua klaim indikator untuk inovasi ini */
+    public function klaimIndikators(): HasMany
+    {
+        return $this->hasMany(KlaimIndikator::class, 'id_inovasi');
+    }
+
+    /**
+     * Cek apakah semua 5 indikator wajib sudah memiliki klaim berstatus Sesuai.
+     */
+    public function semuaWajibSelesai(): bool
+    {
+        $wajibIds = Indikator::where('wajib', true)->pluck('id');
+        $parameterWajibIds = Parameter::whereIn('id_indikator', $wajibIds)->pluck('id');
+        $klaimSesuai = $this->klaimIndikators()
+            ->whereIn('id_parameter', $parameterWajibIds)
+            ->where('status_klaim', 'Sesuai')
+            ->count();
+
+        return $klaimSesuai >= 5;
+    }
+}
