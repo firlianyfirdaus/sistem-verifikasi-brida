@@ -10,6 +10,7 @@ class Inovasi extends Model
 {
     protected $fillable = [
         'nomor_registrasi',
+        'nomor_registrasi_bskdn',
         'nama_inovasi',
         'opd_pengusul',
         'id_opd',
@@ -34,6 +35,12 @@ class Inovasi extends Model
     public function klaimIndikators(): HasMany
     {
         return $this->hasMany(KlaimIndikator::class, 'id_inovasi');
+    }
+
+    /** Impor Laporan Inovasi Daerah untuk inovasi ini */
+    public function imporLaporans(): HasMany
+    {
+        return $this->hasMany(ImporLaporan::class, 'id_inovasi');
     }
 
     /**

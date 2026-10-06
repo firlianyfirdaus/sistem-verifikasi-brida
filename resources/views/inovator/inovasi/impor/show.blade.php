@@ -1,0 +1,145 @@
+@extends('layouts.app')
+
+@section('title', 'Progres Impor Laporan')
+
+@section('content')
+
+<div class="space-y-6 pb-20">
+
+    {{-- HEADER --}}
+    <div class="flex items-center gap-4">
+        <a href="{{ route('inovator.inovasi.show', $imporLaporan->id_inovasi) }}" class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 shadow-sm transition hover:bg-slate-50 hover:text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-200">
+            <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="M10 19l-7-7m0 0l7-7m-7 7h18"/>
+            </svg>
+        </a>
+        <div>
+            <h1 class="text-xl font-semibold text-slate-800">Progres Unduhan Bukti</h1>
+            <p class="mt-0.5 text-sm text-slate-500">Impor Laporan - {{ $imporLaporan->nama_berkas }}</p>
+        </div>
+    </div>
+
+    @if (session('success'))
+        <div class="rounded-lg border border-emerald-200 bg-emerald-50 p-4" role="status">
+            <p class="text-sm font-medium text-emerald-800">{{ session('success') }}</p>
+        </div>
+    @endif
+
+    {{-- KARTU PROGRES --}}
+    <div class="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div>
+                <h2 class="text-lg font-semibold text-slate-800">Status Unduhan Latar Belakang</h2>
+                <p class="text-sm text-slate-500">Sistem sedang mengunduh bukti secara otomatis. Anda dapat meninggalkan halaman ini dan kembali lagi nanti.</p>
+            </div>
+            <div class="shrink-0 text-right">
+                <div class="text-3xl font-bold text-[#8B2424]">{{ $selesaiBukti }}<span class="text-lg font-medium text-slate-500">/{{ $totalBukti }}</span></div>
+                <div class="text-xs font-medium text-slate-600">Bukti Terunduh/Selesai</div>
+            </div>
+        </div>
+
+        @php
+            $progressPersen = $totalBukti > 0 ? round(($selesaiBukti / $totalBukti) * 100) : 0;
+            $semuaSelesai = $selesaiBukti === $totalBukti;
+        @endphp
+
+        <div class="mt-5 h-3 w-full overflow-hidden rounded-full bg-slate-100">
+            <div class="h-full {{ $semuaSelesai ? 'bg-green-500' : 'bg-[#8B2424]' }} transition-all duration-500" style="width: {{ $progressPersen }}%"></div>
+        </div>
+
+        <div class="mt-4 flex justify-between items-center text-sm">
+            @if($semuaSelesai)
+                <span class="font-medium text-green-700 flex items-center gap-1">
+                    <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                    Selesai
+                </span>
+                <a href="{{ route('inovator.inovasi.show', $imporLaporan->id_inovasi) }}" class="rounded bg-slate-100 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-200">Kembali ke Inovasi</a>
+            @else
+                <span class="font-medium text-blue-700 flex items-center gap-2">
+                    <svg class="h-4 w-4 animate-spin text-blue-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
+                    Sedang Diproses...
+                </span>
+                <button onclick="window.location.reload()" class="rounded bg-slate-100 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-200">Segarkan Halaman</button>
+            @endif
+        </div>
+    </div>
+
+    {{-- DAFTAR BUKTI --}}
+    <div class="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+        <div class="border-b border-slate-200 bg-slate-50 px-6 py-4">
+            <h3 class="text-sm font-semibold text-slate-800">Daftar Bukti Dukung</h3>
+        </div>
+        <div class="divide-y divide-slate-100">
+            @forelse($buktis as $bukti)
+                @php
+                    $indikatorId = $bukti->baris->indikator->id ?? null;
+                    $status = $bukti->status_unduh;
+                    
+                    $warna = match($status) {
+                        'menunggu', 'mengunduh' => 'bg-blue-100 text-blue-700',
+                        'berhasil' => 'bg-green-100 text-green-700',
+                        'tautan_saja' => 'bg-emerald-100 text-emerald-700',
+                        'duplikat' => 'bg-slate-100 text-slate-700',
+                        'gagal', 'ditolak', 'perlu_login' => 'bg-red-100 text-red-700',
+                        default => 'bg-slate-100 text-slate-700'
+                    };
+                    $labelStatus = match($status) {
+                        'menunggu' => 'Menunggu',
+                        'mengunduh' => 'Mengunduh...',
+                        'berhasil' => 'Terunduh',
+                        'tautan_saja' => 'Tautan Disimpan',
+                        'duplikat' => 'Duplikat (Diabaikan)',
+                        'gagal' => 'Gagal',
+                        'ditolak' => 'Ditolak',
+                        'perlu_login' => 'Perlu Login',
+                        default => ucfirst($status)
+                    };
+                    $isGagal = in_array($status, ['gagal', 'ditolak', 'perlu_login']);
+                @endphp
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-6 hover:bg-slate-50">
+                    <div class="flex-1">
+                        <div class="flex items-center gap-2 mb-1">
+                            <span class="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold {{ $warna }}">
+                                {{ $labelStatus }}
+                            </span>
+                            @if($isGagal)
+                                <span class="text-xs text-red-600 font-medium">{{ $bukti->pesan }}</span>
+                            @endif
+                        </div>
+                        <h4 class="text-sm font-medium text-slate-900">{{ $bukti->label_bukti }}</h4>
+                        <div class="mt-1 text-xs text-slate-500">
+                            Indikator: {{ $bukti->baris->indikator->nama ?? 'Tidak diketahui' }}
+                        </div>
+                        @if($bukti->url_bukti)
+                            <a href="{{ $bukti->url_bukti }}" target="_blank" rel="noopener noreferrer" class="mt-1 text-[11px] text-blue-600 hover:underline break-all block">
+                                {{ Str::limit($bukti->url_bukti, 100) }}
+                            </a>
+                        @endif
+                    </div>
+                    
+                    @if($isGagal && $indikatorId)
+                        <div class="shrink-0">
+                            <a href="{{ route('inovator.inovasi.klaim', [$imporLaporan->id_inovasi, $indikatorId]) }}" class="inline-flex items-center rounded border border-[#8B2424] bg-white px-3 py-1.5 text-xs font-medium text-[#8B2424] shadow-sm hover:bg-[#8B2424] hover:text-white transition">
+                                Unggah Manual
+                            </a>
+                        </div>
+                    @endif
+                </div>
+            @empty
+                <div class="p-6 text-center text-sm text-slate-500">
+                    Tidak ada bukti yang diproses.
+                </div>
+            @endforelse
+        </div>
+    </div>
+</div>
+
+@if(!$semuaSelesai)
+<script>
+    setTimeout(() => {
+        window.location.reload();
+    }, 10000); // reload setiap 10 detik
+</script>
+@endif
+
+@endsection

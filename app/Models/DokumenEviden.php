@@ -23,10 +23,17 @@ class DokumenEviden extends Model
         'waktu_unggah',
         'slot',
         'keterangan',
+        'sumber_eviden',
+        'url_sumber',
+        'id_impor',
+        'id_impor_baris',
+        'is_diimpor',
+        'tahun_diklaim',
     ];
 
     protected $casts = [
         'boleh_keluar_lingkungan' => 'boolean',
+        'is_diimpor' => 'boolean',
         'waktu_unggah' => 'datetime',
     ];
 

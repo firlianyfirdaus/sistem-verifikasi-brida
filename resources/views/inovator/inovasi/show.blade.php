@@ -19,6 +19,17 @@
         </div>
     </div>
 
+    @if (session('success'))
+        <div class="rounded-lg border border-emerald-200 bg-emerald-50 p-4" role="status">
+            <p class="text-sm font-medium text-emerald-800">{{ session('success') }}</p>
+        </div>
+    @endif
+    @if (session('error'))
+        <div class="rounded-lg border border-red-200 bg-red-50 p-4" role="alert">
+            <p class="text-sm font-medium text-red-800">{{ session('error') }}</p>
+        </div>
+    @endif
+
     {{-- BANNER INISIASI/UJI COBA --}}
     @if(in_array($inovasi->tahapan, ['Inisiasi', 'Uji Coba']))
     <div class="rounded-lg border border-amber-200 bg-amber-50 p-4">
@@ -171,8 +182,14 @@
         <div class="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <h2 class="text-lg font-semibold text-slate-800">Daftar Indikator (IID {{ $inovasi->tahun_ukur }})</h2>
             
-            {{-- DROPDOWN FILTER --}}
-            <div class="relative" @click.outside="dropdownOpen = false">
+            <div class="flex items-center gap-3">
+                <a href="{{ route('inovator.inovasi.impor.create', $inovasi->id) }}" class="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 shadow-sm transition">
+                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+                    Impor dari Laporan IID
+                </a>
+                
+                {{-- DROPDOWN FILTER --}}
+                <div class="relative" @click.outside="dropdownOpen = false">
                 <button 
                     @click="dropdownOpen = !dropdownOpen" 
                     type="button"
@@ -205,9 +222,11 @@
                     <button @click="filter = 'bobot-3'; filterLabel = 'Bobot 3'; dropdownOpen = false" class="block w-full px-4 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 hover:text-[#8B2424]">Bobot 3</button>
                     <button @click="filter = 'bobot-4'; filterLabel = 'Bobot 4'; dropdownOpen = false" class="block w-full px-4 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 hover:text-[#8B2424]">Bobot 4</button>
                 </div>
+                </div>
             </div>
         </div>
         
+
         <div class="space-y-4">
             @foreach ($indikators as $indikator)
                 @php

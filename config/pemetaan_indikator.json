@@ -1,0 +1,38 @@
+{
+  "_catatan": "Kunci = nomor_urut indikator 2026 (tabel indikators). Nomor urut di LAPORAN tidak dipakai. Alias sudah dinormalisasi (huruf kecil, tanpa tanda baca).",
+  "indikator": {
+    "1":  ["regulasi inovasi daerah"],
+    "2":  ["ketersediaan dan peran sdm terhadap inovasi daerah", "ketersediaan sdm terhadap inovasi daerah", "ketersediaan dan peran sdm"],
+    "3":  ["dukungan anggaran"],
+    "4":  ["bimtek inovasi", "bimbingan teknis inovasi"],
+    "5":  ["integrasi program dan kegiatan inovasi dalam rkpd", "integrasi program dan kegiatan inovasi"],
+    "6":  ["keterlibatan aktor inovasi", "keterlibatan aktor"],
+    "7":  ["pelaksana inovasi daerah", "pelaksana inovasi"],
+    "8":  ["jejaring inovasi daerah", "jejaring inovasi"],
+    "9":  ["sosialisasi inovasi daerah", "sosialisasi inovasi"],
+    "10": ["pedoman teknis"],
+    "11": ["kemudahan informasi layanan", "kuantitas jumlah media informasi layanan", "kuantitas media informasi layanan"],
+    "12": ["kemudahan proses inovasi yang dihasilkan", "kemudahan proses inovasi"],
+    "13": ["layanan terintegrasi", "integrasi layanan"],
+    "14": ["replikasi"],
+    "15": ["alat kerja"],
+    "16": ["kemanfaatan inovasi daerah", "kemanfaatan inovasi"],
+    "17": ["kecepatan penciptaan inovasi daerah", "kecepatan penciptaan inovasi"],
+    "18": ["penyelesaian layanan pengaduan"],
+    "19": ["monitoring dan evaluasi inovasi daerah", "monitoring dan evaluasi inovasi", "monitoring evaluasi inovasi daerah"],
+    "20": ["video inovasi daerah", "kualitas inovasi daerah", "video inovasi"]
+  },
+  "kemanfaatan": {
+    "_catatan": "Baris laporan bernomor 17 dan 21-26 semuanya Kemanfaatan; varian dipilih dari kata kunci pada teks baris. Dicari berurutan, yang pertama cocok dipakai.",
+    "indikator": "16",
+    "varian": [
+      { "varian": "Jumlah Penerima Manfaat",   "kata_kunci": ["penerima manfaat", "cakupan penerima"] },
+      { "varian": "% Peningkatan Jumlah Unit", "kata_kunci": ["jumlah unit", "rekapitulasi jumlah unit"] },
+      { "varian": "Efisiensi Belanja",         "kata_kunci": ["laporan belanja", "biaya pengeluaran"] },
+      { "varian": "Peningkatan Pendapatan",    "kata_kunci": ["laporan keuangan", "pendapatan"] },
+      { "varian": "Jumlah Produk",             "kata_kunci": ["jumlah produk", "produk yang dihasilkan"] }
+    ],
+    "abaikan_kata_kunci": ["tren capaian"]
+  },
+  "tidak_dapat_dipetakan": ["tren capaian"]
+}

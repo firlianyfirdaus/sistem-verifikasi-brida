@@ -81,6 +81,19 @@ Route::middleware('auth')->group(function () {
         Route::post('/inovasi/{inovasi}/klaim/{indikator}/simpan', [\App\Http\Controllers\Inovator\DokumenEvidenController::class, 'simpanKlaim'])
             ->name('inovasi.klaim.simpan');
             
+        // Impor Laporan BSKDN
+        Route::get('/inovasi/{inovasi}/impor', [\App\Http\Controllers\Inovator\ImporLaporanController::class, 'create'])
+            ->name('inovasi.impor.create');
+        Route::post('/inovasi/{inovasi}/impor', [\App\Http\Controllers\Inovator\ImporLaporanController::class, 'store'])
+            ->name('inovasi.impor.store');
+        Route::get('/impor-laporan/{imporLaporan}/konfirmasi', [\App\Http\Controllers\Inovator\ImporLaporanController::class, 'konfirmasi'])
+            ->name('impor-laporan.konfirmasi');
+        Route::post('/impor-laporan/{imporLaporan}/proses', [\App\Http\Controllers\Inovator\ImporLaporanController::class, 'proses'])
+            ->name('impor-laporan.proses');
+        Route::get('/impor-laporan/{imporLaporan}', [\App\Http\Controllers\Inovator\ImporLaporanController::class, 'show'])
+            ->name('impor-laporan.show');
+
+            
         // Daftar "Menunggu Eviden" untuk Upload Dokumen (sidebar)
         Route::get('/menunggu-eviden', [\App\Http\Controllers\Inovator\DokumenEvidenController::class, 'menungguEviden'])
             ->name('menunggu-eviden');

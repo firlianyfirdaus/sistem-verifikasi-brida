@@ -117,14 +117,21 @@ class DokumenEvidenController extends Controller
         // Menangani File Dropzone (bisa Array)
         if ($request->hasFile('files')) {
             foreach ($request->file('files') as $idx => $file) {
-                // Validasi manual (bisa dipindah ke form request, tapi krn array dinamis dan multiple, kita cek di sini)
-                $ext = strtolower($file->getClientOriginalExtension());
-                if (!in_array($ext, $aturan['format_diizinkan'])) {
-                    return response()->json(['message' => 'Format file ' . $file->getClientOriginalName() . ' tidak diizinkan.'], 422);
+                // Validasi ekstensi dan magic byte menggunakan JenisBerkas
+                $isiHeader = file_get_contents($file->getRealPath(), false, null, 0, 10);
+                $tipeAsliObj = \App\Support\JenisBerkas::deteksi($isiHeader);
+                $tipeAsli = $tipeAsliObj ? $tipeAsliObj['ext'] : 'unknown';
+                $namaAsli = $file->getClientOriginalName();
+                
+                if (!in_array($tipeAsli, $aturan['format_diizinkan'])) {
+                    return response()->json(['message' => 'Format file ' . $namaAsli . ' tidak diizinkan.'], 422);
                 }
+                
                 if ($file->getSize() > ($aturan['ukuran_maks_mb'] * 1024 * 1024)) {
-                    return response()->json(['message' => 'Ukuran file ' . $file->getClientOriginalName() . ' melebihi ' . $aturan['ukuran_maks_mb'] . 'MB.'], 422);
+                    return response()->json(['message' => 'Ukuran file ' . $namaAsli . ' melebihi ' . $aturan['ukuran_maks_mb'] . 'MB.'], 422);
                 }
+
+                $ext = $tipeAsli; // Gunakan tipe yang terdeteksi sebagai ekstensi penyimpanan
 
                 // Cek SHA-256 Dupes (Backend)
                 $hash = hash_file('sha256', $file->getRealPath());
@@ -213,24 +220,11 @@ class DokumenEvidenController extends Controller
         // Hitung total berkas di DB sekarang
         $totalBerkas = DokumenEviden::where('id_klaim', $klaim->id)->count();
 
-        // 4. Ubah status jika syarat minimum terpenuhi
-        if ($totalBerkas >= $parameter->jumlah_eviden_minimum) {
-            $klaim->status_klaim = 'Dalam Verifikasi';
-            $klaim->save();
-            
-            LogAudit::catat(
-                'KlaimIndikator', 
-                $klaim->id, 
-                'kirim_klaim', 
-                Auth::id(),
-                'Menunggu Eviden',
-                'Dalam Verifikasi',
-                ['keterangan' => 'Klaim dikirim untuk diperiksa oleh verifikator.']
-            );
-            
-            // TODO: Dispatch ProcessOcrJob
-            \App\Jobs\ProcessOcrJob::dispatch($klaim);
+        // 4. Ubah status jika syarat minimum terpenuhi menggunakan KlaimService
+        $klaimService = app(\App\Services\KlaimService::class);
+        $dikirim = $klaimService->cobaKirim($klaim, Auth::id());
 
+        if ($dikirim) {
             return response()->json(['status' => 'success', 'message' => 'Berkas berhasil dikirim dan masuk antrean proses.']);
         }
 
