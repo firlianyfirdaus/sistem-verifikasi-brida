@@ -71,8 +71,9 @@ Route::middleware('auth')->group(function () {
     Route::middleware(['role:Inovator'])->prefix('inovator')->name('inovator.')->group(function () {
 
         // CRUD Inovasi (Tahap 3)
-        Route::resource('inovasi', \App\Http\Controllers\Inovator\InovasiController::class)
-             ->except(['destroy']);
+        Route::post('inovasi/{inovasi}/ajukan-hapus', [\App\Http\Controllers\Inovator\InovasiController::class, 'ajukanHapus'])
+            ->name('inovasi.ajukan-hapus');
+        Route::resource('inovasi', \App\Http\Controllers\Inovator\InovasiController::class);
 
         // Klaim Indikator (Tahap 4)
         Route::get('/inovasi/{inovasi}/klaim/{indikator}', [\App\Http\Controllers\Inovator\DokumenEvidenController::class, 'klaim'])
@@ -92,6 +93,8 @@ Route::middleware('auth')->group(function () {
             ->name('impor-laporan.proses');
         Route::get('/impor-laporan/{imporLaporan}', [\App\Http\Controllers\Inovator\ImporLaporanController::class, 'show'])
             ->name('impor-laporan.show');
+        Route::delete('/impor-laporan/{imporLaporan}', [\App\Http\Controllers\Inovator\ImporLaporanController::class, 'destroy'])
+            ->name('impor-laporan.destroy');
 
             
         // Daftar "Menunggu Eviden" untuk Upload Dokumen (sidebar)
@@ -136,6 +139,12 @@ Route::middleware('auth')->group(function () {
             ->name('berkas.pratinjau');
         Route::get('/berkas/{dokumen}/unduh', [\App\Http\Controllers\Verifikator\BerkasController::class, 'unduh'])
             ->name('berkas.unduh');
+
+        // Pengajuan Hapus Inovasi
+        Route::get('/pengajuan-hapus', [\App\Http\Controllers\Verifikator\PengajuanHapusController::class, 'index'])
+            ->name('pengajuan-hapus.index');
+        Route::post('/pengajuan-hapus/{inovasi}/putuskan', [\App\Http\Controllers\Verifikator\PengajuanHapusController::class, 'putuskan'])
+            ->name('pengajuan-hapus.putuskan');
 
         // Redirect: /verifikator/validasi (legacy placeholder) → klaim.index
         Route::get('/validasi', fn() => redirect()->route('verifikator.klaim.index'))

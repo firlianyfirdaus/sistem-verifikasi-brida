@@ -53,13 +53,27 @@
                     <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
                     Selesai
                 </span>
-                <a href="{{ route('inovator.inovasi.show', $imporLaporan->id_inovasi) }}" class="rounded bg-slate-100 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-200">Kembali ke Inovasi</a>
+                <div class="flex gap-2">
+                    <form action="{{ route('inovator.impor-laporan.destroy', $imporLaporan->id) }}" method="POST" onsubmit="return confirm('Berkas bukti hasil impor ini akan ikut dihapus. Lanjutkan?');">
+                        @csrf
+                        @method('DELETE')
+                        <button type="submit" class="rounded bg-red-100 px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-200">Hapus Impor</button>
+                    </form>
+                    <a href="{{ route('inovator.inovasi.show', $imporLaporan->id_inovasi) }}" class="rounded bg-slate-100 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-200">Kembali ke Inovasi</a>
+                </div>
             @else
                 <span class="font-medium text-blue-700 flex items-center gap-2">
                     <svg class="h-4 w-4 animate-spin text-blue-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
                     Sedang Diproses...
                 </span>
-                <button onclick="window.location.reload()" class="rounded bg-slate-100 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-200">Segarkan Halaman</button>
+                <div class="flex gap-2">
+                    <form action="{{ route('inovator.impor-laporan.destroy', $imporLaporan->id) }}" method="POST" onsubmit="return confirm('Berkas bukti hasil impor ini akan ikut dihapus. Lanjutkan?');">
+                        @csrf
+                        @method('DELETE')
+                        <button type="submit" class="rounded bg-orange-100 px-3 py-1.5 text-sm font-medium text-orange-700 hover:bg-orange-200">Batalkan Impor</button>
+                    </form>
+                    <button onclick="window.location.reload()" class="rounded bg-slate-100 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-200">Segarkan Halaman</button>
+                </div>
             @endif
         </div>
     </div>

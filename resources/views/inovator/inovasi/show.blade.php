@@ -177,6 +177,56 @@
         </div>
     </div>
 
+    {{-- RIWAYAT IMPOR LAPORAN --}}
+    @if($riwayatImpor->isNotEmpty())
+    <div x-data="{ open: false }" class="mb-8 rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+        <button @click="open = !open" type="button" class="w-full flex items-center justify-between bg-white px-5 py-4 hover:bg-slate-50 transition focus:outline-none">
+            <div class="text-left">
+                <h3 class="text-sm font-semibold text-slate-800">Riwayat Impor Laporan</h3>
+                <p class="mt-1 text-xs text-slate-500">Daftar laporan yang pernah Anda impor ({{ $riwayatImpor->count() }} riwayat).</p>
+            </div>
+            <div class="flex items-center gap-3">
+                <span class="inline-flex h-6 w-6 items-center justify-center rounded-full bg-slate-100 text-xs font-medium text-slate-600">
+                    {{ $riwayatImpor->count() }}
+                </span>
+                <svg class="h-5 w-5 text-slate-400 transition-transform duration-200" :class="open ? 'rotate-180' : ''" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+            </div>
+        </button>
+        <div x-show="open" style="display: none;" class="border-t border-slate-100 px-5 pb-5">
+            <div class="divide-y divide-slate-100 mt-2">
+                @foreach($riwayatImpor as $impor)
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 py-3 hover:bg-slate-50 rounded-lg px-3 -mx-3 transition">
+                    <div>
+                        <h4 class="text-sm font-medium text-slate-900">{{ $impor->nama_berkas }}</h4>
+                        <p class="text-xs text-slate-500">{{ $impor->created_at->format('d M Y H:i') }}</p>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        @if($impor->status === 'selesai' || $impor->status === 'gagal' || $impor->status === 'dibatalkan' || $impor->status === 'memproses')
+                            <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium 
+                                {{ $impor->status === 'selesai' ? 'bg-green-100 text-green-700' : 
+                                   ($impor->status === 'gagal' ? 'bg-red-100 text-red-700' : 
+                                   ($impor->status === 'dibatalkan' ? 'bg-slate-100 text-slate-700' : 'bg-blue-100 text-blue-700')) }}">
+                                {{ ucfirst($impor->status) }}
+                            </span>
+                            <a href="{{ route('inovator.impor-laporan.show', $impor->id) }}" class="rounded bg-slate-100 border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-200 transition shadow-sm">
+                                Lihat Detail
+                            </a>
+                        @elseif($impor->status === 'menunggu_konfirmasi')
+                            <span class="inline-flex items-center rounded-full bg-orange-100 px-2.5 py-0.5 text-xs font-medium text-orange-700">
+                                Menunggu Konfirmasi
+                            </span>
+                            <a href="{{ route('inovator.impor-laporan.konfirmasi', $impor->id) }}" class="rounded bg-[#8B2424] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#701C1C] transition shadow-sm">
+                                Lanjutkan
+                            </a>
+                        @endif
+                    </div>
+                </div>
+                @endforeach
+            </div>
+        </div>
+    </div>
+    @endif
+
     {{-- DAFTAR INDIKATOR --}}
     <div x-data="{ filter: 'semua', dropdownOpen: false, filterLabel: 'Semua Indikator' }">
         <div class="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">

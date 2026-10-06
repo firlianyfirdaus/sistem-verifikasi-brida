@@ -17,6 +17,9 @@ class Inovasi extends Model
         'id_pengguna',
         'tahun_ukur',
         'tahapan',
+        'status_pengajuan_hapus',
+        'alasan_pengajuan_hapus',
+        'pesan_penolakan_hapus',
     ];
 
     /** Inovator pemilik inovasi */

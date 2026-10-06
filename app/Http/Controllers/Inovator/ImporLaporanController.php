@@ -356,4 +356,65 @@ class ImporLaporanController extends Controller
 
         return view('inovator.inovasi.impor.show', compact('imporLaporan', 'totalBukti', 'selesaiBukti', 'buktis'));
     }
+
+    public function destroy(ImporLaporan $imporLaporan)
+    {
+        Gate::authorize('delete', $imporLaporan);
+
+        $barisIds = $imporLaporan->barises()->pluck('id');
+        $dokumens = \App\Models\DokumenEviden::whereIn('id_impor_baris', $barisIds)->get();
+        $klaimIds = $dokumens->pluck('id_klaim')->unique();
+        
+        $klaimDikirim = \App\Models\KlaimIndikator::whereIn('id', $klaimIds)
+            ->where(function ($q) {
+                $q->where('status_klaim', '!=', 'Menunggu Eviden')
+                  ->orWhereHas('keputusanVerifikasis');
+            })
+            ->exists();
+            
+        if ($klaimDikirim) {
+            return redirect()->back()->with('error', 'Impor tidak dapat dihapus karena sebagian klaim sudah diproses verifikator.');
+        }
+
+        // Tandai dibatalkan bila masih memproses, belum hapus fisik
+        if ($imporLaporan->status === 'memproses') {
+            $imporLaporan->update(['status' => 'dibatalkan']);
+            \App\Models\ImporBukti::whereIn('id_impor_baris', $barisIds)
+                ->where('status_unduh', 'menunggu')
+                ->update(['status_unduh' => 'dibatalkan', 'pesan' => 'Dibatalkan oleh pengguna']);
+            return redirect()->back()->with('success', 'Proses impor dibatalkan. Silakan klik hapus kembali untuk menghapus permanen.');
+        }
+        
+        $jumlahTerhapus = 0;
+        \Illuminate\Support\Facades\DB::beginTransaction();
+        try {
+            $paths = $dokumens->where('mime_type', '!=', 'link')->pluck('path_penyimpanan')->filter()->unique();
+            foreach ($paths as $path) {
+                // Cek apakah dipakai record lain (yang tidak akan dihapus ini)
+                $digunakanLain = \App\Models\DokumenEviden::where('path_penyimpanan', $path)
+                    ->whereNotIn('id', $dokumens->pluck('id')->toArray() ?: [0])
+                    ->exists();
+                if (!$digunakanLain && Storage::disk('public')->exists($path)) {
+                    Storage::disk('public')->delete($path);
+                    $jumlahTerhapus++;
+                }
+            }
+            
+            \App\Models\DokumenEviden::whereIn('id_impor_baris', $barisIds)->delete();
+            $this->hapusBerkasLaporan($imporLaporan);
+            
+            $imporLaporan->delete();
+            
+            LogAudit::catat('ImporLaporan', $imporLaporan->id, 'hapus_impor', auth()->id(), null, null, ['jumlah_berkas_terhapus' => $jumlahTerhapus]);
+            
+            \Illuminate\Support\Facades\DB::commit();
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\DB::rollBack();
+            Log::error('Gagal menghapus impor: ' . $e->getMessage());
+            return redirect()->back()->with('error', 'Gagal menghapus impor.');
+        }
+
+        return redirect()->route('inovator.inovasi.show', $imporLaporan->id_inovasi)
+            ->with('success', 'Impor laporan beserta ' . $jumlahTerhapus . ' berkas bukti fisik telah dihapus.');
+    }
 }

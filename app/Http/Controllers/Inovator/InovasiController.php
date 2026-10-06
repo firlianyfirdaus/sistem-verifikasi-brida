@@ -23,6 +23,7 @@ class InovasiController extends Controller
         $this->authorize('viewAny', Inovasi::class);
 
         $inovasis = Inovasi::where('opd_pengusul', Auth::user()->id_opd)
+            ->with('klaimIndikators.dokumenEvidens')
             ->orderBy('created_at', 'desc')
             ->get();
 
@@ -111,7 +112,11 @@ class InovasiController extends Controller
             ->get()
             ->groupBy('id_entitas');
 
-        return view('inovator.inovasi.show', compact('inovasi', 'indikators', 'klaimPerIndikator', 'logAudits'));
+        $riwayatImpor = \App\Models\ImporLaporan::where('id_inovasi', $inovasi->id)
+            ->orderBy('created_at', 'desc')
+            ->get();
+
+        return view('inovator.inovasi.show', compact('inovasi', 'indikators', 'klaimPerIndikator', 'logAudits', 'riwayatImpor'));
     }
 
     /**
@@ -154,5 +159,146 @@ class InovasiController extends Controller
 
         return redirect()->route('inovator.inovasi.index')
             ->with('success', 'Inovasi berhasil diperbarui.');
+    }
+
+    /**
+     * Hapus inovasi dan semua data terkaitnya (kecuali klaim sudah diverifikasi).
+     */
+    public function destroy(Request $request, Inovasi $inovasi): RedirectResponse
+    {
+        $this->authorize('delete', $inovasi);
+
+        // Validasi nomor registrasi yang diketik
+        if ($request->input('nomor_registrasi') !== $inovasi->nomor_registrasi) {
+            return back()->with('error', 'Nomor registrasi yang Anda masukkan salah.');
+        }
+
+        // Cek klaim apakah sudah diproses
+        $klaims = \App\Models\KlaimIndikator::where('id_inovasi', $inovasi->id)->get();
+        foreach ($klaims as $klaim) {
+            if ($klaim->status_klaim !== 'Menunggu Eviden' && $klaim->status_klaim !== 'draft') {
+                return back()->with('error', 'Inovasi tidak dapat dihapus karena sebagian klaim sudah diproses verifikator.');
+            }
+        }
+
+        $jumlahKlaimTerhapus = $klaims->count();
+        $jumlahBerkasTerhapus = 0;
+
+        try {
+            \Illuminate\Support\Facades\DB::beginTransaction();
+
+            $dokumens = \App\Models\DokumenEviden::whereHas('klaim', function ($q) use ($inovasi) {
+                $q->where('id_inovasi', $inovasi->id);
+            })->get();
+            $dokumenIds = $dokumens->pluck('id');
+            $paths = $dokumens->where('mime_type', '!=', 'link')->pluck('path_penyimpanan')->filter()->unique();
+
+            $impors = \App\Models\ImporLaporan::where('id_inovasi', $inovasi->id)->get();
+            $imporIds = $impors->pluck('id');
+
+            // Tandai batal impor yang sedang jalan 
+            \App\Models\ImporLaporan::whereIn('id', $imporIds)
+                ->whereIn('status', ['memproses', 'mengunduh'])
+                ->update(['status' => 'dibatalkan']);
+                
+            $imporBaris = \App\Models\ImporBaris::whereIn('id_impor', $imporIds)->get();
+            $imporBarisIds = $imporBaris->pluck('id');
+
+            // Hapus Impor Bukti (dan Lognya)
+            $imporBuktis = \App\Models\ImporBukti::whereIn('id_impor_baris', $imporBarisIds)->get();
+            $imporBuktiIds = $imporBuktis->pluck('id');
+            \App\Models\LogAudit::where('entitas', 'ImporBukti')->whereIn('id_entitas', $imporBuktiIds)->delete();
+            \App\Models\ImporBukti::whereIn('id', $imporBuktiIds)->delete();
+
+            // Hapus Dokumen Eviden
+            \App\Models\DokumenEviden::whereIn('id', $dokumenIds)->delete();
+
+            // Hapus Impor Baris & Laporan
+            \App\Models\ImporBaris::whereIn('id', $imporBarisIds)->delete();
+            \App\Models\ImporLaporan::whereIn('id', $imporIds)->delete();
+
+            // Hapus Klaim dan lognya
+            \App\Models\LogAudit::where('entitas', 'KlaimIndikator')->whereIn('id_entitas', $klaims->pluck('id'))->delete();
+            \App\Models\KlaimIndikator::whereIn('id', $klaims->pluck('id'))->delete();
+
+            // Hapus Notifikasi terkait klaim dari inovasi ini
+            \App\Models\Notifikasi::whereIn('id_klaim', $klaims->pluck('id'))->delete();
+
+            // Hapus log inovasi lama
+            \App\Models\LogAudit::where('entitas', 'Inovasi')->where('id_entitas', $inovasi->id)->delete();
+
+            $nomor_registrasi = $inovasi->nomor_registrasi;
+            
+            // Hapus Inovasi
+            $inovasi->delete();
+
+            // Log Hapus
+            LogAudit::catat(
+                entitas: 'Inovasi',
+                idEntitas: 0,
+                aksi: 'hapus_inovasi',
+                idAktor: Auth::id(),
+                metadata: [
+                    'nomor_registrasi' => $nomor_registrasi,
+                    'jumlah_klaim' => $jumlahKlaimTerhapus,
+                    'jumlah_berkas' => $dokumenIds->count()
+                ]
+            );
+
+            \Illuminate\Support\Facades\DB::commit();
+
+            // Hapus berkas fisik
+            foreach ($paths as $path) {
+                $digunakanLain = \App\Models\DokumenEviden::where('path_penyimpanan', $path)->exists();
+                if (!$digunakanLain && \Illuminate\Support\Facades\Storage::disk('public')->exists($path)) {
+                    \Illuminate\Support\Facades\Storage::disk('public')->delete($path);
+                    $jumlahBerkasTerhapus++;
+                }
+            }
+            
+            return redirect()->route('inovator.inovasi.index')
+                ->with('success', "Inovasi {$nomor_registrasi} berhasil dihapus beserta {$jumlahKlaimTerhapus} klaim dan {$jumlahBerkasTerhapus} berkas fisik.");
+
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\DB::rollBack();
+            return back()->with('error', 'Gagal menghapus inovasi: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Ajukan penghapusan inovasi ke verifikator.
+     */
+    public function ajukanHapus(\Illuminate\Http\Request $request, Inovasi $inovasi)
+    {
+        $this->authorize('delete', $inovasi);
+
+        $request->validate([
+            'alasan_pengajuan_hapus' => 'required|string|max:1000'
+        ]);
+
+        // Cek klaim, apakah ada yang diproses
+        $klaims = \App\Models\KlaimIndikator::where('id_inovasi', $inovasi->id)->get();
+        $bisaDihapusLangsung = $klaims->every(fn($k) => in_array($k->status_klaim, ['draft', 'Menunggu Eviden']));
+
+        if ($bisaDihapusLangsung) {
+            return back()->with('error', 'Inovasi ini dapat dihapus langsung tanpa persetujuan.');
+        }
+
+        $inovasi->update([
+            'status_pengajuan_hapus' => 'menunggu',
+            'alasan_pengajuan_hapus' => $request->alasan_pengajuan_hapus,
+            'pesan_penolakan_hapus' => null
+        ]);
+
+        // Kirim notifikasi ke verifikator
+        $verifikators = \App\Models\User::role('Verifikator')->get();
+        foreach ($verifikators as $verif) {
+            \App\Models\Notifikasi::create([
+                'id_pengguna' => $verif->id,
+                'isi' => "Inovator mengajukan penghapusan inovasi {$inovasi->nama_inovasi}. Alasan: {$request->alasan_pengajuan_hapus}"
+            ]);
+        }
+
+        return back()->with('success', 'Pengajuan penghapusan berhasil dikirim ke verifikator.');
     }
 }

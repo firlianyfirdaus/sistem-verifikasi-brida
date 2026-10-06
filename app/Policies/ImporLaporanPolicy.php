@@ -28,6 +28,14 @@ class ImporLaporanPolicy
             && $this->satuOpd($user, $impor->inovasi);
     }
 
+    /** Menghapus laporan ini. */
+    public function delete(User $user, ImporLaporan $impor): bool
+    {
+        return $this->inovator($user)
+            && $impor->inovasi !== null
+            && $this->satuOpd($user, $impor->inovasi);
+    }
+
     protected function inovator(User $user): bool
     {
         return $user->hasRole('Inovator');

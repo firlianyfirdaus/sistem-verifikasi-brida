@@ -45,6 +45,6 @@ class InovasiPolicy
      */
     public function delete(User $user, Inovasi $inovasi): bool
     {
-        return $user->id_opd == $inovasi->opd_pengusul;
+        return $user->hasRole('Inovator') && $user->id_opd == $inovasi->opd_pengusul;
     }
 }
