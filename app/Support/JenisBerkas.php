@@ -19,8 +19,11 @@ class JenisBerkas
         if (str_starts_with($isi, "\x89PNG\r\n\x1A\n")) {
             return ['ext' => 'png', 'mime' => 'image/png'];
         }
-        if (strlen($isi) >= 8 && substr($isi, 4, 4) === 'ftyp') {
-            return ['ext' => 'mp4', 'mime' => 'video/mp4'];
+        if (strlen($isi) >= 12 && substr($isi, 4, 4) === 'ftyp') {
+            $brand = substr($isi, 8, 4);
+            if (in_array($brand, ['isom', 'iso2', 'mp41', 'mp42', 'qt  '], true)) {
+                return $brand === 'qt  ' ? ['ext' => 'mov', 'mime' => 'video/quicktime'] : ['ext' => 'mp4', 'mime' => 'video/mp4'];
+            }
         }
         if (strlen($isi) >= 8 && substr($isi, 4, 4) === 'moov') {
             return ['ext' => 'mov', 'mime' => 'video/quicktime'];
