@@ -41,7 +41,24 @@
         @php
             $progressPersen = $totalBukti > 0 ? round(($selesaiBukti / $totalBukti) * 100) : 0;
             $semuaSelesai = $selesaiBukti === $totalBukti;
+            $adaYangBerhasil = ($statusCounts['berhasil'] ?? 0) > 0 || ($statusCounts['tautan_saja'] ?? 0) > 0;
         @endphp
+
+        <div class="mt-4 flex flex-wrap gap-2 text-sm">
+            <span class="inline-flex items-center rounded-md bg-green-50 px-2 py-1 font-medium text-green-700 ring-1 ring-inset ring-green-600/20">{{ $statusCounts['berhasil'] }} Berhasil</span>
+            <span class="inline-flex items-center rounded-md bg-emerald-50 px-2 py-1 font-medium text-emerald-700 ring-1 ring-inset ring-emerald-600/20">{{ $statusCounts['tautan_saja'] }} Tautan Saja</span>
+            <span class="inline-flex items-center rounded-md bg-orange-50 px-2 py-1 font-medium text-orange-700 ring-1 ring-inset ring-orange-600/20">{{ $statusCounts['perlu_login'] }} Perlu Login</span>
+            <span class="inline-flex items-center rounded-md bg-red-50 px-2 py-1 font-medium text-red-700 ring-1 ring-inset ring-red-600/20">{{ $statusCounts['gagal'] }} Ditolak/Gagal</span>
+            
+            @if(($statusCounts['gagal'] > 0 || $statusCounts['perlu_login'] > 0) && $semuaSelesai)
+                <form action="{{ route('inovator.impor-laporan.retry-bukti', $imporLaporan->id) }}" method="POST" class="ml-auto">
+                    @csrf
+                    <button type="submit" class="inline-flex items-center rounded-md bg-blue-600 px-3 py-1 font-medium text-white shadow-sm hover:bg-blue-700">
+                        Coba Lagi Semua yang Gagal
+                    </button>
+                </form>
+            @endif
+        </div>
 
         <div class="mt-5 h-3 w-full overflow-hidden rounded-full bg-slate-100">
             <div class="h-full {{ $semuaSelesai ? 'bg-green-500' : 'bg-[#8B2424]' }} transition-all duration-500" style="width: {{ $progressPersen }}%"></div>
@@ -49,10 +66,17 @@
 
         <div class="mt-4 flex justify-between items-center text-sm">
             @if($semuaSelesai)
-                <span class="font-medium text-green-700 flex items-center gap-1">
-                    <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
-                    Selesai
-                </span>
+                @if($adaYangBerhasil)
+                    <span class="font-medium text-green-700 flex items-center gap-1">
+                        <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                        Selesai
+                    </span>
+                @else
+                    <span class="font-medium text-red-700 flex items-center gap-1">
+                        <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                        Semua Bukti Gagal Diunduh
+                    </span>
+                @endif
                 <div class="flex gap-2">
                     <form action="{{ route('inovator.impor-laporan.destroy', $imporLaporan->id) }}" method="POST" onsubmit="return confirm('Berkas bukti hasil impor ini akan ikut dihapus. Lanjutkan?');">
                         @csrf
@@ -132,10 +156,19 @@
                     </div>
                     
                     @if($isGagal && $indikatorId)
-                        <div class="shrink-0">
-                            <a href="{{ route('inovator.inovasi.klaim', [$imporLaporan->id_inovasi, $indikatorId]) }}" class="inline-flex items-center rounded border border-[#8B2424] bg-white px-3 py-1.5 text-xs font-medium text-[#8B2424] shadow-sm hover:bg-[#8B2424] hover:text-white transition">
-                                Unggah Manual
-                            </a>
+                        <div class="shrink-0 flex flex-col gap-2 items-end">
+                            <form action="{{ route('inovator.impor-laporan.retry-bukti', [$imporLaporan->id, $bukti->id]) }}" method="POST">
+                                @csrf
+                                <button type="submit" class="w-full inline-flex justify-center items-center rounded border border-blue-600 bg-white px-3 py-1 text-xs font-medium text-blue-600 shadow-sm hover:bg-blue-600 hover:text-white transition">
+                                    Coba Lagi
+                                </button>
+                            </form>
+                            <div>
+                                <a href="{{ route('inovator.inovasi.klaim', [$imporLaporan->id_inovasi, $indikatorId]) }}" class="inline-flex items-center rounded border border-[#8B2424] bg-white px-3 py-1.5 text-xs font-medium text-[#8B2424] shadow-sm hover:bg-[#8B2424] hover:text-white transition">
+                                    Unggah Manual
+                                </a>
+                                <div class="text-[10px] text-slate-500 text-right mt-0.5">ke halaman klaim</div>
+                            </div>
                         </div>
                     @endif
                 </div>

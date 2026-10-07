@@ -229,7 +229,11 @@ class DokumenEvidenController extends Controller
         }
 
         // Jika belum terpenuhi
-        return response()->json(['status' => 'draft', 'message' => 'Berkas tersimpan, tetapi jumlah minimum belum terpenuhi (kurang ' . ($parameter->jumlah_eviden_minimum - $totalBerkas) . ' berkas).']);
+        $minimum = $parameter->jumlah_eviden_minimum;
+        if ($minimum === 0) {
+            return response()->json(['status' => 'draft', 'message' => 'Berkas tersimpan. Unggah minimal 1 berkas untuk mengirim ke verifikator.']);
+        }
+        return response()->json(['status' => 'draft', 'message' => 'Berkas tersimpan, tetapi jumlah minimum belum terpenuhi (kurang ' . ($minimum - $totalBerkas) . ' berkas).']);
     }
 
     /**

@@ -172,6 +172,28 @@ class UnduhBuktiLaporanJobTest extends TestCase
         // Script did not crash.
     }
 
+    public function test_lempar_exception_bila_gagal_sementara_agar_masuk_retry()
+    {
+        $unduhServiceMock = Mockery::mock(UnduhAmanService::class);
+        $unduhServiceMock->shouldReceive('ambil')->andReturn([
+            'jenis' => 'gagal_sementara',
+            'pesan' => 'Koneksi gagal/timeout: cURL error 28',
+            'isi' => null,
+            'content_type' => null
+        ]);
+        
+        $klaimServiceMock = Mockery::mock(KlaimService::class);
+        $klaimServiceMock->shouldReceive('dapatkanAtauBuatDariBaris')->andReturn($this->klaim);
+
+        $job = new UnduhBuktiLaporanJob($this->bukti->id);
+        
+        $this->expectException(\App\Exceptions\GagalSementaraException::class);
+        $this->expectExceptionMessage('Koneksi gagal/timeout: cURL error 28');
+        
+        // Memanggil handle akan melempar exception sehingga Job diulang oleh queue worker
+        $job->handle($unduhServiceMock, $klaimServiceMock);
+    }
+
     public function test_respons_403_atau_halaman_login_menghasilkan_perlu_login()
     {
         $unduhServiceMock = Mockery::mock(UnduhAmanService::class);

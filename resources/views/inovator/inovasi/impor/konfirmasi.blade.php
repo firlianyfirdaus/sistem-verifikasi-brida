@@ -106,11 +106,16 @@
                             <td class="px-4 py-4 text-sm text-slate-900 align-top max-w-xs">
                                 <div class="font-medium text-slate-800 mb-1">{{ $baris->nama_indikator_laporan }}</div>
                                 <div class="text-xs text-slate-500 whitespace-pre-wrap">{{ Str::limit($baris->teks_informasi, 250) }}</div>
-                                <div class="mt-2 text-[10px] font-medium text-slate-400">Hal: {{ $baris->halaman }}</div>
+                                <div class="mt-2 text-[10px] font-medium text-slate-400">Hal: {{ $baris->buktis->pluck('halaman')->filter()->unique()->join(', ') ?: '-' }}</div>
                                 @if($isTidakTersedia)
                                     <div class="mt-1 text-xs text-slate-600 font-medium italic">Tidak Tersedia di Laporan</div>
                                 @elseif($isSelesai)
                                     <div class="mt-1 text-xs text-blue-600 font-medium">Indikator sudah diklaim & diperiksa</div>
+                                @elseif(!$isMapped)
+                                    <div class="mt-2 text-xs text-orange-700 font-bold bg-orange-100 border border-orange-200 rounded px-2 py-1 inline-flex items-center gap-1 shadow-sm">
+                                        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                                        Belum Terpetakan! Tautan tidak akan diunduh jika tidak dipetakan.
+                                    </div>
                                 @endif
                             </td>
                             <td class="px-4 py-4 align-top">

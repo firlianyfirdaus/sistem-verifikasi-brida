@@ -26,7 +26,7 @@ class UrlGuardService
         '172.16.0.0/12', '192.0.0.0/24', '192.168.0.0/16', '198.18.0.0/15',
         '224.0.0.0/4', '240.0.0.0/4',
         // IPv6
-        '::/128', '::1/128', '64:ff9b::/96', '100::/64', '2001:db8::/32',
+        '::/128', '::1/128', '100::/64', '2001::/32', '2001:db8::/32', '2002::/16',
         'fc00::/7', 'fe80::/10', 'ff00::/8',
     ];
 
@@ -91,6 +91,13 @@ class UrlGuardService
             }
         }
 
+        // Prioritaskan IPv4 jika ada, lalu IPv6 (mencegah masalah kompatibilitas CURL bila jaringan tidak penuh dual-stack)
+        usort($ips, function($a, $b) {
+            $aIsV4 = filter_var($a, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false;
+            $bIsV4 = filter_var($b, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false;
+            return $bIsV4 <=> $aIsV4;
+        });
+
         return ['ok' => true, 'alasan' => null, 'host' => $host, 'ip' => $ips[0], 'ips' => $ips];
     }
 
@@ -113,6 +120,11 @@ class UrlGuardService
 
         // IPv4-mapped IPv6 (::ffff:a.b.c.d) -> periksa bagian IPv4-nya.
         if (strlen($biner) === 16 && substr($biner, 0, 12) === str_repeat("\0", 10) . "\xff\xff") {
+            return $this->ipPublik(inet_ntop(substr($biner, 12)));
+        }
+
+        // NAT64 (64:ff9b::/96) -> ekstrak IPv4 di 4 byte terakhir
+        if (strlen($biner) === 16 && substr($biner, 0, 12) === "\x00\x64\xff\x9b" . str_repeat("\0", 8)) {
             return $this->ipPublik(inet_ntop(substr($biner, 12)));
         }
         // IPv4-compatible (::a.b.c.d) tidak dipakai lagi; tolak seluruh ::/96 selain yang valid publik.

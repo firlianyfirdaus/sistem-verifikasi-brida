@@ -85,7 +85,10 @@
                         <div class="rounded-lg border border-slate-200 bg-slate-50 p-5">
                             <h3 class="text-sm font-bold text-slate-800 mb-1" x-text="slot.label"></h3>
                             <p class="text-xs text-slate-500 mb-4">
-                                <span class="font-medium text-blue-600">Min. <span x-text="slot.min"></span> berkas</span> &bull; Format: <span class="uppercase" x-text="slot.format.join(', ')"></span> &bull; Maks: <span x-text="getMaxSize(slot.format)"></span>MB
+                                <template x-if="slot.min > 0">
+                                    <span class="font-medium text-blue-600">Min. <span x-text="slot.min"></span> berkas &bull; </span>
+                                </template>
+                                Format: <span class="uppercase" x-text="slot.format.join(', ')"></span> &bull; Maks: <span x-text="getMaxSize(slot.format)"></span>MB
                             </p>
                             
                             {{-- Input Keterangan Khusus --}}
@@ -319,7 +322,7 @@ document.addEventListener('alpine:init', () => {
                 let ready = true;
                 this.slots.forEach(s => {
                     let total = s.files.length + (s.tautan ? 1 : 0);
-                    if (total < s.min) {
+                    if (s.min > 0 && total < s.min) {
                         this.errorMessage = `Slot "${s.label}" membutuhkan minimal ${s.min} berkas.`;
                         ready = false;
                     }

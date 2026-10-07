@@ -44,12 +44,29 @@ class UrlGuardServiceTest extends TestCase
         }
     }
 
-    public function test_host_privat_via_dns_ditolak()
+    public static function dnsDataProvider()
     {
-        $service = new UrlGuardService(fn($host) => ['192.168.1.1']);
+        return [
+            'NAT64 dengan IPv4 publik diterima' => [['64:ff9b::67f5:e1e3'], true],
+            'NAT64 dengan loopback ditolak' => [['64:ff9b::7f00:1'], false],
+            'NAT64 dengan IPv4 privat ditolak' => [['64:ff9b::a00:1'], false],
+            'IPv4-mapped loopback ditolak' => [['::ffff:127.0.0.1'], false],
+            'IPv4-mapped publik diterima' => [['::ffff:8.8.8.8'], true],
+            '6to4 dengan loopback ditolak' => [['2002:7f00:1::'], false],
+            'host A publik tapi AAAA privat ditolak' => [['8.8.8.8', 'fc00::1'], false],
+            'A publik + AAAA NAT64 publik diterima' => [['103.245.225.227', '64:ff9b::67f5:e1e3'], true],
+        ];
+    }
+
+    #[DataProvider('dnsDataProvider')]
+    public function test_dns_resolution(array $ips, bool $expectedOk)
+    {
+        $service = new UrlGuardService(fn($host) => $ips);
         
         $result = $service->validasi('https://indeks.inovasi.bskdn.kemendagri.go.id/x');
-        $this->assertFalse($result['ok']);
-        $this->assertStringContainsString('Host meresolusi ke alamat non-publik', $result['alasan']);
+        $this->assertEquals($expectedOk, $result['ok']);
+        if (!$expectedOk) {
+            $this->assertStringContainsString('Host meresolusi ke alamat non-publik', $result['alasan']);
+        }
     }
 }

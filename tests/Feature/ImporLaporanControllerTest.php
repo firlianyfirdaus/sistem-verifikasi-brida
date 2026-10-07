@@ -249,4 +249,76 @@ class ImporLaporanControllerTest extends TestCase
         $klaimCount = \App\Models\KlaimIndikator::where('id_inovasi', $this->inovasi1->id)->count();
         $this->assertEquals(1, $klaimCount);
     }
+
+    public function test_coba_lagi_mengembalikan_status_menunggu()
+    {
+        $this->actingAs($this->user1);
+        \Illuminate\Support\Facades\Queue::fake();
+
+        $impor = ImporLaporan::create([
+            'id_inovasi' => $this->inovasi1->id,
+            'id_pengguna' => $this->user1->id,
+            'nama_berkas' => 'test.pdf',
+            'status' => 'selesai',
+            'path_privat' => 'test/test.pdf',
+            'hash_sha256' => 'testhash'
+        ]);
+
+        $indikator = \App\Models\Indikator::create(['nomor_urut' => 1, 'nama' => 'Indikator Test', 'bobot' => 2, 'tahun_berlaku' => 2024, 'wajib' => false, 'sumber_data' => 'opd', 'is_active' => true]);
+        \App\Models\Parameter::create(['id_indikator' => $indikator->id, 'level_bintang' => 1, 'kriteria_teks' => 'test', 'tahun_berlaku' => 2024, 'jenis_eviden' => 'dokumen', 'jumlah_eviden_minimum' => 1]);
+
+        $baris = \App\Models\ImporBaris::create([
+            'id_impor' => $impor->id,
+            'nomor_baris' => 1,
+            'nama_indikator_laporan' => 'Alat Kerja',
+            'status_pemetaan' => 'otomatis',
+            'id_indikator_terpetakan' => $indikator->id,
+            'dikonfirmasi' => true,
+        ]);
+
+        $bukti = \App\Models\ImporBukti::create([
+            'id_impor_baris' => $baris->id,
+            'label_bukti' => 'Bukti Alat',
+            'url_bukti' => 'https://test.com/fail.pdf',
+            'status_unduh' => 'gagal',
+            'pesan' => 'Koneksi timeout'
+        ]);
+
+        $response = $this->post(route('inovator.impor-laporan.retry-bukti', [$impor->id, $bukti->id]));
+        $response->assertRedirect();
+        $response->assertSessionHas('success');
+
+        $this->assertDatabaseHas('impor_buktis', [
+            'id' => $bukti->id,
+            'status_unduh' => 'menunggu',
+            'pesan' => null
+        ]);
+    }
+
+    public function test_jumlah_bukti_db_sama_dengan_parser()
+    {
+        $this->actingAs($this->user1);
+
+        // Generate synthetic PDF
+        \Illuminate\Support\Facades\Process::run('python ' . base_path('tests/fixtures/generate_synthetic_pdf.py'));
+        $path = base_path('tests/fixtures/sintetis.pdf');
+
+        $file = new UploadedFile($path, 'sintetis.pdf', 'application/pdf', null, true);
+
+        $response = $this->post(route('inovator.inovasi.impor.store', $this->inovasi1->id), [
+            'laporan_pdf' => $file
+        ]);
+
+        $response->assertRedirect();
+        
+        $impor = ImporLaporan::latest()->first();
+        $this->assertNotNull($impor);
+
+        // Parse returns 47 unique URLs
+        $dbBuktiCount = \App\Models\ImporBukti::whereHas('baris', function($q) use($impor) {
+            $q->where('id_impor', $impor->id);
+        })->distinct('url_bukti')->count('url_bukti');
+
+        $this->assertEquals(47, $dbBuktiCount);
+    }
 }

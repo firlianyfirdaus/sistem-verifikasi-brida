@@ -95,6 +95,8 @@ Route::middleware('auth')->group(function () {
             ->name('impor-laporan.show');
         Route::delete('/impor-laporan/{imporLaporan}', [\App\Http\Controllers\Inovator\ImporLaporanController::class, 'destroy'])
             ->name('impor-laporan.destroy');
+        Route::post('/impor-laporan/{imporLaporan}/retry-bukti/{imporBukti?}', [\App\Http\Controllers\Inovator\ImporLaporanController::class, 'retryBukti'])
+            ->name('impor-laporan.retry-bukti');
 
             
         // Daftar "Menunggu Eviden" untuk Upload Dokumen (sidebar)

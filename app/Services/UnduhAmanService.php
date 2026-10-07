@@ -44,16 +44,19 @@ class UnduhAmanService
             }
 
             try {
-                $respons = Http::timeout((int) config('impor_laporan.timeout_total', 30))
-                    ->connectTimeout((int) config('impor_laporan.timeout_koneksi', 10))
+                $respons = Http::timeout((int) config('impor_laporan.timeout_total', 180))
+                    ->connectTimeout((int) config('impor_laporan.timeout_koneksi', 15))
                     ->withHeaders(['Accept' => 'application/pdf,image/*;q=0.9'])
                     ->withOptions($this->opsiKoneksi($cek, $maksByte))
                     ->get($saatIni);
             } catch (Throwable $e) {
-                if (str_contains($e->getMessage(), self::GAGAL_UKURAN)) {
+                $msg = $e->getMessage();
+                if (str_contains($msg, self::GAGAL_UKURAN)) {
                     return $this->hasil('ditolak', 'Ukuran berkas melebihi batas ' . config('impor_laporan.berkas_maks_mb', 25) . ' MB');
                 }
-                return $this->hasil('gagal', 'Koneksi gagal: ' . mb_strimwidth($e->getMessage(), 0, 200, '…'));
+                $isTimeout = str_contains(strtolower($msg), 'timeout') || str_contains(strtolower($msg), 'cURL error 28') || str_contains(strtolower($msg), 'cURL error 7');
+                $jenis = $isTimeout ? 'gagal_sementara' : 'gagal';
+                return $this->hasil($jenis, 'Koneksi gagal/timeout: ' . mb_strimwidth($msg, 0, 200, '…'));
             }
 
             if (in_array($respons->status(), [301, 302, 303, 307, 308], true)) {
@@ -81,12 +84,23 @@ class UnduhAmanService
                     throw new \RuntimeException(self::GAGAL_UKURAN);
                 }
             },
+            'progress' => function ($downloadTotal, $downloadedBytes, $uploadTotal, $uploadedBytes) use ($maksByte) {
+                if ($downloadedBytes > $maksByte) {
+                    throw new \RuntimeException(self::GAGAL_UKURAN);
+                }
+            },
+        ];
+
+        $curlOptions = [
+            CURLOPT_LOW_SPEED_LIMIT => 10240, // 10 KB/s
+            CURLOPT_LOW_SPEED_TIME => 30,     // 30 seconds
         ];
 
         if (defined('CURLOPT_RESOLVE')) {
-            $ip = str_contains($cek['ip'], ':') ? '[' . $cek['ip'] . ']' : $cek['ip'];
-            $opsi['curl'] = [CURLOPT_RESOLVE => [$cek['host'] . ':443:' . $ip]];
+            $curlOptions[CURLOPT_RESOLVE] = [$cek['host'] . ':443:' . $cek['ip']];
         }
+
+        $opsi['curl'] = $curlOptions;
 
         return $opsi;
     }
@@ -99,7 +113,8 @@ class UnduhAmanService
             return $this->hasil('perlu_login', "Tautan memerlukan login (HTTP {$status})");
         }
         if (! $respons->successful()) {
-            return $this->hasil('gagal', "HTTP Error: {$status}");
+            $jenisError = in_array($status, [429, 502, 503, 504]) ? 'gagal_sementara' : 'gagal';
+            return $this->hasil($jenisError, "HTTP Error: {$status}");
         }
 
         $tipe = strtolower((string) $respons->header('Content-Type'));

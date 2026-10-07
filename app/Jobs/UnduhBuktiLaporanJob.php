@@ -28,7 +28,15 @@ class UnduhBuktiLaporanJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
-    public int $tries = 1;
+    public int $tries = 3;
+    
+    // Waktu tunggu job > (timeout unduh_aman_service 180s) + toleransi startup
+    public int $timeout = 240;
+
+    public function backoff(): array
+    {
+        return [5, 15]; // Jeda 5 detik sebelum retry pertama, 15 detik untuk retry kedua
+    }
 
     protected $buktiId;
 
@@ -49,6 +57,9 @@ class UnduhBuktiLaporanJob implements ShouldQueue
 
         try {
             $this->proses($bukti, $unduh, $klaimService);
+        } catch (\App\Exceptions\GagalSementaraException $e) {
+            // Biarkan exception lolos agar worker mengulangi job
+            throw $e;
         } catch (Throwable $e) {
             Log::error('UnduhBuktiLaporanJob: ' . $e->getMessage(), ['bukti' => $bukti->id]);
             $this->akhiri($bukti, 'gagal', 'Kesalahan tak terduga: ' . Str::limit($e->getMessage(), 200), 'unduh_gagal');
@@ -90,6 +101,9 @@ class UnduhBuktiLaporanJob implements ShouldQueue
             case 'perlu_login':
                 $this->akhiri($bukti, 'perlu_login', $hasil['pesan'], 'unduh_perlu_login');
                 return;
+            case 'gagal_sementara':
+                // Lempar exception khusus agar job masuk antrean retry (maksimal $tries)
+                throw new \App\Exceptions\GagalSementaraException($hasil['pesan']);
             case 'gagal':
                 $this->akhiri($bukti, 'gagal', $hasil['pesan'], 'unduh_gagal');
                 return;

@@ -59,7 +59,10 @@ class KlaimService
             ->count();
 
         if ($klaim->status_klaim === 'Menunggu Eviden' || $klaim->status_klaim === 'Perlu Revisi') {
-            if ($totalBerkas >= $klaim->parameter->jumlah_eviden_minimum) {
+            $minimum = $klaim->parameter->jumlah_eviden_minimum;
+            // minimum = 0 berarti tidak ada syarat minimum; langsung kirim selama ada ≥ 1 berkas
+            $lolos = ($minimum === 0) ? ($totalBerkas >= 1) : ($totalBerkas >= $minimum);
+            if ($lolos) {
                 $statusLama = $klaim->status_klaim;
                 $klaim->status_klaim = 'Dalam Verifikasi';
                 $klaim->save();

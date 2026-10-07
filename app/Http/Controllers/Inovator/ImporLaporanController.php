@@ -340,6 +340,12 @@ class ImporLaporanController extends Controller
         // Hitung total bukti dan yang sudah selesai (berhasil/gagal/ditolak dll)
         $totalBukti = 0;
         $selesaiBukti = 0;
+        $statusCounts = [
+            'berhasil' => 0,
+            'tautan_saja' => 0,
+            'perlu_login' => 0,
+            'gagal' => 0,
+        ];
         $buktis = collect();
 
         foreach ($imporLaporan->barises as $baris) {
@@ -348,13 +354,23 @@ class ImporLaporanController extends Controller
                     $totalBukti++;
                     if ($bukti->status_unduh !== 'menunggu' && $bukti->status_unduh !== 'mengunduh') {
                         $selesaiBukti++;
+                        
+                        if ($bukti->status_unduh === 'berhasil') {
+                            $statusCounts['berhasil']++;
+                        } elseif ($bukti->status_unduh === 'tautan_saja') {
+                            $statusCounts['tautan_saja']++;
+                        } elseif ($bukti->status_unduh === 'perlu_login') {
+                            $statusCounts['perlu_login']++;
+                        } elseif (in_array($bukti->status_unduh, ['gagal', 'ditolak', 'duplikat'])) {
+                            $statusCounts['gagal']++;
+                        }
                     }
                     $buktis->push($bukti);
                 }
             }
         }
 
-        return view('inovator.inovasi.impor.show', compact('imporLaporan', 'totalBukti', 'selesaiBukti', 'buktis'));
+        return view('inovator.inovasi.impor.show', compact('imporLaporan', 'totalBukti', 'selesaiBukti', 'statusCounts', 'buktis'));
     }
 
     public function destroy(ImporLaporan $imporLaporan)
@@ -416,5 +432,32 @@ class ImporLaporanController extends Controller
 
         return redirect()->route('inovator.inovasi.show', $imporLaporan->id_inovasi)
             ->with('success', 'Impor laporan beserta ' . $jumlahTerhapus . ' berkas bukti fisik telah dihapus.');
+    }
+
+    public function retryBukti(Request $request, ImporLaporan $imporLaporan, ?ImporBukti $imporBukti = null)
+    {
+        Gate::authorize('view', $imporLaporan);
+
+        $query = ImporBukti::whereHas('baris', function ($q) use ($imporLaporan) {
+            $q->where('id_impor', $imporLaporan->id)->where('dikonfirmasi', true)->whereNotNull('id_indikator_terpetakan');
+        })->whereIn('status_unduh', ['gagal', 'ditolak', 'perlu_login', 'dibatalkan', 'duplikat']);
+
+        if ($imporBukti) {
+            $query->where('id', $imporBukti->id);
+        }
+
+        $buktis = $query->get();
+
+        if ($buktis->isEmpty()) {
+            return redirect()->back()->with('error', 'Tidak ada bukti gagal yang bisa diulangi.');
+        }
+
+        foreach ($buktis as $bukti) {
+            $bukti->update(['status_unduh' => 'menunggu', 'pesan' => null]);
+            \App\Jobs\UnduhBuktiLaporanJob::dispatch($bukti->id)
+                ->onQueue(config('impor_laporan.antrean', 'default'));
+        }
+
+        return redirect()->back()->with('success', $buktis->count() . ' unduhan bukti telah dimasukkan kembali ke antrean.');
     }
 }
