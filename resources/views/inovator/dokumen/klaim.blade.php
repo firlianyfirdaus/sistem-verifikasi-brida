@@ -238,13 +238,33 @@ document.addEventListener('alpine:init', () => {
                 slotSource = typeof this.paramData.slot_eviden === 'string' ? JSON.parse(this.paramData.slot_eviden) : this.paramData.slot_eviden;
             }
 
-            if(slotSource && Array.isArray(slotSource)) {
+            if(slotSource && Array.isArray(slotSource) && slotSource.length > 0) {
                 this.slots = slotSource.map(s => ({
                     ...s,
                     keterangan: '',
                     tautan: '',
                     files: []
                 }));
+            } else if (this.paramData) {
+                // Fallback: parameter belum punya slot_eviden terkonfigurasi,
+                // buat satu slot default dari jenis & jumlah eviden minimumnya.
+                let fmt = ['pdf', 'jpg', 'jpeg', 'png'];
+                let ak = this.paramData.aturan_keras;
+                if (ak) {
+                    if (typeof ak === 'string') { try { ak = JSON.parse(ak); } catch (e) { ak = null; } }
+                    if (ak && Array.isArray(ak.format_diizinkan) && ak.format_diizinkan.length) {
+                        fmt = ak.format_diizinkan;
+                    }
+                }
+                this.slots = [{
+                    kode: 'utama',
+                    label: this.paramData.jenis_eviden || 'Bukti Dukung',
+                    min: this.paramData.jumlah_eviden_minimum || 1,
+                    format: fmt,
+                    keterangan: '',
+                    tautan: '',
+                    files: []
+                }];
             }
         },
 

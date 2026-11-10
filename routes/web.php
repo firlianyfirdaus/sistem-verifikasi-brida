@@ -159,10 +159,42 @@ Route::middleware('auth')->group(function () {
     // -----------------------------------------------------------------
     Route::middleware(['role:Admin'])->prefix('admin')->name('admin.')->group(function () {
 
-        Route::get('/master-data', fn () => 'Kelola Master Data — Tahap Admin')
+        // Hub Master Data
+        Route::get('/master-data', [\App\Http\Controllers\Admin\MasterDataController::class, 'index'])
             ->name('master-data');
 
-        Route::get('/kelola-akun', fn () => 'Kelola Akun — Tahap Admin')
+        // Kelola Akun Pengguna
+        Route::get('/kelola-akun', [\App\Http\Controllers\Admin\AkunController::class, 'index'])
             ->name('kelola-akun');
+        Route::get('/akun/create', [\App\Http\Controllers\Admin\AkunController::class, 'create'])
+            ->name('akun.create');
+        Route::post('/akun', [\App\Http\Controllers\Admin\AkunController::class, 'store'])
+            ->name('akun.store');
+        Route::get('/akun/{akun}/edit', [\App\Http\Controllers\Admin\AkunController::class, 'edit'])
+            ->name('akun.edit');
+        Route::put('/akun/{akun}', [\App\Http\Controllers\Admin\AkunController::class, 'update'])
+            ->name('akun.update');
+        Route::delete('/akun/{akun}', [\App\Http\Controllers\Admin\AkunController::class, 'destroy'])
+            ->name('akun.destroy');
+        Route::patch('/akun/{akun}/toggle-status', [\App\Http\Controllers\Admin\AkunController::class, 'toggleStatus'])
+            ->name('akun.toggle-status');
+        Route::patch('/akun/{akun}/reset-password', [\App\Http\Controllers\Admin\AkunController::class, 'resetPassword'])
+            ->name('akun.reset-password');
+
+        // Kelola OPD
+        Route::resource('opd', \App\Http\Controllers\Admin\OpdController::class)->except(['show']);
+
+        // Kelola Indikator & Parameter
+        Route::resource('indikator', \App\Http\Controllers\Admin\IndikatorController::class);
+        Route::post('/indikator/{indikator}/parameter', [\App\Http\Controllers\Admin\IndikatorController::class, 'storeParameter'])
+            ->name('indikator.parameter.store');
+        Route::put('/indikator/{indikator}/parameter/{parameter}', [\App\Http\Controllers\Admin\IndikatorController::class, 'updateParameter'])
+            ->name('indikator.parameter.update');
+        Route::delete('/indikator/{indikator}/parameter/{parameter}', [\App\Http\Controllers\Admin\IndikatorController::class, 'destroyParameter'])
+            ->name('indikator.parameter.destroy');
+
+        // Log Audit
+        Route::get('/log-audit', [\App\Http\Controllers\Admin\LogAuditController::class, 'index'])
+            ->name('log-audit.index');
     });
 });

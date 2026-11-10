@@ -273,10 +273,60 @@
 
     </div>
 @else
-    {{-- UNTUK ADMIN / ROLE LAIN --}}
-    <div class="rounded-xl border border-slate-200 p-8 text-center bg-white shadow-sm">
-        <h2 class="text-xl font-semibold text-slate-800">Selamat datang, {{ Auth::user()->name }}</h2>
-        <p class="text-slate-500 mt-2">Dashboard untuk peran Anda sedang dalam pengembangan.</p>
+    {{-- UNTUK ADMIN --}}
+    <div class="space-y-6">
+        <div>
+            <h1 class="text-xl font-semibold text-slate-800">Selamat datang, {{ Auth::user()->name }}</h1>
+            <p class="mt-1 text-sm text-slate-500">Ringkasan dan kelola data acuan sistem BRIDA.</p>
+        </div>
+
+        @isset($adminStats)
+        <div class="grid grid-cols-2 gap-4 lg:grid-cols-5">
+            <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+                <p class="text-sm text-slate-500">Pengguna</p>
+                <p class="mt-1 text-2xl font-semibold text-slate-800">{{ $adminStats['pengguna'] }}</p>
+                <p class="text-xs text-slate-400">{{ $adminStats['penggunaAktif'] }} aktif</p>
+            </div>
+            <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+                <p class="text-sm text-slate-500">OPD</p>
+                <p class="mt-1 text-2xl font-semibold text-slate-800">{{ $adminStats['opd'] }}</p>
+            </div>
+            <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+                <p class="text-sm text-slate-500">Indikator</p>
+                <p class="mt-1 text-2xl font-semibold text-slate-800">{{ $adminStats['indikator'] }}</p>
+            </div>
+            <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+                <p class="text-sm text-slate-500">Inovasi</p>
+                <p class="mt-1 text-2xl font-semibold text-slate-800">{{ $adminStats['inovasi'] }}</p>
+            </div>
+            <div class="flex flex-col justify-center gap-2 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+                <a href="{{ route('admin.master-data') }}" class="rounded-lg bg-[#8B2424] px-3 py-2 text-center text-sm font-semibold text-white hover:bg-[#701C1C]">Master Data</a>
+                <a href="{{ route('admin.kelola-akun') }}" class="rounded-lg border border-slate-300 px-3 py-2 text-center text-sm font-medium text-slate-600 hover:bg-slate-50">Kelola Akun</a>
+            </div>
+        </div>
+        @endisset
+
+        @isset($logTerbaru)
+        <div class="rounded-xl border border-slate-200 bg-white shadow-sm">
+            <div class="flex items-center justify-between border-b border-slate-200 px-6 py-4">
+                <h2 class="font-semibold text-slate-800">Aktivitas Terbaru</h2>
+                <a href="{{ route('admin.log-audit.index') }}" class="text-sm text-[#8B2424] hover:underline">Lihat semua</a>
+            </div>
+            <div class="divide-y divide-slate-100">
+                @forelse ($logTerbaru as $log)
+                    <div class="flex items-center justify-between px-6 py-3 text-sm">
+                        <div>
+                            <span class="font-medium text-slate-700">{{ $log->aktor?->name ?? 'Sistem' }}</span>
+                            <span class="text-slate-500"> — {{ $log->aksi }} ({{ $log->entitas }})</span>
+                        </div>
+                        <span class="text-xs text-slate-400">{{ $log->waktu?->diffForHumans() }}</span>
+                    </div>
+                @empty
+                    <div class="px-6 py-8 text-center text-sm text-slate-400">Belum ada aktivitas tercatat.</div>
+                @endforelse
+            </div>
+        </div>
+        @endisset
     </div>
 @endif
 

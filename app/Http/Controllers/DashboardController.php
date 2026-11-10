@@ -75,6 +75,23 @@ class DashboardController extends Controller
             ));
         }
 
+        if ($user->hasRole('Admin')) {
+            $adminStats = [
+                'pengguna'    => \App\Models\User::count(),
+                'penggunaAktif' => \App\Models\User::where('status_aktif', true)->count(),
+                'opd'         => \App\Models\Opd::count(),
+                'indikator'   => \App\Models\Indikator::count(),
+                'inovasi'     => Inovasi::count(),
+            ];
+
+            $logTerbaru = \App\Models\LogAudit::with('aktor')
+                ->orderByDesc('waktu')
+                ->take(8)
+                ->get();
+
+            return view('dashboard.index', compact('adminStats', 'logTerbaru'));
+        }
+
         return view('dashboard.index');
     }
 }

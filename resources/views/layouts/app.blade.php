@@ -17,6 +17,8 @@
     {{-- SweetAlert2 --}}
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
+    <style>[x-cloak]{display:none!important}</style>
+
     @stack('styles')
 </head>
 
@@ -287,12 +289,39 @@
                         </a>
 
                         <a
+                            href="{{ route('admin.opd.index') }}"
+                            class="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium transition
+                                   {{ request()->routeIs('admin.opd.*') ? 'bg-red-50 text-[#C62828]' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900' }}"
+                        >
+                            <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0H5m14 0h2M5 21H3"/></svg>
+                            Kelola OPD
+                        </a>
+
+                        <a
+                            href="{{ route('admin.indikator.index') }}"
+                            class="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium transition
+                                   {{ request()->routeIs('admin.indikator.*') ? 'bg-red-50 text-[#C62828]' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900' }}"
+                        >
+                            <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+                            Kelola Indikator
+                        </a>
+
+                        <a
                             href="{{ route('admin.kelola-akun') }}"
                             class="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium transition
-                                   {{ request()->routeIs('admin.kelola-akun*') ? 'bg-red-50 text-[#C62828]' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900' }}"
+                                   {{ request()->routeIs('admin.kelola-akun*') || request()->routeIs('admin.akun.*') ? 'bg-red-50 text-[#C62828]' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900' }}"
                         >
                             <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
                             Kelola Akun
+                        </a>
+
+                        <a
+                            href="{{ route('admin.log-audit.index') }}"
+                            class="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium transition
+                                   {{ request()->routeIs('admin.log-audit.*') ? 'bg-red-50 text-[#C62828]' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900' }}"
+                        >
+                            <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                            Log Audit
                         </a>
 
                         @endif
