@@ -30,8 +30,8 @@ return [
     ],
     'maks_tautan'          => 60,
     'berkas_maks_mb'       => 25,
-    'timeout_koneksi'      => 10,        // detik
-    'timeout_total'        => 30,        // detik
+    'timeout_koneksi'      => 15,        // detik
+    'timeout_total'        => 200,       // detik; harus lebih kecil dari $timeout job (240)
     'maks_pengalihan'      => 3,         // pengalihan diikuti MANUAL, tiap tujuan diperiksa ulang
     // Kata penanda halaman login pada respons HTML (huruf kecil).
     'kata_halaman_login'   => ['login', 'log in', 'sign in', 'masuk', 'kata sandi', 'password'],
