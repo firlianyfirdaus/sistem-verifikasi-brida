@@ -139,7 +139,7 @@ class UnduhBuktiLaporanJobTest extends TestCase
         
         $klaimServiceMock = Mockery::mock(KlaimService::class);
         $klaimServiceMock->shouldReceive('dapatkanAtauBuatDariBaris')->andReturn($this->klaim);
-        $klaimServiceMock->shouldReceive('cobaKirim')->once();
+        $klaimServiceMock->shouldReceive('cobaKirim')->never(); // Sesuai aturan baru: klaim hasil impor tidak otomatis terkirim
 
         $job = new UnduhBuktiLaporanJob($this->bukti->id);
         $job->handle($unduhServiceMock, $klaimServiceMock);
@@ -223,7 +223,7 @@ class UnduhBuktiLaporanJobTest extends TestCase
         
         $klaimServiceMock = Mockery::mock(KlaimService::class);
         $klaimServiceMock->shouldReceive('dapatkanAtauBuatDariBaris')->andReturn($this->klaim);
-        $klaimServiceMock->shouldReceive('cobaKirim')->once();
+        $klaimServiceMock->shouldReceive('cobaKirim')->never(); // Sesuai aturan baru: klaim hasil impor tidak otomatis terkirim
 
         $job = new UnduhBuktiLaporanJob($this->bukti->id);
         $job->handle($unduhServiceMock, $klaimServiceMock);

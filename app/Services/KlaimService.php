@@ -10,7 +10,8 @@ class KlaimService
 {
     /**
      * Dapatkan/buat KlaimIndikator untuk baris impor yang dikonfirmasi.
-     * Mengembalikan null bila indikator belum dipetakan atau tidak ada parameter.
+     * Mengembalikan null bila indikator belum dipetakan.
+     * Tidak pernah memilih Skor 1 diam-diam jika bintang_terdeteksi kosong/null.
      */
     public function dapatkanAtauBuatDariBaris(\App\Models\ImporBaris $baris): ?KlaimIndikator
     {
@@ -20,24 +21,45 @@ class KlaimService
             return null;
         }
 
-        $q = \App\Models\Parameter::where('id_indikator', $indikatorId);
+        $parameterId = null;
         if ($baris->bintang_terdeteksi) {
-            $q->where('level_bintang', $baris->bintang_terdeteksi);
-        }
-        if ($baris->varian_terdeteksi) {
-            $q->where('varian', $baris->varian_terdeteksi);
-        }
-        $parameterId = $q->value('id')
-            ?? \App\Models\Parameter::where('id_indikator', $indikatorId)->value('id');
-
-        if (! $parameterId) {
-            return null;
+            $q = \App\Models\Parameter::where('id_indikator', $indikatorId)
+                ->where('level_bintang', $baris->bintang_terdeteksi);
+            if ($baris->varian_terdeteksi) {
+                $q->where('varian', $baris->varian_terdeteksi);
+            }
+            $parameterId = $q->value('id');
         }
 
-        $klaim = KlaimIndikator::firstOrCreate(
-            ['id_inovasi' => $baris->impor->id_inovasi, 'id_parameter' => $parameterId],
-            ['status_klaim' => 'Menunggu Eviden']
-        );
+        // Cari klaim indikator pada inovasi ini (berdasarkan id_indikator langsung atau relasi parameter)
+        $klaim = KlaimIndikator::where('id_inovasi', $baris->impor->id_inovasi)
+            ->where(function ($query) use ($indikatorId) {
+                $query->where('id_indikator', $indikatorId)
+                    ->orWhereHas('parameter', function ($qp) use ($indikatorId) {
+                        $qp->where('id_indikator', $indikatorId);
+                    });
+            })->first();
+
+        if ($klaim) {
+            if ($parameterId && !$klaim->id_parameter) {
+                $klaim->id_parameter = $parameterId;
+            }
+            if ($baris->varian_terdeteksi && !$klaim->varian_dipilih) {
+                $klaim->varian_dipilih = $baris->varian_terdeteksi;
+            }
+            if (!$klaim->id_indikator) {
+                $klaim->id_indikator = $indikatorId;
+            }
+            $klaim->save();
+        } else {
+            $klaim = KlaimIndikator::create([
+                'id_inovasi'     => $baris->impor->id_inovasi,
+                'id_indikator'   => $indikatorId,
+                'id_parameter'   => $parameterId,
+                'varian_dipilih' => $baris->varian_terdeteksi,
+                'status_klaim'   => 'Menunggu Eviden',
+            ]);
+        }
 
         if ($baris->id_klaim !== $klaim->id) {
             $baris->update(['id_klaim' => $klaim->id]);

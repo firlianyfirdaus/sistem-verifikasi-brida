@@ -27,8 +27,11 @@ class DokumenEvidenController extends Controller
 
         // Ambil klaim yang mungkin sudah ada (berstatus "Menunggu Eviden")
         $klaim = KlaimIndikator::where('id_inovasi', $inovasi->id)
-            ->whereHas('parameter', function($q) use ($indikator) {
-                $q->where('id_indikator', $indikator->id);
+            ->where(function ($q) use ($indikator) {
+                $q->where('id_indikator', $indikator->id)
+                    ->orWhereHas('parameter', function ($p) use ($indikator) {
+                        $p->where('id_indikator', $indikator->id);
+                    });
             })->with('dokumenEvidens', 'parameter')->first();
 
         $indikator->load(['parameters' => function ($q) {
@@ -56,8 +59,11 @@ class DokumenEvidenController extends Controller
 
         // 2. Buat / Update Klaim
         $klaim = KlaimIndikator::where('id_inovasi', $inovasi->id)
-            ->whereHas('parameter', function($q) use ($indikator) {
-                $q->where('id_indikator', $indikator->id);
+            ->where(function ($q) use ($indikator) {
+                $q->where('id_indikator', $indikator->id)
+                    ->orWhereHas('parameter', function ($p) use ($indikator) {
+                        $p->where('id_indikator', $indikator->id);
+                    });
             })->first();
 
         $isNewKlaim = false;
@@ -66,9 +72,13 @@ class DokumenEvidenController extends Controller
         if (!$klaim) {
             $klaim = new KlaimIndikator();
             $klaim->id_inovasi = $inovasi->id;
+            $klaim->id_indikator = $indikator->id;
             $klaim->status_klaim = 'Menunggu Eviden';
             $isNewKlaim = true;
         } else {
+            if (!$klaim->id_indikator) {
+                $klaim->id_indikator = $indikator->id;
+            }
             if ($klaim->id_parameter != $parameter->id || $klaim->varian_dipilih != $request->varian_dipilih) {
                 $isChanged = true;
             }
@@ -251,5 +261,118 @@ class DokumenEvidenController extends Controller
             ->get();
 
         return view('inovator.dokumen.menunggu', compact('klaims'));
+    }
+
+    /**
+     * Kirim klaim tunggal yang siap ke verifikator.
+     */
+    public function kirimKlaim(Request $request, KlaimIndikator $klaim)
+    {
+        $klaim->loadMissing(['inovasi', 'parameter.indikator', 'dokumenEvidens']);
+        Gate::authorize('update', $klaim->inovasi);
+
+        if (! $klaim->isSiapKirim()) {
+            return redirect()->back()->with('error', 'Klaim tidak dapat dikirim: ' . $klaim->alasanTidakBisaKirim());
+        }
+
+        $statusLama = $klaim->status_klaim;
+        $klaim->status_klaim = 'Dalam Verifikasi';
+        $klaim->save();
+
+        LogAudit::catat(
+            'KlaimIndikator',
+            $klaim->id,
+            'kirim_klaim',
+            Auth::id(),
+            $statusLama,
+            'Dalam Verifikasi',
+            ['keterangan' => 'Klaim dikirim oleh inovator untuk diverifikasi.']
+        );
+
+        \App\Jobs\ProcessOcrJob::dispatch($klaim);
+
+        return redirect()->back()->with('success', 'Klaim indikator ' . ($klaim->indikator->nomor_urut ?? '') . ' berhasil dikirim ke verifikator.');
+    }
+
+    /**
+     * Kirim semua klaim inovasi yang sudah siap ke verifikator sekaligus.
+     */
+    public function kirimSemuaKlaim(Request $request, Inovasi $inovasi)
+    {
+        Gate::authorize('update', $inovasi);
+
+        $klaims = KlaimIndikator::where('id_inovasi', $inovasi->id)
+            ->whereIn('status_klaim', ['Menunggu Eviden', 'Perlu Revisi'])
+            ->with(['parameter.indikator', 'dokumenEvidens'])
+            ->get();
+
+        $siapKirim = $klaims->filter(fn($k) => $k->isSiapKirim());
+
+        if ($siapKirim->isEmpty()) {
+            return redirect()->back()->with('error', 'Tidak ada klaim yang siap dikirim. Pastikan bintang dan dokumen eviden telah dilengkapi.');
+        }
+
+        $totalTerkirim = 0;
+        foreach ($siapKirim as $klaim) {
+            $statusLama = $klaim->status_klaim;
+            $klaim->status_klaim = 'Dalam Verifikasi';
+            $klaim->save();
+
+            LogAudit::catat(
+                'KlaimIndikator',
+                $klaim->id,
+                'kirim_klaim',
+                Auth::id(),
+                $statusLama,
+                'Dalam Verifikasi',
+                ['keterangan' => 'Klaim dikirim massal oleh inovator.']
+            );
+
+            \App\Jobs\ProcessOcrJob::dispatch($klaim);
+            $totalTerkirim++;
+        }
+
+        return redirect()->back()->with('success', "{$totalTerkirim} klaim yang siap berhasil dikirim ke verifikator.");
+    }
+
+    /**
+     * Pindahkan berkas eviden ke slot yang benar.
+     */
+    public function pindahSlot(Request $request, KlaimIndikator $klaim)
+    {
+        $klaim->loadMissing('inovasi');
+        Gate::authorize('update', $klaim->inovasi);
+
+        $request->validate([
+            'id_dokumen' => 'required|exists:dokumen_evidens,id',
+            'slot_tujuan' => 'nullable|string',
+        ]);
+
+        $dokumen = DokumenEviden::where('id', $request->id_dokumen)
+            ->where('id_klaim', $klaim->id)
+            ->firstOrFail();
+
+        $slotLama = $dokumen->slot;
+        $dokumen->update(['slot' => $request->slot_tujuan]);
+
+        LogAudit::catat(
+            'DokumenEviden',
+            $dokumen->id,
+            'pindah_slot',
+            Auth::id(),
+            $slotLama,
+            $request->slot_tujuan,
+            ['keterangan' => "Inovator memindahkan slot berkas dari '{$slotLama}' ke '{$request->slot_tujuan}'."]
+        );
+
+        if ($request->wantsJson() || $request->ajax()) {
+            return response()->json([
+                'status' => 'success',
+                'message' => 'Berkas berhasil dipindahkan ke slot yang dipilih.',
+                'slot' => $request->slot_tujuan,
+            ]);
+        }
+
+        return redirect()->back()->with('success', 'Berkas berhasil dipindahkan ke slot yang dipilih.');
     }
 }

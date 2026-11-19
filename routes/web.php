@@ -81,6 +81,15 @@ Route::middleware('auth')->group(function () {
             
         Route::post('/inovasi/{inovasi}/klaim/{indikator}/simpan', [\App\Http\Controllers\Inovator\DokumenEvidenController::class, 'simpanKlaim'])
             ->name('inovasi.klaim.simpan');
+
+        Route::post('/klaim/{klaim}/kirim', [\App\Http\Controllers\Inovator\DokumenEvidenController::class, 'kirimKlaim'])
+            ->name('klaim.kirim');
+
+        Route::post('/inovasi/{inovasi}/kirim-semua-klaim', [\App\Http\Controllers\Inovator\DokumenEvidenController::class, 'kirimSemuaKlaim'])
+            ->name('inovasi.kirim-semua-klaim');
+
+        Route::post('/klaim/{klaim}/pindah-slot', [\App\Http\Controllers\Inovator\DokumenEvidenController::class, 'pindahSlot'])
+            ->name('klaim.pindah-slot');
             
         // Impor Laporan BSKDN
         Route::get('/inovasi/{inovasi}/impor', [\App\Http\Controllers\Inovator\ImporLaporanController::class, 'create'])

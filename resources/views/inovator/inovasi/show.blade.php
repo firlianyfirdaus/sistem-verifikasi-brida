@@ -83,17 +83,18 @@
         $indikatorWajib = $indikators->where('wajib', true);
         $totalWajib = $indikatorWajib->count();
 
-        $totalTerisi = $klaimPerIndikator->filter(fn($k) => $k->status_klaim !== 'Menunggu Eviden')->count();
+        $totalTerisi = $klaimPerIndikator->filter(fn($k) => $k->isTerisi())->count();
         $wajibTerisi = 0;
 
         foreach($indikatorWajib as $iw) {
             $klm = $klaimPerIndikator->get($iw->id);
-            if($klm && $klm->status_klaim !== 'Menunggu Eviden') {
+            if($klm && $klm->isTerisi()) {
                 $wajibTerisi++;
             }
         }
         
         $progressPersen = $totalIndikator > 0 ? round(($totalTerisi / $totalIndikator) * 100) : 0;
+        $siapKirimCount = $klaimPerIndikator->filter(fn($k) => $k->isSiapKirim())->count();
     @endphp
 
     <div class="mb-8 grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -131,7 +132,7 @@
                     @php
                         $klaimW = $klaimPerIndikator->get($wajib->id);
                         $statusKlaimW = $klaimW ? $klaimW->status_klaim : null;
-                        $terisi = $klaimW && $statusKlaimW !== 'Menunggu Eviden';
+                        $terisi = $klaimW && $klaimW->isTerisi();
                         
                         $isVerified = in_array($statusKlaimW, ['Sesuai', 'Tidak Sesuai', 'Perlu Revisi']);
                         $isWarning = in_array($statusKlaimW, ['Tidak Sesuai', 'Perlu Revisi']);
@@ -233,6 +234,16 @@
             <h2 class="text-lg font-semibold text-slate-800">Daftar Indikator (IID {{ $inovasi->tahun_ukur }})</h2>
             
             <div class="flex items-center gap-3">
+                @if($siapKirimCount > 0)
+                <form action="{{ route('inovator.inovasi.kirim-semua-klaim', $inovasi->id) }}" method="POST" onsubmit="return confirm('Kirim {{ $siapKirimCount }} klaim yang siap ke verifikator?')">
+                    @csrf
+                    <button type="submit" class="flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 shadow-sm transition">
+                        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/></svg>
+                        Kirim Semua yang Siap ({{ $siapKirimCount }})
+                    </button>
+                </form>
+                @endif
+
                 <a href="{{ route('inovator.inovasi.impor.create', $inovasi->id) }}" class="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 shadow-sm transition">
                     <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
                     Impor dari Laporan IID
@@ -284,7 +295,7 @@
                     $status = $klaim ? $klaim->status_klaim : null;
                     $jmlBerkas = $klaim ? $klaim->dokumenEvidens->count() : 0;
                     $logs = $klaim ? ($logAudits[$klaim->id] ?? collect()) : collect();
-                    $isTerisi = ($klaim && $status !== 'Menunggu Eviden') ? 'true' : 'false';
+                    $isTerisi = ($klaim && $klaim->isTerisi()) ? 'true' : 'false';
                 @endphp
                 <div 
                     x-data="{ isWajib: {{ $indikator->wajib ? 'true' : 'false' }}, bobot: {{ $indikator->bobot }}, terisi: {{ $isTerisi }} }"
@@ -327,7 +338,14 @@
 
                             @if($klaim)
                             <div class="mt-3 flex items-center gap-3 text-sm">
-                                <span class="font-medium text-slate-700">Diklaim: Bintang {{ $klaim->parameter->level_bintang }}</span>
+                                @if($klaim->isBintangDipilih())
+                                    <span class="font-medium text-slate-700">Diklaim: Bintang {{ $klaim->parameter->level_bintang }}</span>
+                                @else
+                                    <span class="font-medium text-amber-600 inline-flex items-center gap-1">
+                                        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                                        Bintang Belum Dipilih
+                                    </span>
+                                @endif
                                 <span class="text-slate-300">|</span>
                                 <span class="text-slate-600">{{ $jmlBerkas }} Berkas Terunggah</span>
                             </div>
@@ -372,7 +390,7 @@
                         </div>
 
                         {{-- Status & Aksi --}}
-                        <div class="flex shrink-0 flex-col items-end gap-3 sm:w-48">
+                        <div class="flex shrink-0 flex-col items-end gap-2 sm:w-56">
                             @if (!$klaim)
                                 <span class="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600 ring-1 ring-inset ring-slate-500/10">Belum Diklaim</span>
                                 
@@ -380,12 +398,35 @@
                                     Klaim Indikator
                                 </a>
                             @else
-                                {{-- Status Label --}}
-                                @if ($status === 'Menunggu Eviden')
-                                    <span class="inline-flex items-center rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700 ring-1 ring-inset ring-amber-600/20">Menunggu Eviden</span>
-                                    <a href="{{ route('inovator.inovasi.klaim', [$inovasi->id, $indikator->id]) }}" class="mt-1 flex w-full justify-center rounded-lg border border-[#8B2424] bg-white px-4 py-2 text-sm font-semibold text-[#8B2424] shadow-sm transition hover:bg-slate-50">
-                                        Lanjutkan Unggah
+                                {{-- Jika Siap Kirim --}}
+                                @if ($klaim->isSiapKirim())
+                                    <span class="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-600/20">
+                                        <svg class="h-3 w-3 text-emerald-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                                        Siap Dikirim
+                                    </span>
+                                    <form action="{{ route('inovator.klaim.kirim', $klaim->id) }}" method="POST" class="w-full">
+                                        @csrf
+                                        <button type="submit" class="mt-1 flex w-full justify-center rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700">
+                                            Kirim Klaim
+                                        </button>
+                                    </form>
+                                    <a href="{{ route('inovator.inovasi.klaim', [$inovasi->id, $indikator->id]) }}" class="text-xs text-slate-500 hover:text-[#8B2424] underline">
+                                        Ubah / Tambah Eviden
                                     </a>
+                                @elseif ($status === 'Menunggu Eviden')
+                                    @if (!$klaim->isBintangDipilih())
+                                        <span class="inline-flex items-center rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700 ring-1 ring-inset ring-amber-600/20">Bintang Belum Dipilih</span>
+                                        <p class="text-right text-[11px] text-amber-600">{{ $klaim->alasanTidakBisaKirim() }}</p>
+                                        <a href="{{ route('inovator.inovasi.klaim', [$inovasi->id, $indikator->id]) }}" class="mt-1 flex w-full justify-center rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-amber-700">
+                                            Pilih Bintang & Eviden
+                                        </a>
+                                    @else
+                                        <span class="inline-flex items-center rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700 ring-1 ring-inset ring-amber-600/20">Menunggu Eviden</span>
+                                        <p class="text-right text-[11px] text-slate-500">{{ $klaim->alasanTidakBisaKirim() }}</p>
+                                        <a href="{{ route('inovator.inovasi.klaim', [$inovasi->id, $indikator->id]) }}" class="mt-1 flex w-full justify-center rounded-lg border border-[#8B2424] bg-white px-4 py-2 text-sm font-semibold text-[#8B2424] shadow-sm transition hover:bg-slate-50">
+                                            Lanjutkan Unggah
+                                        </a>
+                                    @endif
                                 @elseif ($status === 'Dalam Verifikasi')
                                     <span class="inline-flex items-center rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-blue-700 ring-1 ring-inset ring-blue-700/10">Sedang Diperiksa</span>
                                 @elseif ($status === 'Sesuai')

@@ -134,6 +134,8 @@ class UnduhBuktiLaporanJob implements ShouldQueue
         $path = 'eviden/impor/' . $baris->impor->id_inovasi . '/' . Str::uuid() . '.' . $jenis['ext'];
         Storage::disk('public')->put($path, $isi);
 
+        $slotCode = $this->tentukanSlot($klaim->parameter, (string)$bukti->label_bukti, $baris);
+
         $dokumen = DokumenEviden::create([
             'id_klaim'               => $klaim->id,
             'nama_berkas'            => ($nama ?: 'bukti') . '.' . $jenis['ext'],
@@ -149,13 +151,16 @@ class UnduhBuktiLaporanJob implements ShouldQueue
             'sumber_eviden'          => 'impor_laporan',
             'url_sumber'             => $url,
             'id_impor'               => $baris->id_impor,
+            'id_impor_baris'         => $baris->id,
+            'is_diimpor'             => true,
+            'slot'                   => $slotCode,
             'tahun_diklaim'          => $bukti->tahun_diklaim,
         ]);
 
         $bukti->update(['id_dokumen' => $dokumen->id]);
         $this->akhiri($bukti, 'berhasil', null, 'unduh_berhasil', ['berkas' => $path, 'sha256' => $hash, 'ukuran' => $ukuran]);
 
-        $klaimService->cobaKirim($klaim, $baris->impor->id_pengguna);
+        // Catatan: Klaim TIDAK dikirim otomatis. Status tetap draft/Menunggu Eviden sampai inovator mengirimnya secara manual.
     }
 
     protected function simpanTautanSaja(ImporBukti $bukti, $klaim, KlaimService $klaimService, string $url): void
@@ -169,6 +174,8 @@ class UnduhBuktiLaporanJob implements ShouldQueue
             $this->akhiri($bukti, 'duplikat', 'Tautan identik sudah ada pada klaim ini', 'unduh_duplikat', ['sha256' => $hash]);
             return;
         }
+
+        $slotCode = $this->tentukanSlot($klaim->parameter, (string)$bukti->label_bukti, $baris);
 
         $dokumen = DokumenEviden::create([
             'id_klaim'               => $klaim->id,
@@ -185,13 +192,91 @@ class UnduhBuktiLaporanJob implements ShouldQueue
             'sumber_eviden'          => 'impor_laporan',
             'url_sumber'             => $url,
             'id_impor'               => $baris->id_impor,
+            'id_impor_baris'         => $baris->id,
+            'is_diimpor'             => true,
+            'slot'                   => $slotCode,
             'tahun_diklaim'          => $bukti->tahun_diklaim,
         ]);
 
         $bukti->update(['id_dokumen' => $dokumen->id]);
         $this->akhiri($bukti, 'tautan_saja', 'Disimpan sebagai tautan (tidak diunduh)', 'unduh_tautan_saja');
 
-        $klaimService->cobaKirim($klaim, $baris->impor->id_pengguna);
+        // Catatan: Klaim TIDAK dikirim otomatis. Status tetap draft/Menunggu Eviden sampai inovator mengirimnya secara manual.
+    }
+
+    /**
+     * Tentukan slot eviden berdasarkan parameter indikator, label bukti, dan urutan bukti.
+     */
+    protected function tentukanSlot(?\App\Models\Parameter $parameter, string $labelBukti, $baris = null): ?string
+    {
+        if (! $parameter || empty($parameter->slot_eviden)) {
+            return null;
+        }
+
+        $slots = is_string($parameter->slot_eviden)
+            ? json_decode($parameter->slot_eviden, true)
+            : $parameter->slot_eviden;
+
+        if (empty($slots) || ! is_array($slots)) {
+            return null;
+        }
+
+        // Jika hanya ada 1 slot yang dikonfigurasi, langsung gunakan slot tersebut
+        if (count($slots) === 1) {
+            return $slots[0]['kode'] ?? null;
+        }
+
+        $lowerLabel = strtolower(trim($labelBukti));
+
+        // 1. Pencocokan berdasarkan kata kunci label
+        foreach ($slots as $s) {
+            $kode = strtolower($s['kode'] ?? '');
+            $slotLabel = strtolower($s['label'] ?? '');
+
+            // Cocokkan substrings
+            if ($kode !== '' && str_contains($lowerLabel, $kode)) {
+                return $s['kode'];
+            }
+            if ($slotLabel !== '' && (str_contains($lowerLabel, $slotLabel) || str_contains($slotLabel, $lowerLabel))) {
+                return $s['kode'];
+            }
+
+            // Kata kunci spesifik
+            if (str_contains($kode, 'hadir') && (str_contains($lowerLabel, 'hadir') || str_contains($lowerLabel, 'presensi'))) {
+                return $s['kode'];
+            }
+            if (str_contains($kode, 'undang') && str_contains($lowerLabel, 'undang')) {
+                return $s['kode'];
+            }
+            if (str_contains($kode, 'sk') && (str_contains($lowerLabel, 'sk') || str_contains($lowerLabel, 'surat keputusan') || str_contains($lowerLabel, 'penetapan'))) {
+                return $s['kode'];
+            }
+            if (str_contains($kode, 'rekap') && (str_contains($lowerLabel, 'rekap') || str_contains($lowerLabel, 'rasio'))) {
+                return $s['kode'];
+            }
+            if (str_contains($kode, 'foto') && (str_contains($lowerLabel, 'foto') || str_contains($lowerLabel, 'dokumentasi') || str_contains($lowerLabel, 'gambar'))) {
+                return $s['kode'];
+            }
+            if (str_contains($kode, 'medsos') && (str_contains($lowerLabel, 'medsos') || str_contains($lowerLabel, 'sosial') || str_contains($lowerLabel, 'instagram') || str_contains($lowerLabel, 'facebook'))) {
+                return $s['kode'];
+            }
+            if (str_contains($kode, 'koran') && (str_contains($lowerLabel, 'berita') || str_contains($lowerLabel, 'koran') || str_contains($lowerLabel, 'media'))) {
+                return $s['kode'];
+            }
+            if (str_contains($kode, 'daring') && (str_contains($lowerLabel, 'web') || str_contains($lowerLabel, 'aplikasi') || str_contains($lowerLabel, 'online'))) {
+                return $s['kode'];
+            }
+        }
+
+        // 2. Pencocokan berdasarkan urutan berkas pada baris (fallback bila kata kunci tidak spesifik)
+        if ($baris) {
+            $indexBukti = $baris->buktis()->where('label_bukti', $labelBukti)->count();
+            $slotIdx = $indexBukti % count($slots);
+            return $slots[$slotIdx]['kode'] ?? null;
+        }
+
+        // Default kembalikan slot pertama bila tidak ada yang cocok
+        return $slots[0]['kode'] ?? null;
     }
 
     /** Host harus persis ada di daftar tautan-saja; skema http(s) tanpa userinfo. */

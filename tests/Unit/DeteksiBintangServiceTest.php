@@ -110,4 +110,100 @@ class DeteksiBintangServiceTest extends TestCase
     {
         $this->assertEquals(3, $this->service->deteksi('Inovasi dapat diciptakan dalam waktu 4 bulan', 7, 2026)['bintang']);
     }
+
+    public function test_kemanfaatan_501_orang_terdeteksi_bintang_3()
+    {
+        $res = $this->service->deteksi('Cakupan penerima manfaat 501 orang atau lebih', 16, 2026);
+        $this->assertEquals(3, $res['bintang']);
+        $this->assertEquals('otomatis', $res['status']);
+    }
+
+    public function test_video_5_unsur_terdeteksi_bintang_3()
+    {
+        $res = $this->service->deteksi('Memenuhi 5 unsur substansi', 20, 2026);
+        $this->assertEquals(3, $res['bintang']);
+        $this->assertEquals('otomatis', $res['status']);
+    }
+
+    public function test_monev_eksternal_terdeteksi_bintang_3()
+    {
+        $res = $this->service->deteksi('Hasil laporan monev eksternal berdasarkan kajian', 19, 2026);
+        $this->assertEquals(3, $res['bintang']);
+        $this->assertEquals('otomatis', $res['status']);
+    }
+
+    public function test_regulasi_perda_terdeteksi_bintang_3()
+    {
+        $res = $this->service->deteksi('Peraturan Daerah Kota Makassar tentang Inovasi', 1, 2026);
+        $this->assertEquals(3, $res['bintang']);
+        $this->assertEquals('otomatis', $res['status']);
+    }
+
+    public function test_sosialisasi_media_berita_terdeteksi_bintang_3()
+    {
+        $res = $this->service->deteksi('Media Berita (Bukan milik pemerintah daerah)', 9, 2026);
+        $this->assertEquals(3, $res['bintang']);
+        $this->assertEquals('otomatis', $res['status']);
+    }
+
+    public function test_layanan_terintegrasi_teks_singkat_ragu_kosongkan_bintang()
+    {
+        // Kasus baris 15: "1" pada layanan terintegrasi -> harus perlu_konfirmasi, bintang null
+        $res = $this->service->deteksi('1', 13, 2026);
+        $this->assertNull($res['bintang']);
+        $this->assertEquals('perlu_konfirmasi', $res['status']);
+    }
+
+    public function test_kosong_atau_strip_tidak_memilih_bintang()
+    {
+        $res1 = $this->service->deteksi('-', 16, 2026);
+        $this->assertNull($res1['bintang']);
+        $this->assertEquals('perlu_konfirmasi', $res1['status']);
+
+        $res2 = $this->service->deteksi('Tidak Tersedia', 16, 2026);
+        $this->assertNull($res2['bintang']);
+        $this->assertEquals('perlu_konfirmasi', $res2['status']);
+    }
+
+    public function test_tidak_pernah_memilih_skor_1_diam_diam_bila_tidak_cocok()
+    {
+        $res = $this->service->deteksi('Teks acak yang sama sekali tidak berhubungan dengan kriteria apapun', 1, 2026);
+        $this->assertNull($res['bintang']);
+        $this->assertEquals('perlu_konfirmasi', $res['status']);
+    }
+
+    public function test_bimtek_laporan_3_tahun_jangan_otomatis_bintang_3()
+    {
+        // Laporan Genting memakai 3 tahun (T 2, T-1, T-0); 2026 hanya menghitung 2 tahun terakhir
+        $res = $this->service->deteksi('Dalam 3 tahun (T 2,T-1,T-0) terakhir pernah 3 kali bimtek', 4, 2026);
+        $this->assertNull($res['bintang']);
+        $this->assertEquals('perlu_konfirmasi', $res['status']);
+        $this->assertStringContainsString('kriteria laporan berbeda', $res['pesan']);
+    }
+
+    public function test_aktor_5_aktor_jatuh_di_celah_kriteria_ambigu_kosongkan()
+    {
+        // 2026 bintang 3 = LEBIH DARI 5, bintang 2 = 4 aktor; "5 aktor" jatuh di celah -> kosongkan
+        $res = $this->service->deteksi('Inovasi melibatkan 5 Aktor atau lebih', 6, 2026);
+        $this->assertNull($res['bintang']);
+        $this->assertEquals('perlu_konfirmasi', $res['status']);
+        $this->assertStringContainsString('kriteria ambigu', $res['pesan']);
+    }
+
+    public function test_pelaksana_sk_kepala_perangkat_daerah_bukan_bintang_3()
+    {
+        // Bintang 3 = SK Kepala Daerah, Bintang 2 = SK Kepala Perangkat Daerah.
+        // Jika teks/bukti menyebut "Kepala Perangkat Daerah" -> BUKAN bintang 3, melainkan bintang 2.
+        $res = $this->service->deteksi('Ada pelaksana dan ditetapkan dengan SK/Surat Penugasan/Surat Perintah Kepala Daerah dan/atau SK Kepala Perangkat Daerah atas nama Kepala Daerah', 7, 2026);
+        $this->assertEquals(2, $res['bintang']);
+        $this->assertNotEquals(3, $res['bintang']);
+        $this->assertEquals('otomatis', $res['status']);
+    }
+
+    public function test_teks_dengan_tanda_kriteria_laporan_berbeda_jangan_pilih_otomatis()
+    {
+        $res = $this->service->deteksi('[kriteria laporan berbeda dari 2026] Lebih dari 30', 2, 2026);
+        $this->assertNull($res['bintang']);
+        $this->assertEquals('perlu_konfirmasi', $res['status']);
+    }
 }

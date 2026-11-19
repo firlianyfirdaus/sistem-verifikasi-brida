@@ -143,9 +143,65 @@
                                 </template>
                             </div>
 
+                            {{-- Berkas yang Sudah Tersimpan / Diimpor di Slot Ini --}}
+                            <template x-if="getExistingDocsForSlot(slot.kode).length > 0">
+                                <div class="mt-4 border-t border-slate-200 pt-3">
+                                    <h4 class="text-xs font-semibold text-slate-700 mb-2">Berkas Tersimpan pada Slot Ini:</h4>
+                                    <div class="space-y-2">
+                                        <template x-for="doc in getExistingDocsForSlot(slot.kode)" :key="doc.id">
+                                            <div class="flex items-center justify-between rounded bg-white p-2.5 border border-slate-200 text-xs">
+                                                <div class="flex items-center gap-2 truncate flex-1 mr-3">
+                                                    <span class="font-medium text-slate-800 truncate" x-text="doc.nama_berkas"></span>
+                                                    <template x-if="doc.is_diimpor">
+                                                        <span class="rounded bg-blue-100 px-1.5 py-0.5 text-[10px] font-semibold text-blue-800">Impor</span>
+                                                    </template>
+                                                </div>
+                                                <div class="flex items-center gap-2 shrink-0">
+                                                    <select @change="pindahSlot(doc.id, $event.target.value)" class="rounded border border-slate-300 px-2 py-1 text-xs outline-none focus:border-[#8B2424]">
+                                                        <option value="">Pindah slot...</option>
+                                                        <template x-for="s in slots" :key="s.kode">
+                                                            <option :value="s.kode" x-text="s.label" :selected="s.kode === doc.slot"></option>
+                                                        </template>
+                                                    </select>
+                                                </div>
+                                            </div>
+                                        </template>
+                                    </div>
+                                </div>
+                            </template>
+
                         </div>
                     </template>
                 </div>
+
+                {{-- Berkas Belum Masuk Slot / Perlu Ditempatkan --}}
+                <template x-if="getUnslottedDocs().length > 0">
+                    <div class="mt-6 rounded-lg border-2 border-amber-300 bg-amber-50 p-5">
+                        <div class="flex items-center gap-2 mb-2">
+                            <svg class="h-5 w-5 text-amber-600" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                            <h3 class="text-sm font-bold text-amber-800">Berkas Hasil Impor Perlu Penempatan Slot</h3>
+                        </div>
+                        <p class="text-xs text-amber-700 mb-3">Berkas berikut tersimpan tetapi belum dicocokkan ke slot eviden. Silakan pilih slot tujuan di bawah ini sebelum mengirim ke verifikator.</p>
+                        <div class="space-y-2">
+                            <template x-for="doc in getUnslottedDocs()" :key="doc.id">
+                                <div class="flex items-center justify-between rounded bg-white p-3 border border-amber-200 text-xs shadow-sm">
+                                    <div class="truncate mr-3">
+                                        <span class="font-medium text-slate-800 block truncate" x-text="doc.nama_berkas"></span>
+                                        <span class="text-[10px] text-slate-500">Berkas hasil impor laporan</span>
+                                    </div>
+                                    <div class="flex items-center gap-2 shrink-0">
+                                        <select @change="pindahSlot(doc.id, $event.target.value)" class="rounded border border-amber-300 bg-amber-50/50 px-2.5 py-1.5 text-xs text-slate-800 focus:border-[#8B2424]">
+                                            <option value="">-- Tempatkan ke Slot --</option>
+                                            <template x-for="s in slots" :key="s.kode">
+                                                <option :value="s.kode" x-text="s.label"></option>
+                                            </template>
+                                        </select>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+                </template>
 
                 {{-- Status Message --}}
                 <div x-show="errorMessage" class="mt-4 rounded bg-red-50 p-3 text-sm text-red-700 border border-red-200" x-text="errorMessage"></div>
@@ -202,6 +258,7 @@ document.addEventListener('alpine:init', () => {
         slots: [],
         errorMessage: '',
         tahunUkur: parseInt('{{ $inovasi->tahun_ukur }}'),
+        existingDocs: @json($klaim ? $klaim->dokumenEvidens : []),
 
         init() {
             if(this.selectedParamId) {
@@ -424,6 +481,46 @@ document.addEventListener('alpine:init', () => {
                 this.step = 2;
                 btn.innerHTML = 'Unggah & Kirim';
                 btn.disabled = false;
+            });
+        },
+
+        getExistingDocsForSlot(slotCode) {
+            return this.existingDocs.filter(d => d.slot === slotCode);
+        },
+
+        getUnslottedDocs() {
+            const slotCodes = this.slots.map(s => s.kode);
+            return this.existingDocs.filter(d => !d.slot || !slotCodes.includes(d.slot));
+        },
+
+        pindahSlot(docId, slotTujuan) {
+            if (!slotTujuan) return;
+            const klaimId = '{{ $klaim->id ?? "" }}';
+            if (!klaimId) return;
+
+            fetch(`/inovator/klaim/${klaimId}/pindah-slot`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                body: JSON.stringify({ id_dokumen: docId, slot_tujuan: slotTujuan })
+            }).then(r => r.json()).then(res => {
+                if (res.status === 'success') {
+                    const doc = this.existingDocs.find(d => d.id === docId);
+                    if (doc) doc.slot = slotTujuan;
+                    Swal.fire({
+                        toast: true,
+                        position: 'top-end',
+                        icon: 'success',
+                        title: res.message,
+                        showConfirmButton: false,
+                        timer: 2000
+                    });
+                }
+            }).catch(err => {
+                Swal.fire({ icon: 'error', title: 'Gagal memindahkan berkas' });
             });
         }
     }));

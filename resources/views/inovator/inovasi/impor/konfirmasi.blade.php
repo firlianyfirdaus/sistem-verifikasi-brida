@@ -134,9 +134,12 @@
                                         <select name="baris[{{ $index }}][parameter_bintang_terpetakan]" class="mt-1 block w-full rounded-md border-slate-300 text-xs focus:border-[#8B2424] focus:ring-[#8B2424]">
                                             <option value="">-- Pilih --</option>
                                             @for($i=1; $i<=3; $i++)
-                                                <option value="{{ $i }}" {{ $baris->bintang_terdeteksi == $i ? 'selected' : '' }}>Skor {{ $i }}</option>
+                                                <option value="{{ $i }}" {{ $baris->bintang_terdeteksi == $i ? 'selected' : '' }}>Bintang {{ $i }}</option>
                                             @endfor
                                         </select>
+                                        @if(is_null($baris->bintang_terdeteksi) && $isMapped && !$isTidakTersedia)
+                                            <span class="mt-1 block text-[10px] text-amber-600 font-medium">⚠️ Bintang belum ditentukan (silakan pilih manual)</span>
+                                        @endif
                                     </div>
                                     @if($nomorUrutTerpetakan == '16' || $nomorUrutTerpetakan == '13')
                                     <div>
