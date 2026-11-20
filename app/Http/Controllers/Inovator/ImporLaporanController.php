@@ -337,13 +337,14 @@ class ImporLaporanController extends Controller
             });
         }]);
 
-        // Hitung total bukti dan yang sudah selesai (berhasil/gagal/ditolak dll)
+        // Hitung total bukti dan yang sudah selesai (berhasil/gagal/ditolak/duplikat dll)
         $totalBukti = 0;
         $selesaiBukti = 0;
         $statusCounts = [
             'berhasil' => 0,
             'tautan_saja' => 0,
             'perlu_login' => 0,
+            'duplikat' => 0,
             'gagal' => 0,
         ];
         $buktis = collect();
@@ -361,7 +362,11 @@ class ImporLaporanController extends Controller
                             $statusCounts['tautan_saja']++;
                         } elseif ($bukti->status_unduh === 'perlu_login') {
                             $statusCounts['perlu_login']++;
-                        } elseif (in_array($bukti->status_unduh, ['gagal', 'ditolak', 'duplikat'])) {
+                        } elseif ($bukti->status_unduh === 'duplikat') {
+                            $statusCounts['duplikat']++;
+                        } elseif (in_array($bukti->status_unduh, ['gagal', 'ditolak', 'dibatalkan'])) {
+                            $statusCounts['gagal']++;
+                        } else {
                             $statusCounts['gagal']++;
                         }
                     }
@@ -440,7 +445,7 @@ class ImporLaporanController extends Controller
 
         $query = ImporBukti::whereHas('baris', function ($q) use ($imporLaporan) {
             $q->where('id_impor', $imporLaporan->id)->where('dikonfirmasi', true)->whereNotNull('id_indikator_terpetakan');
-        })->whereIn('status_unduh', ['gagal', 'ditolak', 'perlu_login', 'dibatalkan', 'duplikat']);
+        })->whereIn('status_unduh', ['gagal', 'ditolak', 'perlu_login', 'dibatalkan']);
 
         if ($imporBukti) {
             $query->where('id', $imporBukti->id);

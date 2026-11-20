@@ -42,15 +42,17 @@
             $progressPersen = $totalBukti > 0 ? round(($selesaiBukti / $totalBukti) * 100) : 0;
             $semuaSelesai = $selesaiBukti === $totalBukti;
             $adaYangBerhasil = ($statusCounts['berhasil'] ?? 0) > 0 || ($statusCounts['tautan_saja'] ?? 0) > 0;
+            $adaGagal = (($statusCounts['gagal'] ?? 0) > 0) || (($statusCounts['perlu_login'] ?? 0) > 0);
         @endphp
 
         <div class="mt-4 flex flex-wrap gap-2 text-sm">
             <span class="inline-flex items-center rounded-md bg-green-50 px-2 py-1 font-medium text-green-700 ring-1 ring-inset ring-green-600/20">{{ $statusCounts['berhasil'] }} Berhasil</span>
             <span class="inline-flex items-center rounded-md bg-emerald-50 px-2 py-1 font-medium text-emerald-700 ring-1 ring-inset ring-emerald-600/20">{{ $statusCounts['tautan_saja'] }} Tautan Saja</span>
             <span class="inline-flex items-center rounded-md bg-orange-50 px-2 py-1 font-medium text-orange-700 ring-1 ring-inset ring-orange-600/20">{{ $statusCounts['perlu_login'] }} Perlu Login</span>
+            <span class="inline-flex items-center rounded-md bg-slate-100 px-2 py-1 font-medium text-slate-700 ring-1 ring-inset ring-slate-600/20">{{ $statusCounts['duplikat'] ?? 0 }} Duplikat</span>
             <span class="inline-flex items-center rounded-md bg-red-50 px-2 py-1 font-medium text-red-700 ring-1 ring-inset ring-red-600/20">{{ $statusCounts['gagal'] }} Ditolak/Gagal</span>
             
-            @if(($statusCounts['gagal'] > 0 || $statusCounts['perlu_login'] > 0) && $semuaSelesai)
+            @if((($statusCounts['gagal'] ?? 0) > 0 || ($statusCounts['perlu_login'] ?? 0) > 0) && $semuaSelesai)
                 <form action="{{ route('inovator.impor-laporan.retry-bukti', $imporLaporan->id) }}" method="POST" class="ml-auto">
                     @csrf
                     <button type="submit" class="inline-flex items-center rounded-md bg-blue-600 px-3 py-1 font-medium text-white shadow-sm hover:bg-blue-700">
@@ -61,20 +63,32 @@
         </div>
 
         <div class="mt-5 h-3 w-full overflow-hidden rounded-full bg-slate-100">
-            <div class="h-full {{ $semuaSelesai ? 'bg-green-500' : 'bg-[#8B2424]' }} transition-all duration-500" style="width: {{ $progressPersen }}%"></div>
+            <div class="h-full {{ $semuaSelesai ? (($statusCounts['gagal'] ?? 0) > 0 ? 'bg-amber-500' : 'bg-green-500') : 'bg-[#8B2424]' }} transition-all duration-500" style="width: {{ $progressPersen }}%"></div>
         </div>
 
         <div class="mt-4 flex justify-between items-center text-sm">
             @if($semuaSelesai)
-                @if($adaYangBerhasil)
+                @if(($statusCounts['gagal'] ?? 0) > 0)
+                    @if($adaYangBerhasil || ($statusCounts['duplikat'] ?? 0) > 0)
+                        <span class="font-medium text-amber-700 flex items-center gap-1">
+                            <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                            Selesai ({{ $statusCounts['gagal'] }} berkas ditolak/gagal)
+                        </span>
+                    @else
+                        <span class="font-medium text-red-700 flex items-center gap-1">
+                            <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                            Semua Bukti Gagal Diunduh ({{ $statusCounts['gagal'] }} ditolak/gagal)
+                        </span>
+                    @endif
+                @elseif(($statusCounts['perlu_login'] ?? 0) > 0)
+                    <span class="font-medium text-orange-700 flex items-center gap-1">
+                        <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                        Selesai ({{ $statusCounts['perlu_login'] }} perlu login)
+                    </span>
+                @else
                     <span class="font-medium text-green-700 flex items-center gap-1">
                         <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
                         Selesai
-                    </span>
-                @else
-                    <span class="font-medium text-red-700 flex items-center gap-1">
-                        <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
-                        Semua Bukti Gagal Diunduh
                     </span>
                 @endif
                 <div class="flex gap-2">

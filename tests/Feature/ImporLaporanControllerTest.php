@@ -321,4 +321,138 @@ class ImporLaporanControllerTest extends TestCase
 
         $this->assertEquals(47, $dbBuktiCount);
     }
+
+    public function test_ringkasan_dengan_hanya_duplikat_tanpa_tombol_coba_lagi()
+    {
+        $this->actingAs($this->user1);
+
+        $impor = ImporLaporan::create([
+            'id_inovasi' => $this->inovasi1->id,
+            'id_pengguna' => $this->user1->id,
+            'nama_berkas' => 'test_duplikat.pdf',
+            'status' => 'selesai',
+            'path_privat' => 'test/test_duplikat.pdf',
+            'hash_sha256' => 'testhashduplikat'
+        ]);
+
+        $indikator = \App\Models\Indikator::create([
+            'nomor_urut' => 10,
+            'nama' => 'Indikator Duplikat',
+            'bobot' => 2,
+            'tahun_berlaku' => 2024,
+            'wajib' => false,
+            'sumber_data' => 'opd',
+            'is_active' => true
+        ]);
+
+        $baris = \App\Models\ImporBaris::create([
+            'id_impor' => $impor->id,
+            'nomor_baris' => 1,
+            'nama_indikator_laporan' => 'Indikator Duplikat',
+            'status_pemetaan' => 'otomatis',
+            'id_indikator_terpetakan' => $indikator->id,
+            'dikonfirmasi' => true,
+        ]);
+
+        \App\Models\ImporBukti::create([
+            'id_impor_baris' => $baris->id,
+            'label_bukti' => 'Bukti Duplikat',
+            'url_bukti' => 'https://test.com/dup.pdf',
+            'status_unduh' => 'duplikat',
+            'pesan' => 'Berkas sama sudah ada di sistem'
+        ]);
+
+        $response = $this->get(route('inovator.impor-laporan.show', $impor->id));
+        $response->assertStatus(200);
+
+        // Verifikasi hitungan: Duplikat = 1, Ditolak/Gagal = 0
+        $response->assertViewHas('totalBukti', 1);
+        $response->assertViewHas('selesaiBukti', 1);
+        $response->assertViewHas('statusCounts', function ($counts) {
+            return $counts['duplikat'] === 1 && $counts['gagal'] === 0 && $counts['berhasil'] === 0;
+        });
+
+        // Verifikasi badge dan teks di halaman
+        $response->assertSee('1 Duplikat');
+        $response->assertSee('0 Ditolak/Gagal');
+        $response->assertSee('Selesai');
+        $response->assertDontSee('Coba Lagi Semua yang Gagal');
+        $response->assertDontSee('berkas ditolak/gagal');
+    }
+
+    public function test_ringkasan_campuran_berhasil_gagal_duplikat()
+    {
+        $this->actingAs($this->user1);
+
+        $impor = ImporLaporan::create([
+            'id_inovasi' => $this->inovasi1->id,
+            'id_pengguna' => $this->user1->id,
+            'nama_berkas' => 'test_campuran.pdf',
+            'status' => 'selesai',
+            'path_privat' => 'test/test_campuran.pdf',
+            'hash_sha256' => 'testhashcampuran'
+        ]);
+
+        $indikator = \App\Models\Indikator::create([
+            'nomor_urut' => 11,
+            'nama' => 'Indikator Campuran',
+            'bobot' => 2,
+            'tahun_berlaku' => 2024,
+            'wajib' => false,
+            'sumber_data' => 'opd',
+            'is_active' => true
+        ]);
+
+        $baris = \App\Models\ImporBaris::create([
+            'id_impor' => $impor->id,
+            'nomor_baris' => 1,
+            'nama_indikator_laporan' => 'Indikator Campuran',
+            'status_pemetaan' => 'otomatis',
+            'id_indikator_terpetakan' => $indikator->id,
+            'dikonfirmasi' => true,
+        ]);
+
+        // 2 Berhasil
+        \App\Models\ImporBukti::create(['id_impor_baris' => $baris->id, 'label_bukti' => 'Bukti 1', 'url_bukti' => 'https://test.com/1.pdf', 'status_unduh' => 'berhasil']);
+        \App\Models\ImporBukti::create(['id_impor_baris' => $baris->id, 'label_bukti' => 'Bukti 2', 'url_bukti' => 'https://test.com/2.pdf', 'status_unduh' => 'berhasil']);
+        // 1 Tautan Saja
+        \App\Models\ImporBukti::create(['id_impor_baris' => $baris->id, 'label_bukti' => 'Bukti 3', 'url_bukti' => 'https://youtube.com/watch?v=1', 'status_unduh' => 'tautan_saja']);
+        // 1 Perlu Login
+        \App\Models\ImporBukti::create(['id_impor_baris' => $baris->id, 'label_bukti' => 'Bukti 4', 'url_bukti' => 'https://test.com/login.pdf', 'status_unduh' => 'perlu_login']);
+        // 1 Duplikat
+        \App\Models\ImporBukti::create(['id_impor_baris' => $baris->id, 'label_bukti' => 'Bukti 5', 'url_bukti' => 'https://test.com/dup.pdf', 'status_unduh' => 'duplikat']);
+        // 1 Gagal
+        \App\Models\ImporBukti::create(['id_impor_baris' => $baris->id, 'label_bukti' => 'Bukti 6', 'url_bukti' => 'https://test.com/fail.pdf', 'status_unduh' => 'gagal']);
+        // 1 Ditolak
+        \App\Models\ImporBukti::create(['id_impor_baris' => $baris->id, 'label_bukti' => 'Bukti 7', 'url_bukti' => 'https://test.com/reject.exe', 'status_unduh' => 'ditolak']);
+
+        $response = $this->get(route('inovator.impor-laporan.show', $impor->id));
+        $response->assertStatus(200);
+
+        // Verifikasi hitungan per kategori
+        $response->assertViewHas('totalBukti', 7);
+        $response->assertViewHas('selesaiBukti', 7);
+        $response->assertViewHas('statusCounts', function ($counts) {
+            $sum = $counts['berhasil'] + $counts['tautan_saja'] + $counts['perlu_login'] + $counts['duplikat'] + $counts['gagal'];
+            return $counts['berhasil'] === 2
+                && $counts['tautan_saja'] === 1
+                && $counts['perlu_login'] === 1
+                && $counts['duplikat'] === 1
+                && $counts['gagal'] === 2 // 1 gagal + 1 ditolak
+                && $sum === 7;
+        });
+
+        // Verifikasi elemen halaman
+        $response->assertSee('2 Berhasil');
+        $response->assertSee('1 Tautan Saja');
+        $response->assertSee('1 Perlu Login');
+        $response->assertSee('1 Duplikat');
+        $response->assertSee('2 Ditolak/Gagal');
+
+        // Tombol Coba Lagi muncul karena ada gagal/ditolak
+        $response->assertSee('Coba Lagi Semua yang Gagal');
+
+        // Banner Selesai menampilkan peringatan jumlah gagal secara jujur
+        $response->assertSee('2 berkas ditolak/gagal');
+    }
 }

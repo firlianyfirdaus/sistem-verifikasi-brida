@@ -72,10 +72,13 @@ class ImporLaporan extends Model
             ->get();
 
         return [
-            'total'    => $buktis->count(),
-            'selesai'  => $buktis->where('status_unduh', '!=', 'menunggu')->count(),
-            'berhasil' => $buktis->where('status_unduh', 'berhasil')->count(),
-            'gagal'    => $buktis->whereIn('status_unduh', ['gagal', 'perlu_login', 'ditolak'])->count(),
+            'total'       => $buktis->count(),
+            'selesai'     => $buktis->whereNotIn('status_unduh', ['menunggu', 'mengunduh'])->count(),
+            'berhasil'    => $buktis->where('status_unduh', 'berhasil')->count(),
+            'tautan_saja' => $buktis->where('status_unduh', 'tautan_saja')->count(),
+            'perlu_login' => $buktis->where('status_unduh', 'perlu_login')->count(),
+            'duplikat'    => $buktis->where('status_unduh', 'duplikat')->count(),
+            'gagal'       => $buktis->whereIn('status_unduh', ['gagal', 'ditolak', 'dibatalkan'])->count(),
         ];
     }
 }
