@@ -56,8 +56,11 @@
                         </div>
                         
                         @if($notif->klaim)
+                            @php
+                                $notifIndikator = $notif->klaim->indikator ?? $notif->klaim->parameter?->indikator;
+                            @endphp
                             <div class="mt-2 text-xs text-slate-600">
-                                Terkait: <span class="font-medium text-slate-800">Indikator {{ $notif->klaim->parameter->indikator->nomor_urut }}</span> 
+                                Terkait: <span class="font-medium text-slate-800">Indikator {{ $notifIndikator?->nomor_urut }}</span> 
                                 pada Inovasi <span class="font-medium text-slate-800">{{ $notif->klaim->inovasi->nama_inovasi }}</span>
                             </div>
                             <div class="mt-3 flex gap-3">

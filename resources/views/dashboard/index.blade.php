@@ -79,17 +79,21 @@
                         </div>
                         <div class="divide-y divide-slate-100">
                             @forelse($perluTindakan as $klaim)
+                                @php
+                                    $indikator = $klaim->indikator ?? $klaim->parameter?->indikator;
+                                    $bintangLabel = $klaim->parameter ? 'Bintang ' . $klaim->parameter->level_bintang : 'Bintang Belum Dipilih';
+                                @endphp
                                 <div class="p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 transition hover:bg-slate-50/50">
                                     <div>
                                         <p class="text-sm font-semibold text-slate-900">{{ $klaim->inovasi->nama_inovasi }}</p>
-                                        <p class="text-sm text-slate-600">{{ $klaim->parameter->indikator->nama }} (Bintang {{ $klaim->parameter->level_bintang }})</p>
+                                        <p class="text-sm text-slate-600">{{ $indikator?->nama ?? 'Indikator' }} ({{ $bintangLabel }})</p>
                                         @if($klaim->status_klaim === 'Perlu Revisi' && $klaim->keputusanTerbaru)
                                             <div class="mt-2 rounded bg-orange-50 p-2 text-xs text-orange-800 border border-orange-100">
                                                 <strong>Catatan BRIDA:</strong> {{ $klaim->keputusanTerbaru->catatan ?? 'Tidak ada catatan.' }}
                                             </div>
                                         @endif
                                     </div>
-                                    <a href="{{ route('inovator.inovasi.klaim', [$klaim->id_inovasi, $klaim->parameter->id_indikator]) }}" class="shrink-0 inline-flex items-center justify-center rounded-lg border border-{{ $klaim->status_klaim === 'Perlu Revisi' ? 'orange' : 'slate' }}-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50 transition">
+                                    <a href="{{ route('inovator.inovasi.klaim', [$klaim->id_inovasi, $klaim->id_indikator]) }}" class="shrink-0 inline-flex items-center justify-center rounded-lg border border-{{ $klaim->status_klaim === 'Perlu Revisi' ? 'orange' : 'slate' }}-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50 transition">
                                         {{ $klaim->status_klaim === 'Perlu Revisi' ? 'Unggah Ulang' : 'Lanjutkan Unggah' }}
                                     </a>
                                 </div>
@@ -126,7 +130,8 @@
                                         @php
                                             $terisi = $inovasi->klaimIndikators->where('status_klaim', '!=', 'Menunggu Eviden')->count();
                                             $wajibTerisi = $inovasi->klaimIndikators->filter(function($k) {
-                                                return $k->parameter->indikator->wajib && $k->status_klaim !== 'Menunggu Eviden';
+                                                $ind = $k->indikator ?? $k->parameter?->indikator;
+                                                return $ind && $ind->wajib && $k->status_klaim !== 'Menunggu Eviden';
                                             })->count();
                                         @endphp
                                         <tr class="hover:bg-slate-50 transition">
@@ -170,7 +175,10 @@
                                 <div class="p-4 hover:bg-slate-50 transition">
                                     <p class="text-sm font-semibold text-slate-800 line-clamp-1" title="{{ $dok->nama_berkas }}">{{ $dok->nama_berkas }}</p>
                                     <p class="mt-0.5 text-xs text-slate-500 line-clamp-1">{{ $dok->klaim->inovasi->nama_inovasi }}</p>
-                                    <p class="mt-0.5 text-xs text-slate-500">{{ $dok->klaim->parameter->indikator->nama }}</p>
+                                    @php
+                                        $dokIndikator = $dok->klaim->indikator ?? $dok->klaim->parameter?->indikator;
+                                    @endphp
+                                    <p class="mt-0.5 text-xs text-slate-500">{{ $dokIndikator?->nama ?? 'Indikator' }}</p>
                                     
                                     <div class="mt-3 flex items-center justify-between">
                                         <span class="text-[10px] text-slate-400">{{ $dok->created_at->format('d M Y') }}</span>
@@ -246,11 +254,14 @@
                 <div class="flex items-center justify-between gap-4 px-5 py-4 hover:bg-slate-50 transition">
                     <div class="flex items-center gap-3 overflow-hidden">
                         <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-amber-50 text-sm font-bold text-amber-700 ring-1 ring-amber-300/50">
-                            {{ $klaim->parameter->level_bintang }}
+                            {{ $klaim->parameter->level_bintang ?? '-' }}
                         </span>
                         <div class="overflow-hidden">
                             <p class="font-semibold text-slate-800 truncate">{{ $klaim->inovasi->nama_inovasi }}</p>
-                            <p class="text-xs text-slate-500 truncate">Ind. {{ $klaim->parameter->indikator->nomor_urut }}: {{ $klaim->parameter->indikator->nama }}</p>
+                            @php
+                                $indVerif = $klaim->indikator ?? $klaim->parameter?->indikator;
+                            @endphp
+                            <p class="text-xs text-slate-500 truncate">Ind. {{ $indVerif?->nomor_urut }}: {{ $indVerif?->nama }}</p>
                         </div>
                     </div>
                     <div class="flex items-center gap-3 shrink-0">

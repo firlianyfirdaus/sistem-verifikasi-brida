@@ -257,7 +257,7 @@ class DokumenEvidenController extends Controller
                 $q->where('opd_pengusul', $inovator->id_opd);
             })
             ->whereIn('status_klaim', ['Menunggu Eviden', 'Perlu Revisi'])
-            ->with(['inovasi', 'parameter.indikator'])
+            ->with(['inovasi', 'indikator', 'parameter.indikator'])
             ->get();
 
         return view('inovator.dokumen.menunggu', compact('klaims'));

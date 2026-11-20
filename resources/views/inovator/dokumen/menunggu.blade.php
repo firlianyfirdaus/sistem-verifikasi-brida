@@ -32,11 +32,14 @@
                             </span>
                             <span class="text-xs font-medium text-slate-500">{{ $klaim->inovasi->nama_inovasi }}</span>
                         </div>
+                        @php
+                            $indikator = $klaim->indikator ?? $klaim->parameter?->indikator;
+                        @endphp
                         <h3 class="mt-2 text-base font-semibold text-slate-800">
-                            Indikator {{ $klaim->parameter->indikator->nomor_urut }}: {{ $klaim->parameter->indikator->nama }}
+                            Indikator {{ $indikator?->nomor_urut }}: {{ $indikator?->nama }}
                         </h3>
                         <p class="mt-1 text-sm text-slate-600">
-                            Bintang yang diklaim: <span class="font-bold text-slate-800">Level {{ $klaim->parameter->level_bintang }}</span>
+                            Bintang yang diklaim: <span class="font-bold text-slate-800">{{ $klaim->parameter ? 'Level ' . $klaim->parameter->level_bintang : 'Belum Dipilih' }}</span>
                         </p>
                         
                         <div class="mt-2">
@@ -48,7 +51,7 @@
                         </div>
                     </div>
                     <div class="ml-4 shrink-0">
-                        <a href="{{ route('inovator.inovasi.klaim', [$klaim->inovasi->id, $klaim->parameter->id_indikator]) }}" class="inline-flex items-center rounded-lg bg-[#8B2424] px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-[#701C1C]">
+                        <a href="{{ route('inovator.inovasi.klaim', [$klaim->inovasi->id, $klaim->id_indikator]) }}" class="inline-flex items-center rounded-lg bg-[#8B2424] px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-[#701C1C]">
                             Lanjutkan Unggah &rarr;
                         </a>
                     </div>

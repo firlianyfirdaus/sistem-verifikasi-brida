@@ -18,7 +18,7 @@ class DashboardController extends Controller
             $inovasis = Inovasi::where('id_pengguna', $user->id)->get();
             $inovasiIds = $inovasis->pluck('id');
             
-            $klaims = KlaimIndikator::with(['parameter.indikator', 'inovasi', 'keputusanTerbaru'])
+            $klaims = KlaimIndikator::with(['indikator', 'parameter.indikator', 'inovasi', 'keputusanTerbaru'])
                 ->whereIn('id_inovasi', $inovasiIds)
                 ->get();
                 
@@ -31,14 +31,14 @@ class DashboardController extends Controller
             $perluTindakan = $klaims->whereIn('status_klaim', ['Perlu Revisi', 'Menunggu Eviden'])->sortByDesc('updated_at');
             
             // Inovasi Saya (Max 5)
-            $recentInovasis = Inovasi::with(['klaimIndikators.parameter.indikator'])
+            $recentInovasis = Inovasi::with(['klaimIndikators.indikator', 'klaimIndikators.parameter.indikator'])
                 ->where('id_pengguna', $user->id)
                 ->orderBy('updated_at', 'desc')
                 ->take(5)
                 ->get();
                 
             // Dokumen Terbaru (Max 5)
-            $dokumenTerbaru = DokumenEviden::with(['klaim.inovasi', 'klaim.parameter.indikator'])
+            $dokumenTerbaru = DokumenEviden::with(['klaim.inovasi', 'klaim.indikator', 'klaim.parameter.indikator'])
                 ->whereHas('klaim', function ($q) use ($inovasiIds) {
                     $q->whereIn('id_inovasi', $inovasiIds);
                 })
