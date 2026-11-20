@@ -26,11 +26,11 @@ class LaporanController extends Controller
             ->pluck('total', 'status_klaim');
 
         // Per indikator
-        $statPerIndikator = Indikator::with(['parameters.klaimIndikators'])
+        $statPerIndikator = Indikator::with(['klaimIndikators', 'parameters.klaimIndikators'])
             ->orderBy('nomor_urut')
             ->get()
             ->map(function ($ind) {
-                $klaims = $ind->parameters->flatMap->klaimIndikators;
+                $klaims = $ind->klaimIndikators->merge($ind->parameters->flatMap->klaimIndikators)->unique('id');
                 return [
                     'nomor'    => $ind->nomor_urut,
                     'nama'     => $ind->nama,

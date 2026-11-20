@@ -27,6 +27,12 @@ class Indikator extends Model
         return $this->hasMany(Parameter::class, 'id_indikator');
     }
 
+    /** Klaim indikator yang mengacu langsung ke indikator ini (Alur B / draft) */
+    public function klaimIndikators(): HasMany
+    {
+        return $this->hasMany(KlaimIndikator::class, 'id_indikator');
+    }
+
     /**
      * Definisi operasional khusus Indikator 16 (Kemanfaatan).
      * Inovator WAJIB memilih salah satu.

@@ -89,15 +89,18 @@
                             <p class="font-semibold text-slate-800 line-clamp-1">{{ $klaim->inovasi->nama_inovasi }}</p>
                             <p class="text-xs text-slate-500 mt-0.5">{{ $klaim->inovasi->opd?->nama_opd ?? $klaim->inovasi->opd_pengusul }}</p>
                         </td>
+                        @php
+                            $indikator = $klaim->indikator ?? $klaim->parameter?->indikator;
+                        @endphp
                         <td class="px-5 py-4">
-                            <p class="text-slate-700 line-clamp-1">{{ $klaim->parameter->indikator->nama }}</p>
-                            @if($klaim->parameter->indikator->wajib)
+                            <p class="text-slate-700 line-clamp-1">{{ $indikator?->nama ?? 'Indikator' }}</p>
+                            @if($indikator?->wajib)
                             <span class="inline-flex items-center rounded-sm bg-[#8B2424]/10 px-1.5 py-0.5 text-[10px] font-semibold text-[#8B2424]">WAJIB</span>
                             @endif
                         </td>
                         <td class="px-4 py-4 text-center">
-                            <span class="inline-flex h-7 w-7 items-center justify-center rounded-full bg-amber-50 text-sm font-bold text-amber-700 ring-1 ring-amber-300/50">
-                                {{ $klaim->parameter->level_bintang }}
+                            <span class="inline-flex h-7 w-7 items-center justify-center rounded-full bg-amber-50 text-sm font-bold text-amber-700 ring-1 ring-amber-300/50" title="{{ $klaim->parameter ? 'Bintang ' . $klaim->parameter->level_bintang : 'Bintang Belum Dipilih' }}">
+                                {{ $klaim->parameter?->level_bintang ?? '-' }}
                             </span>
                         </td>
                         <td class="px-5 py-4">

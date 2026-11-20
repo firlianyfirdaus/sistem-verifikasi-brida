@@ -1,6 +1,10 @@
 @extends('layouts.app')
 
-@section('title', 'Verifikasi Klaim - ' . $klaim->parameter->indikator->nama)
+@php
+    $indikator = $klaim->indikator ?? $klaim->parameter?->indikator;
+@endphp
+
+@section('title', 'Verifikasi Klaim - ' . ($indikator?->nama ?? 'Indikator'))
 
 @section('content')
 <div class="space-y-6 pb-20">
@@ -13,7 +17,7 @@
         <div>
             <h1 class="text-xl font-semibold text-slate-800">Verifikasi Klaim</h1>
             <p class="mt-0.5 text-sm text-slate-500">
-                {{ $klaim->inovasi->nama_inovasi }} &bull; Indikator {{ $klaim->parameter->indikator->nomor_urut }}
+                {{ $klaim->inovasi->nama_inovasi }} &bull; Indikator {{ $indikator?->nomor_urut ?? '-' }}
             </p>
         </div>
         @php
@@ -72,23 +76,23 @@
                     <div>
                         <dt class="text-xs text-slate-400 font-medium uppercase tracking-wide">Indikator</dt>
                         <dd class="mt-0.5 font-medium text-slate-800 flex items-start gap-2">
-                            <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-bold">{{ $klaim->parameter->indikator->nomor_urut }}</span>
-                            {{ $klaim->parameter->indikator->nama }}
+                            <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-bold">{{ $indikator?->nomor_urut ?? '-' }}</span>
+                            {{ $indikator?->nama ?? 'Indikator' }}
                         </dd>
                     </div>
                     <div class="flex gap-2">
-                        @if($klaim->parameter->indikator->wajib)
+                        @if($indikator?->wajib)
                         <span class="inline-flex rounded-md bg-[#8B2424]/10 px-2 py-0.5 text-xs font-semibold text-[#8B2424]">WAJIB</span>
                         @endif
-                        <span class="inline-flex rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">Bobot: {{ $klaim->parameter->indikator->bobot }}</span>
+                        <span class="inline-flex rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">Bobot: {{ $indikator?->bobot ?? '-' }}</span>
                     </div>
                     <div>
                         <dt class="text-xs text-slate-400 font-medium uppercase tracking-wide">Bintang Diklaim</dt>
-                        <dd class="mt-0.5 font-bold text-amber-700 text-lg">★ Bintang {{ $klaim->parameter->level_bintang }}</dd>
+                        <dd class="mt-0.5 font-bold text-amber-700 text-lg">★ {{ $klaim->parameter ? 'Bintang ' . $klaim->parameter->level_bintang : 'Bintang Belum Dipilih' }}</dd>
                     </div>
                     <div>
                         <dt class="text-xs text-slate-400 font-medium uppercase tracking-wide">Kriteria</dt>
-                        <dd class="mt-0.5 text-slate-700 text-xs leading-relaxed">{{ $klaim->parameter->kriteria_teks }}</dd>
+                        <dd class="mt-0.5 text-slate-700 text-xs leading-relaxed">{{ $klaim->parameter?->kriteria_teks ?? 'Kriteria belum dipilih.' }}</dd>
                     </div>
                     @if($klaim->varian_dipilih)
                     <div>
@@ -133,7 +137,7 @@
             <h2 class="text-base font-semibold text-slate-800">Berkas Eviden</h2>
 
             @php
-                $slots = $klaim->parameter->slot_eviden ?? [];
+                $slots = $klaim->parameter?->slot_eviden ?? [];
                 $dokumenPerSlot = $klaim->dokumenEvidens->groupBy('slot');
                 $totalBerkas = $klaim->dokumenEvidens->count();
             @endphp

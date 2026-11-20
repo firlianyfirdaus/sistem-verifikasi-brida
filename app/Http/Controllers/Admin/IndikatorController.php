@@ -103,9 +103,9 @@ class IndikatorController extends Controller
      */
     public function destroy(Indikator $indikator): RedirectResponse
     {
-        $adaKlaim = $indikator->parameters()->whereHas('klaimIndikators')->exists();
+        $adaKlaim = $indikator->klaimIndikators()->exists() || $indikator->parameters()->whereHas('klaimIndikators')->exists();
         if ($adaKlaim) {
-            return back()->with('error', 'Indikator tidak dapat dihapus karena parameternya sudah digunakan pada klaim.');
+            return back()->with('error', 'Indikator tidak dapat dihapus karena sudah digunakan pada klaim.');
         }
 
         $nama = $indikator->nama;

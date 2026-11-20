@@ -79,7 +79,7 @@ class KlaimIndikator extends Model
             return false;
         }
 
-        $min = $this->parameter->jumlah_eviden_minimum ?? 1;
+        $min = $this->parameter?->jumlah_eviden_minimum ?? 1;
         $count = $this->dokumenEvidens()
             ->whereIn('status_proses', ['Selesai', 'Menunggu Diproses', 'Diproses', 'Perlu Ditinjau Manual'])
             ->count();
@@ -100,7 +100,7 @@ class KlaimIndikator extends Model
             return 'Klaim sudah dikirim (' . $this->labelStatusRamah() . ')';
         }
 
-        $min = $this->parameter->jumlah_eviden_minimum ?? 1;
+        $min = $this->parameter?->jumlah_eviden_minimum ?? 1;
         $count = $this->dokumenEvidens()
             ->whereIn('status_proses', ['Selesai', 'Menunggu Diproses', 'Diproses', 'Perlu Ditinjau Manual'])
             ->count();

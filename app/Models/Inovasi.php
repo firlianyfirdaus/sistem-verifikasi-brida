@@ -54,7 +54,10 @@ class Inovasi extends Model
         $wajibIds = Indikator::where('wajib', true)->pluck('id');
         $parameterWajibIds = Parameter::whereIn('id_indikator', $wajibIds)->pluck('id');
         $klaimSesuai = $this->klaimIndikators()
-            ->whereIn('id_parameter', $parameterWajibIds)
+            ->where(function ($q) use ($wajibIds, $parameterWajibIds) {
+                $q->whereIn('id_indikator', $wajibIds)
+                  ->orWhereIn('id_parameter', $parameterWajibIds);
+            })
             ->where('status_klaim', 'Sesuai')
             ->count();
 

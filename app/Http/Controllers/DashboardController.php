@@ -60,7 +60,7 @@ class DashboardController extends Controller
             $countTidakSesuai = KlaimIndikator::where('status_klaim', 'Tidak Sesuai')->count();
 
             // Antrian prioritas — klaim yang menunggu verifikasi, diurutkan terlama duluan
-            $antrianPrioritas = KlaimIndikator::with(['inovasi.opd', 'parameter.indikator'])
+            $antrianPrioritas = KlaimIndikator::with(['inovasi.opd', 'indikator', 'parameter.indikator'])
                 ->where('status_klaim', 'Dalam Verifikasi')
                 ->orderBy('updated_at', 'asc')
                 ->take(10)

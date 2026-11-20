@@ -81,7 +81,10 @@ class KlaimService
             ->count();
 
         if ($klaim->status_klaim === 'Menunggu Eviden' || $klaim->status_klaim === 'Perlu Revisi') {
-            $minimum = $klaim->parameter->jumlah_eviden_minimum;
+            if (!$klaim->isBintangDipilih() || !$klaim->parameter) {
+                return false;
+            }
+            $minimum = $klaim->parameter->jumlah_eviden_minimum ?? 1;
             // minimum = 0 berarti tidak ada syarat minimum; langsung kirim selama ada ≥ 1 berkas
             $lolos = ($minimum === 0) ? ($totalBerkas >= 1) : ($totalBerkas >= $minimum);
             if ($lolos) {

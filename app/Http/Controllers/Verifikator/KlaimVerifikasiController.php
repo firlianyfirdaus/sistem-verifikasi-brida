@@ -21,6 +21,7 @@ class KlaimVerifikasiController extends Controller
     {
         $query = KlaimIndikator::with([
                 'inovasi.opd',
+                'indikator',
                 'parameter.indikator',
                 'keputusanTerbaru',
             ])
@@ -38,7 +39,10 @@ class KlaimVerifikasiController extends Controller
 
         // Filter Indikator
         if ($request->filled('indikator')) {
-            $query->whereHas('parameter', fn($q) => $q->where('id_indikator', $request->indikator));
+            $query->where(function ($q) use ($request) {
+                $q->where('id_indikator', $request->indikator)
+                  ->orWhereHas('parameter', fn($q2) => $q2->where('id_indikator', $request->indikator));
+            });
         }
 
         // Filter OPD
@@ -66,6 +70,7 @@ class KlaimVerifikasiController extends Controller
         $klaim->load([
             'inovasi.opd',
             'inovasi.pengguna',
+            'indikator',
             'parameter.indikator',
             'dokumenEvidens',
             'keputusanTerbaru',
@@ -122,17 +127,21 @@ class KlaimVerifikasiController extends Controller
         );
 
         // Kirim notifikasi ke inovator
+        $ind = $klaim->indikator ?? $klaim->parameter?->indikator;
+        $namaInd = $ind?->nama ?? 'Indikator';
+        $nomorUrutInd = $ind?->nomor_urut ?? '';
+
         $pesanNotif = match($request->keputusan) {
-            'Sesuai'       => 'Eviden Anda untuk indikator "' . $klaim->parameter->indikator->nama . '" telah diverifikasi dan dinyatakan Sesuai.',
-            'Tidak Sesuai' => 'Eviden Anda untuk indikator "' . $klaim->parameter->indikator->nama . '" dinyatakan Tidak Sesuai. Silakan periksa catatan verifikator.',
-            'Perlu Revisi' => 'Eviden Anda untuk indikator "' . $klaim->parameter->indikator->nama . '" memerlukan revisi. Silakan unggah ulang sesuai catatan verifikator.',
+            'Sesuai'       => 'Eviden Anda untuk indikator "' . $namaInd . '" telah diverifikasi dan dinyatakan Sesuai.',
+            'Tidak Sesuai' => 'Eviden Anda untuk indikator "' . $namaInd . '" dinyatakan Tidak Sesuai. Silakan periksa catatan verifikator.',
+            'Perlu Revisi' => 'Eviden Anda untuk indikator "' . $namaInd . '" memerlukan revisi. Silakan unggah ulang sesuai catatan verifikator.',
             default        => 'Status klaim Anda telah diperbarui.',
         };
 
         Notifikasi::create([
             'id_pengguna'  => $klaim->inovasi->id_pengguna,
             'id_klaim'     => $klaim->id,
-            'isi'          => "Hasil Verifikasi Indikator {$klaim->parameter->indikator->nomor_urut}: {$pesanNotif}",
+            'isi'          => "Hasil Verifikasi Indikator {$nomorUrutInd}: {$pesanNotif}",
             'sudah_dibaca' => false,
             'waktu'        => now(),
         ]);

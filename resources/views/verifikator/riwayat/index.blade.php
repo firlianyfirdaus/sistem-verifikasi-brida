@@ -83,9 +83,12 @@
                             <p class="font-medium text-slate-800 line-clamp-1">{{ $r->klaim->inovasi->nama_inovasi }}</p>
                             <p class="text-xs text-slate-500 mt-0.5">{{ $r->klaim->inovasi->opd?->nama_opd ?? $r->klaim->inovasi->opd_pengusul }}</p>
                         </td>
-                        <td class="px-5 py-4 text-slate-700 text-xs">{{ $r->klaim->parameter->indikator->nomor_urut }}. {{ Str::limit($r->klaim->parameter->indikator->nama, 35) }}</td>
+                        @php
+                            $rInd = $r->klaim->indikator ?? $r->klaim->parameter?->indikator;
+                        @endphp
+                        <td class="px-5 py-4 text-slate-700 text-xs">{{ $rInd?->nomor_urut ?? '-' }}. {{ Str::limit($rInd?->nama ?? 'Indikator', 35) }}</td>
                         <td class="px-4 py-4 text-center">
-                            <span class="inline-flex h-6 w-6 items-center justify-center rounded-full bg-amber-50 text-xs font-bold text-amber-700 ring-1 ring-amber-300/50">{{ $r->klaim->parameter->level_bintang }}</span>
+                            <span class="inline-flex h-6 w-6 items-center justify-center rounded-full bg-amber-50 text-xs font-bold text-amber-700 ring-1 ring-amber-300/50" title="{{ $r->klaim->parameter ? 'Bintang ' . $r->klaim->parameter->level_bintang : 'Bintang Belum Dipilih' }}">{{ $r->klaim->parameter?->level_bintang ?? '-' }}</span>
                         </td>
                         <td class="px-5 py-4">
                             <span class="inline-flex items-center rounded-full bg-{{ $rc }}-50 px-2.5 py-0.5 text-xs font-medium text-{{ $rc }}-700 ring-1 ring-inset ring-{{ $rc }}-600/20">{{ $r->keputusan }}</span>

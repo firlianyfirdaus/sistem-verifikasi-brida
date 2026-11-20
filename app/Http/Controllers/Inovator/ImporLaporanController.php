@@ -205,12 +205,13 @@ class ImporLaporanController extends Controller
 
         $klaimSelesai = \App\Models\KlaimIndikator::where('id_inovasi', $imporLaporan->id_inovasi)
             ->whereIn('status_klaim', ['Dalam Verifikasi', 'Sesuai', 'Tidak Sesuai'])
-            ->with('parameter.indikator')
+            ->with(['indikator', 'parameter.indikator'])
             ->get();
 
         $indikatorSelesaiNomorUrut = $klaimSelesai->map(function ($klaim) {
-            return $klaim->parameter->indikator->nomor_urut;
-        })->toArray();
+            $ind = $klaim->indikator ?? $klaim->parameter?->indikator;
+            return $ind?->nomor_urut;
+        })->filter()->toArray();
 
         // Nomor registrasi dari laporan berbeda dengan yang tersimpan -> minta persetujuan eksplisit.
         $nomorLaporan = trim((string) $imporLaporan->nomor_registrasi_laporan);

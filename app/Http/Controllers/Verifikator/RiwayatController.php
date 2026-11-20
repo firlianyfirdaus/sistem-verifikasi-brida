@@ -17,6 +17,7 @@ class RiwayatController extends Controller
     {
         $query = KeputusanVerifikasi::with([
                 'klaim.inovasi',
+                'klaim.indikator',
                 'klaim.parameter.indikator',
             ])
             ->where('id_verifikator', Auth::id());

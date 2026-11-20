@@ -268,7 +268,7 @@ class DokumenEvidenController extends Controller
      */
     public function kirimKlaim(Request $request, KlaimIndikator $klaim)
     {
-        $klaim->loadMissing(['inovasi', 'parameter.indikator', 'dokumenEvidens']);
+        $klaim->loadMissing(['inovasi', 'indikator', 'parameter.indikator', 'dokumenEvidens']);
         Gate::authorize('update', $klaim->inovasi);
 
         if (! $klaim->isSiapKirim()) {
@@ -291,7 +291,8 @@ class DokumenEvidenController extends Controller
 
         \App\Jobs\ProcessOcrJob::dispatch($klaim);
 
-        return redirect()->back()->with('success', 'Klaim indikator ' . ($klaim->indikator->nomor_urut ?? '') . ' berhasil dikirim ke verifikator.');
+        $ind = $klaim->indikator ?? $klaim->parameter?->indikator;
+        return redirect()->back()->with('success', 'Klaim indikator ' . ($ind?->nomor_urut ?? '') . ' berhasil dikirim ke verifikator.');
     }
 
     /**
@@ -303,7 +304,7 @@ class DokumenEvidenController extends Controller
 
         $klaims = KlaimIndikator::where('id_inovasi', $inovasi->id)
             ->whereIn('status_klaim', ['Menunggu Eviden', 'Perlu Revisi'])
-            ->with(['parameter.indikator', 'dokumenEvidens'])
+            ->with(['indikator', 'parameter.indikator', 'dokumenEvidens'])
             ->get();
 
         $siapKirim = $klaims->filter(fn($k) => $k->isSiapKirim());

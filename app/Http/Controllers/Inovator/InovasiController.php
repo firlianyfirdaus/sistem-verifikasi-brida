@@ -92,11 +92,11 @@ class InovasiController extends Controller
         }])->orderBy('nomor_urut', 'asc')->get();
 
         // Ambil klaim yang sudah dibuat beserta dokumennya
-        $inovasi->load(['klaimIndikators.parameter.indikator', 'klaimIndikators.dokumenEvidens']);
+        $inovasi->load(['klaimIndikators.indikator', 'klaimIndikators.parameter.indikator', 'klaimIndikators.dokumenEvidens']);
 
         // Kelompokkan klaim berdasarkan id_indikator agar mudah dicek di View
         $klaimPerIndikator = $inovasi->klaimIndikators->keyBy(function ($klaim) {
-            return $klaim->parameter->id_indikator ?? null;
+            return $klaim->id_indikator;
         });
 
         $logAudits = \App\Models\LogAudit::where('entitas', 'KlaimIndikator')
