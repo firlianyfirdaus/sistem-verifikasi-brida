@@ -4,60 +4,114 @@ namespace App\Http\Controllers\Verifikator;
 
 use App\Http\Controllers\Controller;
 use App\Models\DokumenEviden;
+use App\Support\JenisBerkas;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class BerkasController extends Controller
 {
     /**
+     * Otorisasi akses berkas:
+     * - Verifikator: hanya berkas dari klaim yang berstatus sudah dikirim.
+     * - Inovator: hanya berkas miliknya sendiri.
+     * - Role lain & inovator lain: 403.
+     */
+    protected function otorisasiAkses(DokumenEviden $dokumen): void
+    {
+        $user = Auth::user();
+        if (!$user) {
+            abort(403, 'Akses ditolak.');
+        }
+
+        $klaim = $dokumen->klaim;
+        $inovasi = $klaim?->inovasi;
+
+        // Verifikator: hanya boleh membuka berkas dari klaim yang berstatus sudah dikirim
+        if ($user->hasRole('Verifikator')) {
+            $statusSudahKirim = ['Dalam Verifikasi', 'Sesuai', 'Tidak Sesuai', 'Perlu Revisi'];
+            if (!$klaim || !in_array($klaim->status_klaim, $statusSudahKirim, true)) {
+                abort(403, 'Berkas dari klaim yang belum dikirim tidak dapat diakses verifikator.');
+            }
+            return;
+        }
+
+        // Inovator: hanya berkas miliknya sendiri
+        if ($user->hasRole('Inovator')) {
+            if (!$inovasi || $inovasi->id_pengguna !== $user->id) {
+                abort(403, 'Anda tidak memiliki hak akses untuk membuka berkas ini.');
+            }
+            return;
+        }
+
+        // Role lain (mis. Admin, dll.): 403
+        abort(403, 'Peran Anda tidak memiliki izin untuk mengakses berkas ini.');
+    }
+
+    /**
+     * Temukan disk tempat berkas tersimpan (public atau local privat).
+     */
+    protected function temukanDisk(DokumenEviden $dokumen): string
+    {
+        if (Storage::disk('public')->exists($dokumen->path_penyimpanan)) {
+            return 'public';
+        }
+        if (Storage::disk('local')->exists($dokumen->path_penyimpanan)) {
+            return 'local';
+        }
+
+        abort(404, 'Berkas tidak ditemukan.');
+    }
+
+    /**
      * Streaming berkas eviden secara aman — tidak mengekspos path storage langsung.
-     * Hanya Verifikator yang bisa mengakses. (SRS §2.2.2 "dokumen asli berdampingan")
+     * Content-Type dari JenisBerkas (magic bytes), header X-Content-Type-Options: nosniff,
+     * dan Content-Disposition inline hanya untuk pdf/jpg/png, selain itu attachment.
      */
     public function pratinjau(DokumenEviden $dokumen): StreamedResponse
     {
-        // Pastikan berkas ada di storage
-        if (!Storage::disk('public')->exists($dokumen->path_penyimpanan)) {
-            abort(404, 'Berkas tidak ditemukan.');
-        }
+        $this->otorisasiAkses($dokumen);
 
-        $mime = match(strtolower($dokumen->mime_type)) {
-            'pdf'                => 'application/pdf',
-            'jpg', 'jpeg'        => 'image/jpeg',
-            'png'                => 'image/png',
-            'mp4'                => 'video/mp4',
-            'video/mp4'          => 'video/mp4',
-            'application/pdf'    => 'application/pdf',
-            'image/jpeg'         => 'image/jpeg',
-            'image/png'          => 'image/png',
-            default              => 'application/octet-stream',
-        };
+        $disk = $this->temukanDisk($dokumen);
+        $isi = Storage::disk($disk)->get($dokumen->path_penyimpanan);
 
-        $isInline = in_array($mime, ['application/pdf', 'image/jpeg', 'image/png', 'video/mp4']);
+        $jenis = JenisBerkas::deteksi(substr($isi, 0, 1024));
+        $mime = $jenis['mime'] ?? ($dokumen->mime_type ?: 'application/octet-stream');
+        $isInline = $jenis && in_array($jenis['ext'], ['pdf', 'jpg', 'png'], true);
         $disposition = $isInline ? 'inline' : 'attachment';
 
-        return Storage::disk('public')->response(
+        return Storage::disk($disk)->response(
             $dokumen->path_penyimpanan,
             $dokumen->nama_berkas,
             [
-                'Content-Type'        => $mime,
-                'Content-Disposition' => $disposition . '; filename="' . $dokumen->nama_berkas . '"',
+                'Content-Type'           => $mime,
                 'X-Content-Type-Options' => 'nosniff',
-            ]
+            ],
+            $disposition
         );
     }
 
     /**
-     * Unduh berkas (force download)
+     * Unduh berkas (force download / attachment).
      */
     public function unduh(DokumenEviden $dokumen): StreamedResponse
     {
-        if (!Storage::disk('public')->exists($dokumen->path_penyimpanan)) {
-            abort(404, 'Berkas tidak ditemukan.');
-        }
+        $this->otorisasiAkses($dokumen);
 
-        return Storage::disk('public')->download(
+        $disk = $this->temukanDisk($dokumen);
+        $isi = Storage::disk($disk)->get($dokumen->path_penyimpanan);
+
+        $jenis = JenisBerkas::deteksi(substr($isi, 0, 1024));
+        $mime = $jenis['mime'] ?? ($dokumen->mime_type ?: 'application/octet-stream');
+
+        return Storage::disk($disk)->response(
             $dokumen->path_penyimpanan,
-            $dokumen->nama_berkas
+            $dokumen->nama_berkas,
+            [
+                'Content-Type'           => $mime,
+                'X-Content-Type-Options' => 'nosniff',
+            ],
+            'attachment'
         );
     }
 }

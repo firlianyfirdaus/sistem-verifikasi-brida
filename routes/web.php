@@ -64,6 +64,12 @@ Route::middleware('auth')->group(function () {
     Route::post('/profil/info', [ProfileController::class, 'updateInfo'])->name('profil.update-info');
     Route::post('/profil/password', [ProfileController::class, 'updatePassword'])->name('profil.update-password');
 
+    // PRATINJAU & UNDUH BERKAS AMAN (Streaming terotorisasi untuk Verifikator & Pemilik Berkas)
+    Route::get('/verifikator/berkas/{dokumen}/pratinjau', [\App\Http\Controllers\Verifikator\BerkasController::class, 'pratinjau'])
+        ->name('verifikator.berkas.pratinjau');
+    Route::get('/verifikator/berkas/{dokumen}/unduh', [\App\Http\Controllers\Verifikator\BerkasController::class, 'unduh'])
+        ->name('verifikator.berkas.unduh');
+
 
     // -----------------------------------------------------------------
     // ROLE: INOVATOR
@@ -144,12 +150,6 @@ Route::middleware('auth')->group(function () {
         // Laporan & Rekapitulasi (SKPL-13 / UC-11)
         Route::get('/laporan', [\App\Http\Controllers\Verifikator\LaporanController::class, 'index'])
             ->name('laporan.index');
-
-        // Pratinjau & Unduh Berkas Aman (streaming)
-        Route::get('/berkas/{dokumen}/pratinjau', [\App\Http\Controllers\Verifikator\BerkasController::class, 'pratinjau'])
-            ->name('berkas.pratinjau');
-        Route::get('/berkas/{dokumen}/unduh', [\App\Http\Controllers\Verifikator\BerkasController::class, 'unduh'])
-            ->name('berkas.unduh');
 
         // Pengajuan Hapus Inovasi
         Route::get('/pengajuan-hapus', [\App\Http\Controllers\Verifikator\PengajuanHapusController::class, 'index'])

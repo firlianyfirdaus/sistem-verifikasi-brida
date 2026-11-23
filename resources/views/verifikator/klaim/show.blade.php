@@ -131,9 +131,53 @@
         </div>
 
         {{-- =============================================
-            KOLOM TENGAH: Berkas Eviden per Slot
+            KOLOM TENGAH: Syarat Bintang, Screening, & Berkas Eviden
         ============================================== --}}
         <div class="xl:col-span-5 space-y-4">
+
+            {{-- Syarat Bintang --}}
+            <div class="rounded-xl border border-amber-200 bg-amber-50/70 p-4 shadow-sm">
+                <div class="flex items-center justify-between mb-2">
+                    <h3 class="text-sm font-semibold text-amber-900 flex items-center gap-1.5">
+                        <span>⭐</span> Syarat bintang
+                    </h3>
+                    <span class="text-xs font-bold text-amber-800">
+                        {{ $klaim->parameter ? 'Bintang ' . $klaim->parameter->level_bintang : 'Bintang belum dipilih' }}
+                    </span>
+                </div>
+                <div class="text-xs text-amber-950 leading-relaxed">
+                    @if($klaim->parameter)
+                        <p class="font-medium text-slate-800">{{ $klaim->parameter->kriteria_teks }}</p>
+                        @if(!empty($klaim->parameter->slot_eviden))
+                            <div class="mt-2 pt-2 border-t border-amber-200/60 text-[11px] text-amber-900">
+                                <span class="font-semibold">Ketentuan berkas:</span> Min. {{ $klaim->parameter->jumlah_eviden_minimum ?? 1 }} dokumen
+                                @if(is_array($klaim->parameter->slot_eviden))
+                                    ({{ count($klaim->parameter->slot_eviden) }} slot bukti)
+                                @endif
+                            </div>
+                        @endif
+                    @else
+                        <p class="text-slate-500 italic">Bintang belum dipilih.</p>
+                    @endif
+                </div>
+            </div>
+
+            {{-- Panel Hasil Screening Otomatis --}}
+            <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+                <div class="flex items-center justify-between mb-2">
+                    <h3 class="text-sm font-semibold text-slate-800 flex items-center gap-2">
+                        <svg class="h-4 w-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                        Hasil screening otomatis
+                    </h3>
+                    <span class="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
+                        Manual
+                    </span>
+                </div>
+                <div class="rounded-lg bg-slate-50 p-3 border border-slate-200 text-xs text-slate-600 leading-relaxed">
+                    Belum tersedia. Pemeriksaan otomatis belum diaktifkan; semua klaim ditinjau manual.
+                </div>
+            </div>
+
             <h2 class="text-base font-semibold text-slate-800">Berkas Eviden</h2>
 
             @php
@@ -271,7 +315,7 @@
 
                         {{-- PERINGATAN ATURAN BISNIS --}}
                         <div class="mt-2 rounded bg-amber-50 border border-amber-200 p-2.5 text-xs text-amber-800">
-                            ⚠️ <strong>Perhatian:</strong> Catatan ini akan dilihat oleh inovator. Jangan cantumkan skor otomatis atau istilah teknis sistem.
+                            ⚠️ <strong>Perhatian:</strong> Catatan ini akan dilihat oleh inovator. Jangan cantumkan penilaian otomatis atau istilah teknis sistem.
                         </div>
 
                         @error('catatan')

@@ -72,7 +72,7 @@ class KlaimVerifikasiController extends Controller
             'inovasi.pengguna',
             'indikator',
             'parameter.indikator',
-            'dokumenEvidens',
+            'dokumenEvidens.imporBukti',
             'keputusanTerbaru',
         ]);
 

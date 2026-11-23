@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class DokumenEviden extends Model
 {
@@ -41,6 +42,18 @@ class DokumenEviden extends Model
     public function klaim(): BelongsTo
     {
         return $this->belongsTo(KlaimIndikator::class, 'id_klaim');
+    }
+
+    /** Baris laporan impor BSKDN terkait (jika berkas berasal dari impor) */
+    public function imporBaris(): BelongsTo
+    {
+        return $this->belongsTo(ImporBaris::class, 'id_impor_baris');
+    }
+
+    /** Bukti impor BSKDN terkait (jika berkas berasal dari impor) */
+    public function imporBukti(): HasOne
+    {
+        return $this->hasOne(ImporBukti::class, 'id_dokumen');
     }
 
     /**
