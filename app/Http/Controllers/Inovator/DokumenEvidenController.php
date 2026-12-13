@@ -34,6 +34,11 @@ class DokumenEvidenController extends Controller
                     });
             })->with('dokumenEvidens', 'parameter')->first();
 
+        if ($klaim && $klaim->parameter) {
+            \App\Services\SlotEvidenService::alokasikanSlotKlaim($klaim);
+            $klaim->load('dokumenEvidens');
+        }
+
         $indikator->load(['parameters' => function ($q) {
             $q->orderBy('level_bintang', 'asc');
         }]);
@@ -90,6 +95,10 @@ class DokumenEvidenController extends Controller
             $klaim->varian_dipilih = $request->varian_dipilih;
         }
         $klaim->save();
+        $klaim->setRelation('parameter', $parameter);
+
+        // Alokasikan slot parameter untuk berkas hasil impor pada klaim ini
+        \App\Services\SlotEvidenService::alokasikanSlotKlaim($klaim);
 
         if ($isNewKlaim) {
             LogAudit::catat(
@@ -354,7 +363,10 @@ class DokumenEvidenController extends Controller
             ->firstOrFail();
 
         $slotLama = $dokumen->slot;
-        $dokumen->update(['slot' => $request->slot_tujuan]);
+        $dokumen->update([
+            'slot' => $request->slot_tujuan,
+            'is_dipindah_manual' => true,
+        ]);
 
         LogAudit::catat(
             'DokumenEviden',

@@ -181,8 +181,10 @@
             <h2 class="text-base font-semibold text-slate-800">Berkas Eviden</h2>
 
             @php
-                $slots = $klaim->parameter?->slot_eviden ?? [];
-                $dokumenPerSlot = $klaim->dokumenEvidens->groupBy('slot');
+                $pengelompokan = $klaim->kelompokkanDokumenPerSlot();
+                $slots = $pengelompokan['slots'];
+                $berkasPerSlot = $pengelompokan['per_slot'];
+                $berkasLainnya = $pengelompokan['lainnya'];
                 $totalBerkas = $klaim->dokumenEvidens->count();
             @endphp
 
@@ -197,14 +199,20 @@
             @if(!empty($slots))
                 @foreach($slots as $slot)
                 @php
-                    $berkasSlot = $dokumenPerSlot->get($slot['kode'] ?? null, collect());
-                    $terpenuhi = $berkasSlot->count() >= ($slot['min'] ?? 1);
+                    $kodeSlot = $slot['kode'] ?? '';
+                    $berkasSlot = $berkasPerSlot[$kodeSlot] ?? collect();
+                    $slotMin = (int) ($slot['min'] ?? 1);
+                    $terpenuhi = $slotMin === 0 ? true : ($berkasSlot->count() >= $slotMin);
                 @endphp
                 <div class="rounded-xl border {{ $terpenuhi ? 'border-green-200' : 'border-orange-200' }} bg-white p-5 shadow-sm">
                     <div class="flex items-center justify-between mb-3">
                         <h3 class="text-sm font-semibold text-slate-800">{{ $slot['label'] ?? $slot['kode'] }}</h3>
                         <span class="inline-flex items-center rounded-full {{ $terpenuhi ? 'bg-green-50 text-green-700 ring-green-600/20' : 'bg-orange-50 text-orange-700 ring-orange-600/20' }} px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset">
-                            {{ $berkasSlot->count() }}/{{ $slot['min'] ?? '?' }} berkas
+                            @if($slotMin === 0)
+                                {{ $berkasSlot->count() }} berkas
+                            @else
+                                {{ $berkasSlot->count() }}/{{ $slotMin }} berkas
+                            @endif
                         </span>
                     </div>
 
@@ -220,12 +228,12 @@
                 </div>
                 @endforeach
 
-                {{-- Berkas tanpa slot --}}
-                @if($dokumenPerSlot->has(null) || $dokumenPerSlot->has(''))
+                {{-- Berkas tanpa slot (Berkas Lainnya) --}}
+                @if($berkasLainnya->isNotEmpty())
                 <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
                     <h3 class="text-sm font-semibold text-slate-800 mb-3">Berkas Lainnya</h3>
                     <div class="space-y-2">
-                        @foreach($dokumenPerSlot->get(null, collect())->merge($dokumenPerSlot->get('', collect())) as $dok)
+                        @foreach($berkasLainnya as $dok)
                         @include('verifikator.klaim._berkas-item', ['dok' => $dok])
                         @endforeach
                     </div>

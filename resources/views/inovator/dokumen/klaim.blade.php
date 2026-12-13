@@ -152,6 +152,7 @@
                                             <div class="flex items-center justify-between rounded bg-white p-2.5 border border-slate-200 text-xs">
                                                 <div class="flex items-center gap-2 truncate flex-1 mr-3">
                                                     <span class="font-medium text-slate-800 truncate" x-text="doc.nama_berkas"></span>
+                                                    <span class="text-[11px] text-slate-500" x-text="'Tahun: ' + (doc.tahun_eviden || '-')"></span>
                                                     <template x-if="doc.is_diimpor">
                                                         <span class="rounded bg-blue-100 px-1.5 py-0.5 text-[10px] font-semibold text-blue-800">Impor</span>
                                                     </template>
@@ -187,7 +188,7 @@
                                 <div class="flex items-center justify-between rounded bg-white p-3 border border-amber-200 text-xs shadow-sm">
                                     <div class="truncate mr-3">
                                         <span class="font-medium text-slate-800 block truncate" x-text="doc.nama_berkas"></span>
-                                        <span class="text-[10px] text-slate-500">Berkas hasil impor laporan</span>
+                                        <span class="text-[10px] text-slate-500" x-text="'Tahun: ' + (doc.tahun_eviden || '-') + ' • Berkas hasil impor laporan'"></span>
                                     </div>
                                     <div class="flex items-center gap-2 shrink-0">
                                         <select @change="pindahSlot(doc.id, $event.target.value)" class="rounded border border-amber-300 bg-amber-50/50 px-2.5 py-1.5 text-xs text-slate-800 focus:border-[#8B2424]">
@@ -291,8 +292,12 @@ document.addEventListener('alpine:init', () => {
 
             if (this.hasVarian && this.defOps && this.varianData[this.defOps]) {
                 slotSource = this.varianData[this.defOps].slots || this.varianData[this.defOps];
-            } else if (!this.hasVarian && this.paramData.slot_eviden) {
-                slotSource = typeof this.paramData.slot_eviden === 'string' ? JSON.parse(this.paramData.slot_eviden) : this.paramData.slot_eviden;
+            }
+            if ((!slotSource || !slotSource.length) && this.paramData && this.paramData.slot_eviden) {
+                let parsed = typeof this.paramData.slot_eviden === 'string' ? JSON.parse(this.paramData.slot_eviden) : this.paramData.slot_eviden;
+                if (Array.isArray(parsed) && parsed.length > 0) {
+                    slotSource = parsed;
+                }
             }
 
             if(slotSource && Array.isArray(slotSource) && slotSource.length > 0) {

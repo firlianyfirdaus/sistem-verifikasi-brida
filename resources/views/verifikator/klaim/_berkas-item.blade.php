@@ -72,9 +72,7 @@
                     @if($tglUnggah)
                         <span>&bull; Unggah: {{ \Carbon\Carbon::parse($tglUnggah)->format('d/m/Y H:i') }}</span>
                     @endif
-                    @if($dok->tahun_eviden)
-                        <span>&bull; Tahun: {{ $dok->tahun_eviden }}</span>
-                    @endif
+                    <span>&bull; Tahun: {{ $dok->tahun_eviden ?: '-' }}</span>
                     @if($dok->slot)
                         <span>&bull; Slot: {{ $dok->slot }}</span>
                     @endif

@@ -50,6 +50,15 @@ class KlaimIndikator extends Model
     }
 
     /**
+     * Kelompokkan berkas dokumen eviden ke dalam slot parameter yang aktif.
+     * Menggunakan logika pencocokan terpadu SlotEvidenService.
+     */
+    public function kelompokkanDokumenPerSlot(): array
+    {
+        return \App\Services\SlotEvidenService::kelompokkanDokumenPerSlot($this);
+    }
+
+    /**
      * Definisi terpadu "Terisi" untuk Inovator dan Verifikator:
      * Klaim dianggap terisi jika bintang sudah dipilih DAN (sudah dikirim ATAU ada dokumen eviden terunggah).
      */
@@ -64,10 +73,67 @@ class KlaimIndikator extends Model
     }
 
     /**
+     * Apakah seluruh slot pada parameter klaim ini memiliki nilai min = 0.
+     * Bila ya, syarat pemenuhan eviden dinilai berdasarkan jumlah slot berbeda yang terisi,
+     * bukan sekadar total lembar/berkas dokumen.
+     */
+    public function isSemuaSlotMinNol(): bool
+    {
+        $parameter = $this->parameter;
+        if (!$parameter || empty($parameter->slot_eviden)) {
+            return false;
+        }
+
+        $slots = is_string($parameter->slot_eviden)
+            ? json_decode($parameter->slot_eviden, true)
+            : $parameter->slot_eviden;
+
+        if (empty($slots) || !is_array($slots)) {
+            return false;
+        }
+
+        foreach ($slots as $s) {
+            if ((int)($s['min'] ?? 0) !== 0) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Hitung jumlah slot berbeda yang terisi dokumen eviden valid.
+     */
+    public function hitungSlotBerbedaTerisi(): int
+    {
+        $parameter = $this->parameter;
+        if (!$parameter || empty($parameter->slot_eviden)) {
+            return 0;
+        }
+
+        $slots = is_string($parameter->slot_eviden)
+            ? json_decode($parameter->slot_eviden, true)
+            : $parameter->slot_eviden;
+
+        if (empty($slots) || !is_array($slots)) {
+            return 0;
+        }
+
+        $validCodes = array_filter(array_column($slots, 'kode'));
+
+        return $this->dokumenEvidens()
+            ->whereIn('status_proses', ['Selesai', 'Menunggu Diproses', 'Diproses', 'Perlu Ditinjau Manual'])
+            ->whereIn('slot', $validCodes)
+            ->pluck('slot')
+            ->unique()
+            ->count();
+    }
+
+    /**
      * Cek apakah klaim siap dikirim ke verifikator:
      * - Bintang sudah dipilih
      * - Status masih draft ('Menunggu Eviden' atau 'Perlu Revisi')
-     * - Jumlah dokumen eviden memenuhi batas minimum
+     * - Jumlah dokumen eviden memenuhi batas minimum (atau jumlah slot berbeda bila semua slot min 0)
      */
     public function isSiapKirim(): bool
     {
@@ -80,6 +146,12 @@ class KlaimIndikator extends Model
         }
 
         $min = $this->parameter?->jumlah_eviden_minimum ?? 1;
+
+        if ($this->isSemuaSlotMinNol()) {
+            $slotCount = $this->hitungSlotBerbedaTerisi();
+            return ($min === 0) ? ($slotCount >= 1) : ($slotCount >= $min);
+        }
+
         $count = $this->dokumenEvidens()
             ->whereIn('status_proses', ['Selesai', 'Menunggu Diproses', 'Diproses', 'Perlu Ditinjau Manual'])
             ->count();
@@ -101,6 +173,18 @@ class KlaimIndikator extends Model
         }
 
         $min = $this->parameter?->jumlah_eviden_minimum ?? 1;
+
+        if ($this->isSemuaSlotMinNol()) {
+            $slotCount = $this->hitungSlotBerbedaTerisi();
+            if ($slotCount === 0) {
+                return 'Belum ada bukti dukung diunggah';
+            }
+            if ($slotCount < $min) {
+                return 'Bukti dukung belum mencukupi (terisi ' . $slotCount . ' dari min. ' . $min . ' slot berbeda)';
+            }
+            return null;
+        }
+
         $count = $this->dokumenEvidens()
             ->whereIn('status_proses', ['Selesai', 'Menunggu Diproses', 'Diproses', 'Perlu Ditinjau Manual'])
             ->count();

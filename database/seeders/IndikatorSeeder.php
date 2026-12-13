@@ -147,6 +147,12 @@ class IndikatorSeeder extends Seeder
       2 => 'Anggaran dialokasikan pada kegiatan penerapan inovasi di T-1 atau T-2',
       3 => 'Anggaran dialokasikan pada kegiatan penerapan inovasi di T-0, T-1 dan T-2',
     ),
+    'min_eviden' => 
+    array (
+      1 => 1,
+      2 => 1,
+      3 => 3,
+    ),
     'slots' => 
     array (
       1 => 
@@ -434,6 +440,12 @@ class IndikatorSeeder extends Seeder
       1 => 'Pemerintah daerah sudah menuangkan program inovasi daerah dalam RKPD T-1 atau T-2',
       2 => 'Pemerintah daerah sudah menuangkan program inovasi daerah dalam RKPD T-1 dan T-2',
       3 => 'Pemerintah daerah sudah menuangkan program inovasi daerah dalam RKPD T-1, T-2 dan T-0',
+    ),
+    'min_eviden' => 
+    array (
+      1 => 1,
+      2 => 2,
+      3 => 3,
     ),
     'slots' => 
     array (
@@ -813,6 +825,12 @@ class IndikatorSeeder extends Seeder
       2 => 'Layanan melalui 2 dari 4 media (2/4)',
       3 => 'Layanan melalui 3 media atau lebih (3/4 atau 4/4)',
     ),
+    'min_eviden' => 
+    array (
+      1 => 1,
+      2 => 2,
+      3 => 3,
+    ),
     'slots' => 
     array (
       1 => 
@@ -1123,16 +1141,106 @@ class IndikatorSeeder extends Seeder
         ),
       ),
     ),
+    'min_eviden' => 
+    array (
+      1 => 1,
+      2 => 1,
+      3 => 1,
+    ),
     'slots' => 
     array (
       1 => 
       array (
+        0 => 
+        array (
+          'kode' => 'integrasi_daring',
+          'label' => 'Picscreen dukungan aplikasi/medsos terintegrasi',
+          'format' => 
+          array (
+            0 => 'pdf',
+            1 => 'jpg',
+            2 => 'jpeg',
+            3 => 'png',
+          ),
+          'min' => 0,
+          'per_tahun' => false,
+        ),
+        1 => 
+        array (
+          'kode' => 'integrasi_luring',
+          'label' => 'Dokumen program/data terintegrasi',
+          'format' => 
+          array (
+            0 => 'pdf',
+            1 => 'jpg',
+            2 => 'jpeg',
+            3 => 'png',
+          ),
+          'min' => 0,
+          'per_tahun' => false,
+        ),
       ),
       2 => 
       array (
+        0 => 
+        array (
+          'kode' => 'integrasi_daring',
+          'label' => 'Picscreen dukungan aplikasi/medsos terintegrasi',
+          'format' => 
+          array (
+            0 => 'pdf',
+            1 => 'jpg',
+            2 => 'jpeg',
+            3 => 'png',
+          ),
+          'min' => 0,
+          'per_tahun' => false,
+        ),
+        1 => 
+        array (
+          'kode' => 'integrasi_luring',
+          'label' => 'Dokumen program/data terintegrasi',
+          'format' => 
+          array (
+            0 => 'pdf',
+            1 => 'jpg',
+            2 => 'jpeg',
+            3 => 'png',
+          ),
+          'min' => 0,
+          'per_tahun' => false,
+        ),
       ),
       3 => 
       array (
+        0 => 
+        array (
+          'kode' => 'integrasi_daring',
+          'label' => 'Picscreen dukungan aplikasi/medsos terintegrasi',
+          'format' => 
+          array (
+            0 => 'pdf',
+            1 => 'jpg',
+            2 => 'jpeg',
+            3 => 'png',
+          ),
+          'min' => 0,
+          'per_tahun' => false,
+        ),
+        1 => 
+        array (
+          'kode' => 'integrasi_luring',
+          'label' => 'Dokumen program/data terintegrasi',
+          'format' => 
+          array (
+            0 => 'pdf',
+            1 => 'jpg',
+            2 => 'jpeg',
+            3 => 'png',
+          ),
+          'min' => 0,
+          'per_tahun' => false,
+        ),
       ),
     ),
   ),
@@ -1149,6 +1257,12 @@ class IndikatorSeeder extends Seeder
       1 => 'Pernah 1 kali direplikasi di daerah lain',
       2 => 'Pernah 2 kali direplikasi di daerah lain yang berbeda',
       3 => 'Pernah 3 kali direplikasi di daerah lain yang berbeda',
+    ),
+    'min_eviden' => 
+    array (
+      1 => 1,
+      2 => 2,
+      3 => 3,
     ),
     'slots' => 
     array (
@@ -1415,16 +1529,64 @@ class IndikatorSeeder extends Seeder
         ),
       ),
     ),
+    'min_eviden' => 
+    array (
+      1 => 1,
+      2 => 1,
+      3 => 1,
+    ),
     'slots' => 
     array (
       1 => 
       array (
+        0 => 
+        array (
+          'kode' => 'kemanfaatan_bukti',
+          'label' => 'Daftar penerima manfaat / laporan belanja / rekapitulasi / laporan keuangan',
+          'format' => 
+          array (
+            0 => 'pdf',
+            1 => 'jpg',
+            2 => 'jpeg',
+            3 => 'png',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
       ),
       2 => 
       array (
+        0 => 
+        array (
+          'kode' => 'kemanfaatan_bukti',
+          'label' => 'Daftar penerima manfaat / laporan belanja / rekapitulasi / laporan keuangan',
+          'format' => 
+          array (
+            0 => 'pdf',
+            1 => 'jpg',
+            2 => 'jpeg',
+            3 => 'png',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
       ),
       3 => 
       array (
+        0 => 
+        array (
+          'kode' => 'kemanfaatan_bukti',
+          'label' => 'Daftar penerima manfaat / laporan belanja / rekapitulasi / laporan keuangan',
+          'format' => 
+          array (
+            0 => 'pdf',
+            1 => 'jpg',
+            2 => 'jpeg',
+            3 => 'png',
+          ),
+          'min' => 1,
+          'per_tahun' => false,
+        ),
       ),
     ),
   ),
@@ -1449,7 +1611,7 @@ class IndikatorSeeder extends Seeder
         0 => 
         array (
           'kode' => 'kecepatan_dok',
-          'label' => 'Dokumen/Laporan/Proposal Tahapan',
+          'label' => 'Dokumen/laporan/proposal inovasi (tahapan dan durasi penciptaan)',
           'format' => 
           array (
             0 => 'pdf',
@@ -1463,7 +1625,7 @@ class IndikatorSeeder extends Seeder
         0 => 
         array (
           'kode' => 'kecepatan_dok',
-          'label' => 'Dokumen/Laporan/Proposal Tahapan',
+          'label' => 'Dokumen/laporan/proposal inovasi (tahapan dan durasi penciptaan)',
           'format' => 
           array (
             0 => 'pdf',
@@ -1477,7 +1639,7 @@ class IndikatorSeeder extends Seeder
         0 => 
         array (
           'kode' => 'kecepatan_dok',
-          'label' => 'Dokumen/Laporan/Proposal Tahapan',
+          'label' => 'Dokumen/laporan/proposal inovasi (tahapan dan durasi penciptaan)',
           'format' => 
           array (
             0 => 'pdf',
@@ -1755,6 +1917,7 @@ class IndikatorSeeder extends Seeder
                 ];
                 $varian = isset($ind['varians']) ? json_encode($ind['varians']) : null;
                 $slotEviden = json_encode($slots);
+                $minEviden = $ind['min_eviden'][$bintang] ?? 1;
                 Parameter::updateOrCreate([
                     'id_indikator' => $indikator->id,
                     'level_bintang' => $bintang,
@@ -1762,7 +1925,7 @@ class IndikatorSeeder extends Seeder
                 ], [
                     'kriteria_teks' => $kriteriaTeks,
                     'jenis_eviden' => '-',
-                    'jumlah_eviden_minimum' => 1,
+                    'jumlah_eviden_minimum' => $minEviden,
                     'aturan_keras' => $aturanKeras,
                     'slot_eviden' => $slotEviden,
                     'varian' => $varian
