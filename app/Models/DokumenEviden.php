@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class DokumenEviden extends Model
@@ -56,6 +57,18 @@ class DokumenEviden extends Model
     public function imporBukti(): HasOne
     {
         return $this->hasOne(ImporBukti::class, 'id_dokumen');
+    }
+
+    /** Riwayat hasil ekstraksi isi dokumen (internal, bukan untuk inovator) */
+    public function hasilEkstraksis(): HasMany
+    {
+        return $this->hasMany(HasilEkstraksi::class, 'id_dokumen');
+    }
+
+    /** Hasil ekstraksi terbaru */
+    public function ekstraksiTerbaru(): HasOne
+    {
+        return $this->hasOne(HasilEkstraksi::class, 'id_dokumen')->latestOfMany();
     }
 
     /**

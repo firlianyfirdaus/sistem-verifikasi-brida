@@ -77,7 +77,8 @@ class ImporLaporanController extends Controller
             'nama_berkas' => $namaBerkas,
             'path_privat' => $path,
             'hash_sha256' => $hash,
-            'status' => 'diproses',
+            // 'membaca' = parser sedang berjalan; dikenali oleh ImporLaporan::sedangBerjalan().
+            'status' => 'membaca',
         ]);
 
         $scriptPath = base_path('scripts/impor_laporan/parse_laporan.py');

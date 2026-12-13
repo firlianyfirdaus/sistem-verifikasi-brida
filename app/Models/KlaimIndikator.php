@@ -206,6 +206,18 @@ class KlaimIndikator extends Model
         return $this->hasMany(DokumenEviden::class, 'id_klaim');
     }
 
+    /** Riwayat hasil screening otomatis (internal, bukan untuk inovator) */
+    public function hasilScreenings(): HasMany
+    {
+        return $this->hasMany(HasilScreening::class, 'id_klaim');
+    }
+
+    /** Hasil screening otomatis terbaru */
+    public function screeningTerbaru(): HasOne
+    {
+        return $this->hasOne(HasilScreening::class, 'id_klaim')->latestOfMany();
+    }
+
     /** Keputusan verifikasi terbaru */
     public function keputusanTerbaru(): HasOne
     {

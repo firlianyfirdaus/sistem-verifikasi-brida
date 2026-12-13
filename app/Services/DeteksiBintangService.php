@@ -326,8 +326,8 @@ class DeteksiBintangService
                 }
                 break;
 
-            case 16: // Kemanfaatan Inovasi (IID 2026 nomor 16, di mock test nomor 8)
-            case 8:
+            case 16: // Kemanfaatan Inovasi (IID 2026 nomor 16)
+            // Catatan: label `case 8` ganda dihapus; PHP selalu memakai `case 8` pertama (Jejaring), jadi cabang ini tak pernah tercapai.
                 if (str_contains($lower, '501 orang') || str_contains($lower, '201 orang') || (preg_match('/(\d+)\s*orang/i', $lower, $m) && (int)$m[1] >= 201)) {
                     $jml = isset($m[1]) ? (int)$m[1] : 501;
                     return ['bintang' => 3, 'status' => 'otomatis', 'pesan' => "Jumlah penerima {$jml} orang (>= 201 orang)"];
@@ -340,8 +340,8 @@ class DeteksiBintangService
                 }
                 break;
 
-            case 17: // Kecepatan Penciptaan Inovasi (IID 2026 nomor 17, di mock test 7)
-            case 7:
+            case 17: // Kecepatan Penciptaan Inovasi (IID 2026 nomor 17)
+            // Catatan: label `case 7` ganda dihapus; PHP selalu memakai `case 7` pertama (Pelaksana).
                 if (str_contains($lower, '1-4 bulan') || (preg_match('/\b(\d+)\s*bulan\b/', $lower, $m) && (int)$m[1] <= 4)) {
                     return ['bintang' => 3, 'status' => 'otomatis', 'pesan' => 'Diciptakan dalam 1-4 bulan'];
                 }
