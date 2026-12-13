@@ -33,3 +33,5 @@ __pycache__/
 
 # PDF eviden sintetis dibuat ulang oleh tes (generate_eviden_sintetis.py)
 /tests/fixtures/eviden/*.pdf
+/tests/fixtures/eviden/*.png
+/tests/fixtures/eviden/*.jpg

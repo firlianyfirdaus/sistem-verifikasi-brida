@@ -91,23 +91,20 @@ class EkstraksiDokumenTest extends TestCase
         $this->assertStringNotContainsString('=== HALAMAN 2 ===', $teks);
     }
 
-    public function test_pdf_hasil_pindai_masuk_jalur_berkas_utuh(): void
+    public function test_pdf_hasil_pindai_tidak_lagi_dikirim_utuh_secara_otomatis(): void
     {
+        // Sejak K-12/K-14: scan diolah lokal; scan tak terbaca -> Perlu Ditinjau Manual.
         $dok = $this->dokumen($this->simpan('pindaian_sintetis.pdf'));
 
         $hasil = app(EkstraksiDokumenService::class)->ekstrak($dok);
 
-        $this->assertSame(HasilEkstraksi::JALUR_BERKAS, $hasil['jalur']);
-        $this->assertTrue($hasil['data']['terpindai']);
-        $this->assertNotNull($hasil['path_berkas']);
+        $this->assertNotSame(HasilEkstraksi::JALUR_BERKAS, $hasil['jalur']);
     }
 
-    public function test_gambar_masuk_jalur_berkas_dan_video_atau_tautan_tidak_diproses(): void
+    public function test_video_atau_tautan_tidak_diproses(): void
     {
-        Storage::disk('local')->put('eviden_inovasi/foto.png', 'png');
         $service = app(EkstraksiDokumenService::class);
 
-        $this->assertSame(HasilEkstraksi::JALUR_BERKAS, $service->ekstrak($this->dokumen('eviden_inovasi/foto.png', 'image/png'))['jalur']);
         $this->assertSame(HasilEkstraksi::JALUR_TIDAK, $service->ekstrak($this->dokumen('eviden_inovasi/video.mp4', 'video/mp4'))['jalur']);
         $this->assertSame(HasilEkstraksi::JALUR_TIDAK, $service->ekstrak($this->dokumen('https://youtu.be/abc', 'link'))['jalur']);
     }

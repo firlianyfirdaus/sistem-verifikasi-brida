@@ -24,6 +24,27 @@ return [
     'maks_halaman_kirim'  => 15,    // retrieval: hanya halaman relevan yang dikirim ke AI
     'maks_karakter_kirim' => 60000, // batas teks per dokumen yang dikirim ke AI
 
+    // --- Gambar & PDF hasil pindai (scripts/ekstrak_dokumen/olah_gambar.py) ---
+    'skrip_olah_gambar'   => base_path('scripts/ekstrak_dokumen/olah_gambar.py'),
+    // Windows: biasanya 'C:\\Program Files\\Tesseract-OCR\\tesseract.exe'
+    'tesseract_bin'       => env('TESSERACT_BIN'),
+    'ocr_timeout'         => 300,  // detik
+    'ocr_skor_minimal'    => 0.5,  // proporsi halaman yang terbaca OCR
+    // K-14: dokumen resmi hasil scan yang gagal di-OCR. false = Perlu Ditinjau Manual (aman).
+    'kirim_utuh_bila_ocr_gagal' => (bool) env('SCREENING_KIRIM_UTUH_BILA_OCR_GAGAL', false),
+
+    /*
+    | Kelompok privasi slot eviden (K-12). Slot yang tidak tercantum = D (dokumen resmi).
+    | A: daftar nama, bisa berisi data anak -> tidak pernah dikirim ke AI.
+    | B: foto kegiatan, bisa ada wajah anak  -> wajah di-blur lokal dulu.
+    | C: konten publik (medsos, berita, web) -> dikirim utuh.
+    */
+    'kelompok_slot' => [
+        'A' => ['bimtek_*_hadir', 'kemanfaatan_penerima', 'sk_sdm', 'pengaduan_rekap', 'media_tatapmuka'],
+        'B' => ['sos_spanduk', 'pengaduan_foto', 'alat_manual'],
+        'C' => ['sos_berita', 'sos_medsos', 'media_medsos', 'media_daring', 'media_hotline', 'integrasi_daring', 'alat_daring'],
+    ],
+
     // --- Gemini -------------------------------------------------------------
     'gemini' => [
         'api_key'        => env('GEMINI_API_KEY'),
@@ -34,7 +55,7 @@ return [
         'timeout'        => 90,                            // detik per permintaan
         'maks_token_keluar' => 1500,
         'versi_prompt'   => 'v1',
-        // Jalur berkas utuh (gambar / PDF pindai): berkas dikirim apa adanya ke Gemini.
+        // Jalur berkas utuh (kelompok C, foto B yang sudah di-blur). false = tak ada berkas yang dikirim utuh.
         'izinkan_berkas_utuh' => (bool) env('GEMINI_IZINKAN_BERKAS_UTUH', true),
         'maks_berkas_utuh_mb' => 15,
     ],

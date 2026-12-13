@@ -14,6 +14,7 @@ class HasilEkstraksi extends Model
     protected $table = 'hasil_ekstraksis';
 
     public const JALUR_TEKS = 'teks_pdf';
+    public const JALUR_OCR = 'ocr_lokal';
     public const JALUR_BERKAS = 'berkas_utuh';
     public const JALUR_TIDAK = 'tidak_diproses';
 

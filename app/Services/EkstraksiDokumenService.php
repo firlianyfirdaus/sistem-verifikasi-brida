@@ -5,16 +5,21 @@ namespace App\Services;
 use App\Models\DokumenEviden;
 use App\Models\HasilEkstraksi;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Symfony\Component\Process\Process;
 
 /**
  * Tahap 2 screening: ekstraksi LOKAL isi satu berkas eviden, sebelum ada data yang keluar.
  *
- * - PDF berlapis teks  -> scripts/ekstrak_dokumen/ekstrak.py: teks per halaman (disamarkan),
- *                         hitung baris tabel, sembunyikan tabel daftar nama, pilih halaman relevan.
- * - PDF hasil pindai   -> jalur berkas utuh (dikirim apa adanya ke Gemini, dicatat).
- * - Gambar (jpg/png)   -> jalur berkas utuh.
- * - Video / tautan     -> tidak diproses (Perlu Ditinjau Manual).
+ * - PDF berlapis teks -> scripts/ekstrak_dokumen/ekstrak.py: teks per halaman (disamarkan),
+ *                        hitung baris tabel, sembunyikan tabel daftar nama, pilih halaman relevan.
+ * - Gambar / PDF hasil pindai -> dipilah menurut kelompok slot (K-12), lihat olahPindaian():
+ *     A daftar nama    : OCR lokal judul saja + hitung baris dari garis tabel; berkas TIDAK dikirim.
+ *     B foto kegiatan  : wajah di-blur lokal, lalu dikirim.
+ *     C konten publik  : dikirim utuh.
+ *     D dokumen resmi  : OCR lokal + penyamaran, dikirim sebagai teks; bila OCR gagal ->
+ *                        Perlu Ditinjau Manual (atau dikirim utuh bila diizinkan di .env).
+ * - Video / tautan -> tidak diproses (Perlu Ditinjau Manual).
  *
  * Kelas ini TIDAK memanggil jaringan.
  */
@@ -40,25 +45,96 @@ class EkstraksiDokumenService
             return $this->hasil(HasilEkstraksi::JALUR_TIDAK, null, 'Berkas tidak ditemukan di penyimpanan.');
         }
 
-        if (in_array($mime, self::MIME_GAMBAR, true)) {
-            return $this->hasil(HasilEkstraksi::JALUR_BERKAS, null, null, $path);
-        }
+        $kelompok = self::kelompokSlot($dokumen->slot);
+        $gambar = in_array($mime, self::MIME_GAMBAR, true);
 
-        if ($mime !== 'application/pdf') {
+        if (! $gambar && $mime !== 'application/pdf') {
             return $this->hasil(HasilEkstraksi::JALUR_TIDAK, null, "Format {$mime} tidak didukung screening.");
         }
 
-        $data = $this->jalankanSkrip($path, $kataKunci);
-        if (! ($data['ok'] ?? false)) {
-            return $this->hasil(HasilEkstraksi::JALUR_TIDAK, null, 'Ekstraksi gagal: '.($data['galat'] ?? 'tanpa pesan'));
+        if (! $gambar) {
+            $data = $this->jalankanSkrip($path, $kataKunci);
+            if (! ($data['ok'] ?? false)) {
+                return $this->hasil(HasilEkstraksi::JALUR_TIDAK, null, 'Ekstraksi gagal: '.($data['galat'] ?? 'tanpa pesan'));
+            }
+            // PDF berlapis teks: tabel daftar nama sudah disembunyikan oleh ekstrak.py.
+            if (empty($data['terpindai'])) {
+                return $this->hasil(HasilEkstraksi::JALUR_TEKS, $data, null, $path, $kelompok);
+            }
         }
 
-        // PDF hasil pindai: teks tak layak -> kirim berkas utuh.
-        if (! empty($data['terpindai'])) {
-            return $this->hasil(HasilEkstraksi::JALUR_BERKAS, $data, null, $path);
+        // Gambar atau PDF hasil pindai: dipilah menurut kelompok (K-12).
+        return $this->olahPindaian($path, $gambar, $kelompok);
+    }
+
+    /**
+     * Kelompok privasi slot eviden (K-12):
+     *  A = daftar nama (tidak pernah dikirim), B = foto kegiatan (wajah di-blur),
+     *  C = konten publik (dikirim utuh), D = dokumen resmi (OCR lokal, kirim teks).
+     */
+    public static function kelompokSlot(?string $slot): string
+    {
+        $slot = strtolower((string) $slot);
+        foreach (['A', 'B', 'C'] as $k) {
+            foreach (config("screening.kelompok_slot.{$k}", []) as $pola) {
+                if ($slot !== '' && Str::is($pola, $slot)) {
+                    return $k;
+                }
+            }
         }
 
-        return $this->hasil(HasilEkstraksi::JALUR_TEKS, $data, null, $path);
+        return 'D';
+    }
+
+    protected function olahPindaian(string $path, bool $gambar, string $kelompok): array
+    {
+        // Pengaman: gambar/scan kelompok C atau D yang ternyata didominasi tabel
+        // diperlakukan sebagai daftar nama (A).
+        if (in_array($kelompok, ['C', 'D'], true)) {
+            $cek = $this->jalankanOlahGambar(['deteksi-tabel', $path]);
+            if (($cek['ok'] ?? false) && ! empty($cek['didominasi_tabel'])) {
+                $kelompok = 'A';
+            }
+        }
+
+        if ($kelompok === 'A') {
+            $data = $this->jalankanOlahGambar(['ocr', $path, '--mode', 'daftar']);
+            if (! ($data['ok'] ?? false)) {
+                return $this->hasil(HasilEkstraksi::JALUR_TIDAK, null, 'Daftar nama hasil scan tidak dapat diolah lokal: '.($data['galat'] ?? '-'), null, 'A');
+            }
+
+            return $this->hasil(HasilEkstraksi::JALUR_OCR, $data, null, $path, 'A');
+        }
+
+        if ($kelompok === 'B') {
+            if (! $gambar) {
+                // PDF foto: tidak di-blur per halaman; perlakukan sebagai dokumen (OCR lokal).
+                return $this->olahPindaian($path, false, 'D');
+            }
+            $keluar = $this->pathSementara($path, 'blur');
+            $blur = $this->jalankanOlahGambar(['blur', $path, $keluar]);
+            if (! ($blur['ok'] ?? false)) {
+                return $this->hasil(HasilEkstraksi::JALUR_TIDAK, null, 'Foto tidak dapat disamarkan: '.($blur['galat'] ?? '-'), null, 'B');
+            }
+
+            return $this->hasil(HasilEkstraksi::JALUR_BERKAS, ['wajah_disamarkan' => (int) ($blur['wajah_disamarkan'] ?? 0)], null, $keluar, 'B');
+        }
+
+        if ($kelompok === 'C') {
+            return $this->hasil(HasilEkstraksi::JALUR_BERKAS, null, null, $path, 'C');
+        }
+
+        // D: dokumen resmi hasil scan -> OCR lokal, disamarkan, dikirim sebagai teks.
+        $data = $this->jalankanOlahGambar(['ocr', $path, '--mode', 'dokumen']);
+        $layak = ($data['ok'] ?? false) && (float) ($data['skor_kualitas'] ?? 0) >= (float) config('screening.ocr_skor_minimal', 0.5);
+        if ($layak) {
+            return $this->hasil(HasilEkstraksi::JALUR_OCR, $data, null, $path, 'D');
+        }
+        if (config('screening.kirim_utuh_bila_ocr_gagal', false)) {
+            return $this->hasil(HasilEkstraksi::JALUR_BERKAS, $data['ok'] ?? false ? $data : null, null, $path, 'D');
+        }
+
+        return $this->hasil(HasilEkstraksi::JALUR_TIDAK, null, 'OCR lokal tidak dapat membaca dokumen: '.($data['galat'] ?? 'kualitas teks terlalu rendah'), null, 'D');
     }
 
     /**
@@ -125,7 +201,7 @@ class EkstraksiDokumenService
                 '--maks-halaman-baca', (string) config('screening.maks_halaman_baca', 300),
             ],
             null,
-            array_filter(['PYTHON_USER_SITE' => config('screening.python_user_site'), 'PYTHONIOENCODING' => 'utf-8'])
+            $this->envPython()
         );
         $proses->setTimeout((int) config('screening.ekstrak_timeout', 180));
 
@@ -158,8 +234,52 @@ class EkstraksiDokumenService
         return null;
     }
 
-    protected function hasil(string $jalur, ?array $data, ?string $galat, ?string $path = null): array
+    /**
+     * @return array{jalur: string, data: array|null, galat: string|null, path_berkas: string|null, kelompok: string|null}
+     */
+    protected function hasil(string $jalur, ?array $data, ?string $galat, ?string $path = null, ?string $kelompok = null): array
     {
-        return ['jalur' => $jalur, 'data' => $data, 'galat' => $galat, 'path_berkas' => $path];
+        return ['jalur' => $jalur, 'data' => $data, 'galat' => $galat, 'path_berkas' => $path, 'kelompok' => $kelompok];
+    }
+
+    protected function jalankanOlahGambar(array $argumen): array
+    {
+        $proses = new Process(
+            array_merge([config('screening.python_bin', 'python'), config('screening.skrip_olah_gambar')], $argumen),
+            null,
+            $this->envPython()
+        );
+        $proses->setTimeout((int) config('screening.ocr_timeout', 300));
+
+        try {
+            $proses->run();
+        } catch (\Throwable $e) {
+            return ['ok' => false, 'galat' => $e->getMessage()];
+        }
+
+        $json = json_decode($proses->getOutput(), true);
+
+        return is_array($json) ? $json : ['ok' => false, 'galat' => trim($proses->getErrorOutput()) ?: 'Keluaran skrip bukan JSON.'];
+    }
+
+    protected function envPython(): array
+    {
+        return array_filter([
+            'PYTHON_USER_SITE' => config('screening.python_user_site'),
+            'TESSERACT_BIN' => config('screening.tesseract_bin'),
+            'PYTHONIOENCODING' => 'utf-8',
+        ]);
+    }
+
+    /** Berkas sementara hasil olahan (mis. foto yang wajahnya di-blur), di luar folder eviden. */
+    protected function pathSementara(string $asal, string $akhiran): string
+    {
+        $dir = storage_path('app/private/screening_tmp');
+        if (! is_dir($dir)) {
+            mkdir($dir, 0775, true);
+        }
+        $ext = strtolower(pathinfo($asal, PATHINFO_EXTENSION)) ?: 'jpg';
+
+        return $dir.DIRECTORY_SEPARATOR.Str::uuid().'_'.$akhiran.'.'.$ext;
     }
 }
