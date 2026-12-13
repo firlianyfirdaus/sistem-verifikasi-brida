@@ -84,7 +84,11 @@ class ImporLaporanController extends Controller
         $scriptPath = base_path('scripts/impor_laporan/parse_laporan.py');
         $pdfPath = $this->disk()->path($path);
 
-        $process = new Process([config('impor_laporan.python_bin', 'python'), $scriptPath, $pdfPath]);
+        $process = new Process(
+            [config('impor_laporan.python_bin', 'python'), $scriptPath, $pdfPath],
+            null,
+            array_filter(['PYTHON_USER_SITE' => config('impor_laporan.python_user_site')])
+        );
         $process->setTimeout(config('impor_laporan.parser_timeout', 120));
 
         try {

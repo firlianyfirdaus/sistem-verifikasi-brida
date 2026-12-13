@@ -17,6 +17,8 @@ return [
 
     // --- Parser Python (pdfplumber) --------------------------------------
     'python_bin'           => env('IMPOR_PYTHON_BIN', 'python'),
+    // Jalur site-packages pengguna bila pdfplumber tak terlihat saat dipanggil dari PHP (Windows).
+    'python_user_site'     => env('PYTHON_USER_SITE'),
     'parser_script'        => base_path('scripts/impor_laporan/parse_laporan.py'),
     'parser_timeout'       => 90,        // detik
 

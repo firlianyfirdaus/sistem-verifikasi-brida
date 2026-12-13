@@ -31,25 +31,23 @@ import sys
 try:
     import pdfplumber
 except ImportError:
-    import site
+    # Saat dipanggil dari PHP (terutama di Windows) site-packages pengguna kadang tidak
+    # terlihat karena variabel APPDATA tidak ikut. Jalurnya bisa diberikan lewat
+    # env PYTHON_USER_SITE (diisi dari .env oleh Laravel), tanpa path yang di-hardcode.
     import os
-    user_site = site.getusersitepackages()
-    if user_site.startswith('~'):
-        user_site = os.path.expanduser(user_site)
-        if user_site.startswith('~'):
-            user_site = user_site.replace('~', 'C:\\Users\\LENOVO\\AppData\\Roaming')
-    if user_site not in sys.path:
-        sys.path.append(user_site)
-    
-    # Tambahan hardcode fallback jika expanduser gagal
-    fallback_path = 'C:\\Users\\LENOVO\\AppData\\Roaming\\Python\\Python313\\site-packages'
-    if fallback_path not in sys.path:
-        sys.path.append(fallback_path)
-        
+    import site
+    kandidat = [os.environ.get("PYTHON_USER_SITE")]
+    try:
+        kandidat.append(os.path.expanduser(site.getusersitepackages()))
+    except Exception:  # pragma: no cover
+        pass
+    for jalur in kandidat:
+        if jalur and not jalur.startswith("~") and jalur not in sys.path:
+            sys.path.append(jalur)
     try:
         import pdfplumber
     except ImportError:  # pragma: no cover
-        print(json.dumps({"ok": False, "galat": f"pdfplumber belum terpasang (sys.path: {sys.path})"}))
+        print(json.dumps({"ok": False, "galat": "pdfplumber belum terpasang (atur PYTHON_USER_SITE di .env)"}))
         sys.exit(2)
 
 NOMOR_RE = re.compile(r"^\d{1,2}\.?$")
