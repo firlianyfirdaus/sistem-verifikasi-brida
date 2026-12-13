@@ -231,6 +231,61 @@ def perintah_ocr(path, mode, maks):
 # Blur wajah
 # --------------------------------------------------------------------------
 
+def _iou(a, b):
+    ax0, ay0, aw, ah = a
+    bx0, by0, bw, bh = b
+    ix = max(0, min(ax0 + aw, bx0 + bw) - max(ax0, bx0))
+    iy = max(0, min(ay0 + ah, by0 + bh) - max(ay0, by0))
+    irisan = ix * iy
+    gabungan = aw * ah + bw * bh - irisan
+    return irisan / gabungan if gabungan else 0.0
+
+
+def deteksi_wajah(cv2, abu):
+    """Gabungan tiga detektor Haar dengan aturan konfirmasi.
+
+    Detektor 'frontalface_default' paling peka tetapi sering salah menganggap logo atau
+    tulisan sebagai wajah (teruji: logo di baju ikut ter-blur). Padahal tulisan spanduk
+    justru bukti yang perlu dibaca. Karena itu:
+      - deteksi 'alt2' (frontal) dan 'profileface' (samping, dua arah) langsung dipakai;
+      - deteksi 'default' hanya dipakai bila dikonfirmasi detektor lain (IoU >= 0.3).
+    Kotak yang saling tumpang-tindih digabung menjadi satu.
+    """
+    def muat(nama):
+        det = cv2.CascadeClassifier(os.path.join(cv2.data.haarcascades, nama))
+        return None if det.empty() else det
+
+    d_default = muat("haarcascade_frontalface_default.xml")
+    d_alt2 = muat("haarcascade_frontalface_alt2.xml")
+    d_profil = muat("haarcascade_profileface.xml")
+    if not (d_default and d_alt2 and d_profil):
+        return None
+
+    def jalankan(det, gambar):
+        return [tuple(int(v) for v in r) for r in det.detectMultiScale(gambar, scaleFactor=1.1, minNeighbors=5, minSize=(24, 24))]
+
+    lebar = abu.shape[1]
+    alt2 = jalankan(d_alt2, abu)
+    profil = jalankan(d_profil, abu) + [
+        (lebar - x - w, y, w, h) for (x, y, w, h) in jalankan(d_profil, cv2.flip(abu, 1))
+    ]
+    pasti = alt2 + profil
+    default = [k for k in jalankan(d_default, abu) if any(_iou(k, p) >= 0.3 for p in pasti)]
+
+    # Gabungkan kotak yang tumpang-tindih (wajah yang sama dari beberapa detektor).
+    hasil = []
+    for k in pasti + default:
+        for i, h in enumerate(hasil):
+            if _iou(k, h) >= 0.3:
+                x0, y0 = min(k[0], h[0]), min(k[1], h[1])
+                x1, y1 = max(k[0] + k[2], h[0] + h[2]), max(k[1] + k[3], h[1] + h[3])
+                hasil[i] = (x0, y0, x1 - x0, y1 - y0)
+                break
+        else:
+            hasil.append(k)
+    return hasil
+
+
 def perintah_blur(masuk, keluar):
     cv2 = _cv2()
     import numpy as np
@@ -239,18 +294,9 @@ def perintah_blur(masuk, keluar):
     if img is None:
         return {"ok": False, "galat": "gambar tidak dapat dibaca"}
     abu = cv2.equalizeHist(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY))
-    kotak = []
-    for nama in ("haarcascade_frontalface_default.xml", "haarcascade_profileface.xml"):
-        det = cv2.CascadeClassifier(os.path.join(cv2.data.haarcascades, nama))
-        if det.empty():
-            return {"ok": False, "galat": f"detektor wajah {nama} tidak ada (pakai opencv-python <5)"}
-        for (x, y, w, h) in det.detectMultiScale(abu, scaleFactor=1.1, minNeighbors=5, minSize=(24, 24)):
-            kotak.append((int(x), int(y), int(w), int(h)))
-        if "profile" in nama:  # profil menghadap ke arah lain
-            balik = cv2.flip(abu, 1)
-            lebar = abu.shape[1]
-            for (x, y, w, h) in det.detectMultiScale(balik, scaleFactor=1.1, minNeighbors=5, minSize=(24, 24)):
-                kotak.append((int(lebar - x - w), int(y), int(w), int(h)))
+    kotak = deteksi_wajah(cv2, abu)
+    if kotak is None:
+        return {"ok": False, "galat": "detektor wajah tidak ada (pakai opencv-python <5)"}
 
     for (x, y, w, h) in kotak:
         # perluas 20% supaya rambut/dagu ikut tersamar
