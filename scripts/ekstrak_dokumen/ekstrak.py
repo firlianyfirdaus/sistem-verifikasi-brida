@@ -153,6 +153,17 @@ def ringkas_tabel(rows):
     return kolom, n, ada_judul
 
 
+def _nomor_urut(rows):
+    """Nomor urut (kolom pertama) baris data pertama dan terakhir, atau (None, None)."""
+    angka = []
+    for baris in rows:
+        sel = _bersih(baris[0]) if baris else ""
+        m = re.fullmatch(r"(\d{1,4})\.?", sel)
+        if m:
+            angka.append(int(m.group(1)))
+    return (angka[0], angka[-1]) if angka else (None, None)
+
+
 def _daftar_nama(kolom):
     return any(k.lower().startswith("nama") for k in kolom)
 
@@ -219,6 +230,7 @@ def ekstrak(path, kata_kunci, maks_kirim, maks_baca):
                     continue
                 kolom, n, ada_judul = ringkas_tabel(rows)
                 lebar = max((len(r) for r in rows if r), default=0)
+                nomor_awal, nomor_akhir = _nomor_urut(rows)
                 sebelumnya = tabel_out[-1] if tabel_out else None
                 # Tabel lanjutan dari halaman sebelumnya: lebar kolom sama, halaman berurutan.
                 lanjutan = (
@@ -227,9 +239,23 @@ def ekstrak(path, kata_kunci, maks_kirim, maks_baca):
                     and sebelumnya["_lebar"] == lebar
                     and (not ada_judul or kolom == sebelumnya["kolom"])
                 )
+                # Lanjutan daftar nama tanpa judul: di halaman sebelumnya mungkin ada tabel lain
+                # setelah daftar nama, dan jumlah kolom bisa berbeda. Dikenali dari nomor urut
+                # yang melanjutkan nomor terakhir daftar nama (mis. 14 -> 15).
+                if not lanjutan and not ada_judul and nomor_awal is not None:
+                    for calon in reversed(tabel_out):
+                        if calon["halaman_akhir"] < no - 1:
+                            break
+                        if (calon["daftar_nama"] and calon["halaman_akhir"] == no - 1
+                                and calon.get("_nomor_akhir") is not None
+                                and nomor_awal == calon["_nomor_akhir"] + 1):
+                            sebelumnya, lanjutan = calon, True
+                            break
                 if lanjutan:
                     sebelumnya["halaman_akhir"] = no
                     sebelumnya["baris_terisi"] += n
+                    if nomor_akhir is not None:
+                        sebelumnya["_nomor_akhir"] = nomor_akhir
                     entri = sebelumnya
                 else:
                     entri = {
@@ -239,6 +265,7 @@ def ekstrak(path, kata_kunci, maks_kirim, maks_baca):
                         "kolom": kolom,
                         "daftar_nama": _daftar_nama(kolom),
                         "_lebar": lebar,
+                        "_nomor_akhir": nomor_akhir,
                     }
                     tabel_out.append(entri)
                 if entri["daftar_nama"]:
@@ -271,6 +298,7 @@ def ekstrak(path, kata_kunci, maks_kirim, maks_baca):
     dibaca = len(halaman_out)
     for e in tabel_out:
         e.pop("_lebar", None)
+        e.pop("_nomor_akhir", None)
         e["kolom"] = [samarkan(k, {"nik": 0, "nip": 0, "telp": 0, "email": 0}) for k in e["kolom"]]
 
     # Ringkasan jumlah baris akhir per tabel daftar nama (ditambahkan ke halaman awalnya).

@@ -7,6 +7,7 @@ use App\Models\HasilScreening;
 use App\Models\Inovasi;
 use App\Models\KlaimIndikator;
 use App\Services\PenilaianBintangService;
+use App\Services\ScreeningDokumenService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Concerns\MembuatDataScreening;
@@ -128,6 +129,34 @@ class PenilaianBintangTest extends TestCase
 
         $this->assertSame(3, $h->bintang_sistem);
         $this->assertSame('peringatan', collect($h->aturan)->firstWhere('kode', 'nama_inovasi')['hasil']);
+    }
+
+    public function test_nama_ditemukan_sistem_di_teks_walau_ai_menjawab_tidak(): void
+    {
+        // Kasus nyata: lampiran SK memuat "Nama Inovasi : Genting (Agen Anti-Bullying)",
+        // tetapi hasil AI lama menandai nama_inovasi_ditemukan = false.
+        $klaim = $this->klaim(6, 3, [$this->fi(['jumlah_unsur_aktor' => '6'], ['nama_inovasi_ditemukan' => false])]);
+        $klaim->dokumenEvidens->first()->ekstraksiTerbaru->update([
+            'halaman_teks' => [['halaman' => 2, 'teks' => 'Nama Inovasi : Genting (Agen Anti-Bullying)']],
+        ]);
+
+        $h = $this->nilai($klaim->fresh());
+
+        $this->assertSame(3, $h->bintang_sistem);
+        $nama = collect($h->aturan)->firstWhere('kode', 'nama_inovasi');
+        $this->assertSame('lulus', $nama['hasil']);
+        $this->assertStringContainsString('pencarian teks sistem', $nama['catatan']);
+    }
+
+    public function test_nama_pokok_tidak_cocok_dengan_kata_yang_lebih_panjang(): void
+    {
+        // "Genting" tidak boleh cocok dengan "Gentingan" (pencarian per kata utuh).
+        $klaim = $this->klaim(6, 3, [$this->fi(['jumlah_unsur_aktor' => '6'], ['nama_inovasi_ditemukan' => false])]);
+        $klaim->dokumenEvidens->first()->ekstraksiTerbaru->update([
+            'halaman_teks' => [['halaman' => 1, 'teks' => 'Kelurahan Gentingan, kegiatan rutin']],
+        ]);
+
+        $this->assertSame(HasilScreening::TIDAK_SESUAI, $this->nilai($klaim->fresh())->status_screening);
     }
 
     public function test_indikator_20_selalu_manual(): void
@@ -408,6 +437,39 @@ class PenilaianBintangTest extends TestCase
     }
 
     /* ---------------- perintah ---------------- */
+
+    public function test_perintah_ulang_memproses_hasil_prompt_lama_dan_yang_belum_diekstrak(): void
+    {
+        config(['screening.gemini.versi_prompt' => 'v2']);
+        $lama = $this->klaim(18, 3, [$this->fi(['persen_selesai' => '100'])]);
+        $lama->dokumenEvidens->first()->ekstraksiTerbaru->update(['versi_prompt' => 'v1']);
+        $baru = $this->klaim(7, 2, [$this->fi(['jenis_penetapan_pelaksana' => 'sk_kepala_perangkat_daerah'])]);
+        $baru->dokumenEvidens->first()->ekstraksiTerbaru->update(['versi_prompt' => 'v2']);
+        $belum = $this->buatDokumenScreening($baru, 'eviden/belum.pdf');
+
+        $diproses = [];
+        $this->mock(ScreeningDokumenService::class, function ($m) use (&$diproses) {
+            $m->shouldReceive('proses')->andReturnUsing(function ($d) use (&$diproses) {
+                $diproses[] = $d->id;
+
+                return new HasilEkstraksi;
+            });
+        });
+
+        $this->artisan('screening:nilai', ['--inovasi' => $this->inovasi->id, '--ulang' => true])->assertSuccessful();
+
+        sort($diproses);
+        $this->assertSame([$lama->dokumenEvidens->first()->id, $belum->id], $diproses);
+    }
+
+    public function test_perintah_ekstrak_tidak_mengulang_hasil_prompt_lama(): void
+    {
+        $klaim = $this->klaim(18, 3, [$this->fi(['persen_selesai' => '100'])]);
+        $klaim->dokumenEvidens->first()->ekstraksiTerbaru->update(['versi_prompt' => 'v1']);
+        $this->mock(ScreeningDokumenService::class, fn ($m) => $m->shouldNotReceive('proses'));
+
+        $this->artisan('screening:nilai', ['klaim' => $klaim->id, '--ekstrak' => true])->assertSuccessful();
+    }
 
     public function test_perintah_nilai_per_inovasi(): void
     {

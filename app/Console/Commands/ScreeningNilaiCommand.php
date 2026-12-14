@@ -11,10 +11,12 @@ use Illuminate\Console\Command;
 /**
  * Menjalankan penilaian bintang (Tahap 4) untuk satu klaim atau semua klaim satu inovasi.
  * Dengan --ekstrak, dokumen yang belum punya hasil ekstraksi berhasil diproses dulu (memakai kuota Gemini).
+ * Dengan --ulang, dokumen yang hasil terakhirnya memakai versi prompt lama juga diproses ulang.
+ * Bila batas laju Gemini tercapai, perintah menunggu lalu melanjutkan (maks. 5 kali per dokumen).
  */
 class ScreeningNilaiCommand extends Command
 {
-    protected $signature = 'screening:nilai {klaim? : id klaim} {--inovasi= : id inovasi (semua klaimnya)} {--ekstrak : ekstrak dulu dokumen yang belum berhasil}';
+    protected $signature = 'screening:nilai {klaim? : id klaim} {--inovasi= : id inovasi (semua klaimnya)} {--ekstrak : ekstrak dulu dokumen yang belum berhasil} {--ulang : seperti --ekstrak, ditambah dokumen yang hasilnya memakai versi prompt lama}';
 
     protected $description = 'Hitung bintang sistem per klaim berdasarkan aturan Indikator IID 2026';
 
@@ -42,20 +44,29 @@ class ScreeningNilaiCommand extends Command
         $totalKlaim = 0;
         $totalSistem = 0;
         foreach ($klaims as $klaim) {
-            if ($this->option('ekstrak')) {
+            if ($this->option('ekstrak') || $this->option('ulang')) {
                 foreach ($klaim->dokumenEvidens as $dokumen) {
-                    if ($dokumen->ekstraksiTerbaru?->berhasil()) {
+                    if (! $this->perluDiproses($dokumen)) {
                         continue;
                     }
-                    try {
-                        $screening->proses($dokumen);
-                    } catch (GeminiSementaraException $e) {
-                        $this->warn("Batas Gemini tercapai, tunggu {$e->tungguDetik} detik lalu jalankan lagi.");
+                    $this->line("  memproses dokumen {$dokumen->id} (indikator {$klaim->indikator->nomor_urut})");
+                    for ($coba = 1; ; $coba++) {
+                        try {
+                            $screening->proses($dokumen);
+                            break;
+                        } catch (GeminiSementaraException $e) {
+                            if ($coba >= 5) {
+                                $this->warn('Batas Gemini masih tercapai; jalankan lagi nanti.');
 
-                        return self::FAILURE;
+                                return self::FAILURE;
+                            }
+                            $tunggu = max(5, min(120, $e->tungguDetik));
+                            $this->line("  batas Gemini tercapai, menunggu {$tunggu} detik...");
+                            sleep($tunggu);
+                        }
                     }
                 }
-                $klaim->unsetRelation('dokumenEvidens');
+                $klaim->load('dokumenEvidens.ekstraksiTerbaru');
             }
 
             $hasil = $penilai->nilai($klaim);
@@ -76,5 +87,15 @@ class ScreeningNilaiCommand extends Command
         $this->line('Hasil disimpan di hasil_screenings; keputusan akhir tetap pada verifikator.');
 
         return self::SUCCESS;
+    }
+
+    protected function perluDiproses($dokumen): bool
+    {
+        $e = $dokumen->ekstraksiTerbaru;
+        if (! $e?->berhasil()) {
+            return true;
+        }
+
+        return $this->option('ulang') && $e->versi_prompt !== config('screening.gemini.versi_prompt');
     }
 }

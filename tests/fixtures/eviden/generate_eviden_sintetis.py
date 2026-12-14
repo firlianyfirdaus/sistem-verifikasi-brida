@@ -58,6 +58,37 @@ def sk_tim():
     return path
 
 
+def sk_tim_lanjutan():
+    """Seperti SK tim nyata: tabel nama hal. 2 diikuti tabel kecil lain, lalu lanjutan
+    tanpa judul di hal. 3 dengan jumlah kolom berbeda (nomor melanjutkan 15, 16, ...)."""
+    path = os.path.join(DIR, "sk_tim_lanjutan_sintetis.pdf")
+    doc = SimpleDocTemplate(path, pagesize=A4)
+    st = getSampleStyleSheet()
+    grid = TableStyle([("GRID", (0, 0), (-1, -1), 0.5, colors.black)])
+    el = [
+        Paragraph("KEPUTUSAN KEPALA DINAS PENDIDIKAN KOTA CONTOH", st["Heading3"]),
+        Paragraph("TENTANG PEMBENTUKAN TIM INOVASI LANJUTAN SINTETIS TAHUN 2026", st["Normal"]),
+        PageBreak(),
+        Paragraph("Lampiran I. Nama Inovasi: Lanjutan Sintetis", st["Normal"]),
+    ]
+    rows = [["No", "Nama Pelaksana", "Jabatan", "Jabatan Dalam TIM", "Unsur"]]
+    rows += [[str(i), f"Pelaksana Lanjutan {i}", "Guru", "Anggota", "Pemerintah"] for i in range(1, 15)]
+    t = Table(rows, colWidths=[30, 150, 90, 110, 90])
+    t.setStyle(grid)
+    el += [t, Spacer(1, 10)]
+    for kecil in ([["Pengarah", "Kepala Dinas"]], [["Pembina", "Kepala Bidang"], ["Sekretaris", "Kasubag"]]):
+        k = Table(kecil, colWidths=[120, 200])
+        k.setStyle(grid)
+        el += [k, Spacer(1, 6)]
+    el.append(PageBreak())
+    lanjut = [[str(i), f"Pelaksana Lanjutan {i}", "Guru", "Anggota"] for i in range(15, 34)]
+    t2 = Table(lanjut, colWidths=[30, 200, 120, 120])
+    t2.setStyle(grid)
+    el += [t2, Paragraph("Ditetapkan di Kota Contoh, 5 Agustus 2026", st["Normal"])]
+    doc.build(el)
+    return path
+
+
 def rkpd_panjang():
     path = os.path.join(DIR, "rkpd_panjang_sintetis.pdf")
     c = canvas.Canvas(path, pagesize=A4)
@@ -167,5 +198,5 @@ def foto_kegiatan():
 
 
 if __name__ == "__main__":
-    for f in (sk_tim, rkpd_panjang, pindaian, scan_daftar_hadir, scan_sk, foto_kegiatan):
+    for f in (sk_tim, sk_tim_lanjutan, rkpd_panjang, pindaian, scan_daftar_hadir, scan_sk, foto_kegiatan):
         print(f())

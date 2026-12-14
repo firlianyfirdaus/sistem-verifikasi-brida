@@ -3,6 +3,7 @@
 namespace Tests\Feature\Screening;
 
 use App\Models\HasilEkstraksi;
+use App\Models\KlaimIndikator;
 use App\Services\EkstraksiDokumenService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Process;
@@ -34,7 +35,7 @@ class EkstraksiDokumenTest extends TestCase
         return $path;
     }
 
-    protected ?\App\Models\KlaimIndikator $klaim = null;
+    protected ?KlaimIndikator $klaim = null;
 
     protected function dokumen(string $path, string $mime = 'application/pdf')
     {
@@ -77,6 +78,23 @@ class EkstraksiDokumenTest extends TestCase
         $this->assertStringContainsString('KEPUTUSAN KEPALA DINAS PENDIDIKAN', $teks);
         $this->assertStringContainsString('45 baris terisi', $teks);
         $this->assertStringContainsString('=== HALAMAN 1 ===', $teks);
+    }
+
+    public function test_lanjutan_daftar_nama_tanpa_judul_ikut_disembunyikan(): void
+    {
+        // Pola SK tim nyata: tabel nama hal. 2, tabel kecil lain sesudahnya, lalu lanjutan
+        // tanpa judul di hal. 3 dengan jumlah kolom berbeda (nomor 15 melanjutkan 14).
+        $dok = $this->dokumen($this->simpan('sk_tim_lanjutan_sintetis.pdf'));
+
+        $hasil = app(EkstraksiDokumenService::class)->ekstrak($dok, ['Lanjutan Sintetis']);
+        $data = $hasil['data'];
+        $teks = app(EkstraksiDokumenService::class)->teksUntukAi($data);
+
+        $this->assertSame(33, EkstraksiDokumenService::barisDaftarNama($data['tabel']));
+        $this->assertStringNotContainsString('Pelaksana Lanjutan 3', $teks);
+        $this->assertStringNotContainsString('Pelaksana Lanjutan 20', $teks, 'lanjutan daftar nama di hal. 3 tidak boleh dikirim');
+        $this->assertStringContainsString('Pembina Kepala Bidang', $teks, 'tabel lain yang bukan daftar nama tetap dikirim');
+        $this->assertStringContainsString('33 baris terisi', $teks);
     }
 
     public function test_dokumen_panjang_hanya_mengirim_halaman_relevan(): void

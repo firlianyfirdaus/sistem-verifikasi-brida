@@ -22,6 +22,9 @@ class PenilaianBintangService
 
     protected array $kutipan = [];
 
+    /** @var array<int, string> varian nama inovasi yang dinormalkan, untuk pencarian teks sistem */
+    protected array $varianNama = [];
+
     public function nilai(KlaimIndikator $klaim): HasilScreening
     {
         $mulai = microtime(true);
@@ -78,6 +81,7 @@ class PenilaianBintangService
             return $simpan(null, HasilScreening::PERLU_TINJAU_MANUAL, 'Tidak ada dokumen yang dapat diperiksa otomatis.');
         }
 
+        $this->varianNama = $this->varianNamaInovasi($klaim);
         $fakta = $berhasil->map(fn ($d) => $this->faktaDokumen($d))->values();
         foreach ($fakta as $f) {
             foreach (array_slice($f['kutipan'], 0, 2) as $k) {
@@ -89,7 +93,9 @@ class PenilaianBintangService
         $namaAda = $fakta->contains(fn ($f) => $f['nama_ditemukan'] === true);
         $namaWajib = in_array($nomor, config('screening_aturan.nama_wajib', []), true);
         if ($namaAda) {
-            $this->catat('nama_inovasi', 'Nama inovasi tertulis di bukti', 'lulus');
+            $olehSistem = ! $fakta->contains(fn ($f) => $f['nama_oleh_ai'] === true);
+            $this->catat('nama_inovasi', 'Nama inovasi tertulis di bukti', 'lulus',
+                $olehSistem ? 'Ditemukan oleh pencarian teks sistem (AI tidak menandainya).' : null);
         } elseif ($namaWajib) {
             $this->catat('nama_inovasi', 'Nama inovasi tertulis di bukti', 'gagal', 'Nama inovasi tidak ditemukan di dokumen mana pun.');
 
@@ -429,6 +435,48 @@ class PenilaianBintangService
         return [$tahun, $catatan];
     }
 
+    /**
+     * Varian nama inovasi: nama di sistem, nama di laporan BSKDN, dan bagian pokoknya
+     * (sebelum tanda kurung, mis. "Genting (Agen Anti-Bullying)" -> "Genting").
+     */
+    protected function varianNamaInovasi(KlaimIndikator $klaim): array
+    {
+        $nama = [$klaim->inovasi->nama_inovasi];
+        $nama[] = ImporLaporan::where('id_inovasi', $klaim->id_inovasi)->whereNotNull('nama_inovasi_laporan')->latest('id')->value('nama_inovasi_laporan');
+
+        $hasil = [];
+        foreach (array_filter($nama) as $n) {
+            $hasil[] = $this->normalTeks($n);
+            $hasil[] = $this->normalTeks(preg_replace('/\s*[(\[].*$/u', '', $n));
+            if (preg_match('/[(\[]([^)\]]+)[)\]]/u', $n, $m)) {
+                $hasil[] = $this->normalTeks($m[1]);
+            }
+        }
+
+        return array_values(array_unique(array_filter($hasil, fn ($v) => mb_strlen($v) >= 4)));
+    }
+
+    /** Pencarian nama inovasi oleh sistem di teks yang sudah diekstrak (tanpa AI). */
+    protected function namaAdaDiTeks(mixed $halamanTeks): bool
+    {
+        if (! $this->varianNama || ! is_array($halamanTeks)) {
+            return false;
+        }
+        $teks = ' '.$this->normalTeks(implode(' ', array_column($halamanTeks, 'teks'))).' ';
+        foreach ($this->varianNama as $v) {
+            if (str_contains($teks, ' '.$v.' ')) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    protected function normalTeks(?string $s): string
+    {
+        return trim(preg_replace('/[^\p{L}\p{N}]+/u', ' ', mb_strtolower((string) $s)));
+    }
+
     protected function cekRentang(int $nomor, Collection $fakta, int $t0, ?int $tahunMulai, ?string $catatanMulai): void
     {
         $jenis = config("screening_aturan.rentang.{$nomor}");
@@ -473,7 +521,8 @@ class PenilaianBintangService
             'jenis' => $f['jenis_dokumen'] ?? null,
             'tahun' => isset($f['tahun_dokumen']) ? (int) $f['tahun_dokumen'] ?: null : null,
             'tingkat' => $f['penetap_tingkat'] ?? null,
-            'nama_ditemukan' => $f['nama_inovasi_ditemukan'] ?? null,
+            'nama_ditemukan' => ($f['nama_inovasi_ditemukan'] ?? null) === true || $this->namaAdaDiTeks($e->halaman_teks),
+            'nama_oleh_ai' => $f['nama_inovasi_ditemukan'] ?? null,
             'fi' => array_map(fn ($v) => is_string($v) ? trim($v) : $v, $f['fakta_indikator'] ?? []),
             'sistem' => $f['sistem'] ?? [],
             'kutipan' => array_values(array_filter($f['kutipan'] ?? [], fn ($k) => ($k['terverifikasi'] ?? true) !== false)),
