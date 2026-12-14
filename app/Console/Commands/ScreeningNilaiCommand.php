@@ -1,0 +1,80 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Exceptions\GeminiSementaraException;
+use App\Models\KlaimIndikator;
+use App\Services\PenilaianBintangService;
+use App\Services\ScreeningDokumenService;
+use Illuminate\Console\Command;
+
+/**
+ * Menjalankan penilaian bintang (Tahap 4) untuk satu klaim atau semua klaim satu inovasi.
+ * Dengan --ekstrak, dokumen yang belum punya hasil ekstraksi berhasil diproses dulu (memakai kuota Gemini).
+ */
+class ScreeningNilaiCommand extends Command
+{
+    protected $signature = 'screening:nilai {klaim? : id klaim} {--inovasi= : id inovasi (semua klaimnya)} {--ekstrak : ekstrak dulu dokumen yang belum berhasil}';
+
+    protected $description = 'Hitung bintang sistem per klaim berdasarkan aturan Indikator IID 2026';
+
+    public function handle(PenilaianBintangService $penilai, ScreeningDokumenService $screening): int
+    {
+        $query = KlaimIndikator::with('indikator', 'parameter', 'dokumenEvidens.ekstraksiTerbaru');
+        if ($this->argument('klaim')) {
+            $query->whereKey($this->argument('klaim'));
+        } elseif ($this->option('inovasi')) {
+            $query->where('id_inovasi', $this->option('inovasi'));
+        } else {
+            $this->error('Isi id klaim atau --inovasi=ID.');
+
+            return self::INVALID;
+        }
+
+        $klaims = $query->get()->sortBy(fn ($k) => $k->indikator->nomor_urut);
+        if ($klaims->isEmpty()) {
+            $this->error('Klaim tidak ditemukan.');
+
+            return self::FAILURE;
+        }
+
+        $baris = [];
+        $totalKlaim = 0;
+        $totalSistem = 0;
+        foreach ($klaims as $klaim) {
+            if ($this->option('ekstrak')) {
+                foreach ($klaim->dokumenEvidens as $dokumen) {
+                    if ($dokumen->ekstraksiTerbaru?->berhasil()) {
+                        continue;
+                    }
+                    try {
+                        $screening->proses($dokumen);
+                    } catch (GeminiSementaraException $e) {
+                        $this->warn("Batas Gemini tercapai, tunggu {$e->tungguDetik} detik lalu jalankan lagi.");
+
+                        return self::FAILURE;
+                    }
+                }
+                $klaim->unsetRelation('dokumenEvidens');
+            }
+
+            $hasil = $penilai->nilai($klaim);
+            $totalKlaim += (float) $hasil->poin_klaim;
+            $totalSistem += (float) $hasil->poin_sistem;
+            $baris[] = [
+                $klaim->indikator->nomor_urut,
+                mb_strimwidth($klaim->indikator->nama, 0, 34, '…'),
+                $hasil->bintang_klaim ?? '-',
+                $hasil->bintang_sistem ?? '-',
+                $hasil->labelStatus(),
+                mb_strimwidth($hasil->alasan, 0, 70, '…'),
+            ];
+        }
+
+        $this->table(['No', 'Indikator', 'Klaim', 'Sistem', 'Status', 'Alasan'], $baris);
+        $this->line("Total poin klaim: {$totalKlaim} | Total poin sistem (yang dapat dinilai): {$totalSistem}");
+        $this->line('Hasil disimpan di hasil_screenings; keputusan akhir tetap pada verifikator.');
+
+        return self::SUCCESS;
+    }
+}

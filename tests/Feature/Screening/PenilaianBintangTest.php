@@ -1,0 +1,423 @@
+<?php
+
+namespace Tests\Feature\Screening;
+
+use App\Models\HasilEkstraksi;
+use App\Models\HasilScreening;
+use App\Models\Inovasi;
+use App\Models\KlaimIndikator;
+use App\Services\PenilaianBintangService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Concerns\MembuatDataScreening;
+use Tests\TestCase;
+
+class PenilaianBintangTest extends TestCase
+{
+    use MembuatDataScreening;
+    use RefreshDatabase;
+
+    /** Bobot dan sifat wajib sesuai dokumen IID 2026. */
+    private const INDIKATOR = [
+        1 => ['Regulasi Inovasi Daerah', 3, true], 2 => ['Ketersediaan SDM', 1, false], 3 => ['Dukungan Anggaran', 2, true],
+        4 => ['Bimtek Inovasi', 2, false], 5 => ['Integrasi RKPD', 2, false], 6 => ['Keterlibatan Aktor', 1, false],
+        7 => ['Pelaksana Inovasi', 1, false], 8 => ['Jejaring Inovasi', 2, true], 9 => ['Sosialisasi', 1, false],
+        10 => ['Pedoman Teknis', 1, false], 11 => ['Kemudahan Informasi', 1, false], 12 => ['Kemudahan Proses', 1, false],
+        13 => ['Layanan Terintegrasi', 1, false], 14 => ['Replikasi', 2, false], 15 => ['Alat Kerja', 1, false],
+        16 => ['Kemanfaatan Inovasi', 4, true], 17 => ['Kecepatan Penciptaan', 1, false], 18 => ['Penyelesaian Pengaduan', 2, false],
+        19 => ['Monitoring dan Evaluasi', 1, false], 20 => ['Kualitas Inovasi', 5, true],
+    ];
+
+    private Inovasi $inovasi;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->inovasi = $this->buatInovasiScreening();
+    }
+
+    private function klaim(int $nomor, ?int $bintangKlaim, array $daftarFakta, ?string $varian = null): KlaimIndikator
+    {
+        [$nama, $bobot, $wajib] = self::INDIKATOR[$nomor];
+        [$indikator, $parameter] = $this->buatIndikatorScreening($nomor, $nama, $bobot, $wajib);
+        $klaim = $this->buatKlaimScreening($this->inovasi, $indikator, $bintangKlaim ? $parameter[$bintangKlaim] : null);
+        if ($varian) {
+            $klaim->update(['varian_dipilih' => $varian]);
+        }
+
+        foreach ($daftarFakta as $i => $fakta) {
+            $dokumen = $this->buatDokumenScreening($klaim, "eviden/{$nomor}_{$i}.pdf");
+            if ($fakta === null) {
+                HasilEkstraksi::create(['id_dokumen' => $dokumen->id, 'jalur' => HasilEkstraksi::JALUR_TEKS, 'status' => HasilEkstraksi::STATUS_GAGAL_AI]);
+
+                continue;
+            }
+            HasilEkstraksi::create([
+                'id_dokumen' => $dokumen->id,
+                'jalur' => HasilEkstraksi::JALUR_TEKS,
+                'status' => HasilEkstraksi::STATUS_SELESAI,
+                'versi_model' => 'gemini-3.1-flash-lite',
+                'fakta' => $fakta + [
+                    'jenis_dokumen' => 'lainnya',
+                    'nama_inovasi_ditemukan' => true,
+                    'fakta_indikator' => [],
+                    'kutipan' => [['fakta' => 'contoh', 'teks' => 'kutipan', 'halaman' => 1, 'terverifikasi' => true]],
+                ],
+            ]);
+        }
+
+        return $klaim->fresh();
+    }
+
+    private function nilai(KlaimIndikator $klaim): HasilScreening
+    {
+        return app(PenilaianBintangService::class)->nilai($klaim);
+    }
+
+    private function fi(array $fakta, array $lain = []): array
+    {
+        return ['fakta_indikator' => $fakta] + $lain;
+    }
+
+    /* ---------------- status umum ---------------- */
+
+    public function test_cocok_dan_poin_dihitung_dari_bobot(): void
+    {
+        $h = $this->nilai($this->klaim(1, 2, [$this->fi(['jenis_regulasi' => 'sk_kepala_daerah'], ['tahun_dokumen' => 2025])]));
+
+        $this->assertSame(HasilScreening::COCOK, $h->status_screening);
+        $this->assertSame(2, $h->bintang_sistem);
+        $this->assertSame(6.0, $h->poin_sistem);
+        $this->assertSame(6.0, $h->poin_klaim);
+        $this->assertSame('IID-2026', $h->versi_aturan);
+    }
+
+    public function test_tidak_cocok_mengusulkan_bintang(): void
+    {
+        $h = $this->nilai($this->klaim(1, 3, [$this->fi(['jenis_regulasi' => 'sk_kepala_perangkat_daerah'])]));
+
+        $this->assertSame(HasilScreening::TIDAK_COCOK, $h->status_screening);
+        $this->assertSame(1, $h->bintang_sistem);
+        $this->assertStringContainsString('Klaim 3 bintang, sistem mengusulkan 1 bintang', $h->alasan);
+    }
+
+    public function test_indikator_wajib_tanpa_bukti_sah_tidak_sesuai_ketentuan(): void
+    {
+        $h = $this->nilai($this->klaim(1, 3, [$this->fi(['jenis_regulasi' => 'lainnya'])]));
+        $this->assertSame(HasilScreening::TIDAK_SESUAI_KETENTUAN, $h->status_screening);
+        $this->assertNull($h->poin_sistem);
+    }
+
+    public function test_indikator_tidak_wajib_tanpa_bukti_sah_tidak_sesuai(): void
+    {
+        $h = $this->nilai($this->klaim(9, 2, [$this->fi(['jenis_media_sosialisasi' => 'media_sosial', 'nama_inovasi_terlihat' => 'tidak'], ['nama_inovasi_ditemukan' => false])]));
+        $this->assertSame(HasilScreening::TIDAK_SESUAI, $h->status_screening);
+    }
+
+    public function test_nama_inovasi_tidak_ditemukan_menggagalkan_indikator_dokumen(): void
+    {
+        $h = $this->nilai($this->klaim(8, 3, [$this->fi(['jumlah_perangkat_daerah' => '6'], ['nama_inovasi_ditemukan' => false])]));
+
+        $this->assertSame(HasilScreening::TIDAK_SESUAI_KETENTUAN, $h->status_screening);
+        $this->assertSame('gagal', collect($h->aturan)->firstWhere('kode', 'nama_inovasi')['hasil']);
+    }
+
+    public function test_nama_inovasi_tidak_terlihat_hanya_peringatan_untuk_tangkapan_layar(): void
+    {
+        $h = $this->nilai($this->klaim(15, 3, [$this->fi(['jenis_alat_kerja' => 'daring'], ['nama_inovasi_ditemukan' => false])]));
+
+        $this->assertSame(3, $h->bintang_sistem);
+        $this->assertSame('peringatan', collect($h->aturan)->firstWhere('kode', 'nama_inovasi')['hasil']);
+    }
+
+    public function test_indikator_20_selalu_manual(): void
+    {
+        $h = $this->nilai($this->klaim(20, 3, [$this->fi([])]));
+        $this->assertSame(HasilScreening::PERLU_TINJAU_MANUAL, $h->status_screening);
+        $this->assertNull($h->bintang_sistem);
+    }
+
+    public function test_semua_dokumen_gagal_perlu_tinjau_manual(): void
+    {
+        $h = $this->nilai($this->klaim(2, 2, [null, null]));
+
+        $this->assertSame(HasilScreening::PERLU_TINJAU_MANUAL, $h->status_screening);
+        $this->assertSame(2, $h->dokumen_gagal);
+    }
+
+    public function test_sebagian_dokumen_gagal_dicatat_di_alasan(): void
+    {
+        $h = $this->nilai($this->klaim(7, 2, [$this->fi(['jenis_penetapan_pelaksana' => 'sk_kepala_perangkat_daerah']), null]));
+
+        $this->assertSame(2, $h->bintang_sistem);
+        $this->assertSame(1, $h->dokumen_gagal);
+        $this->assertStringContainsString('1 dari 2 dokumen tidak dapat diperiksa', $h->alasan);
+    }
+
+    public function test_angka_tidak_terbaca_perlu_tinjau_manual(): void
+    {
+        $h = $this->nilai($this->klaim(12, 3, [$this->fi(['durasi_layanan_hari' => 'tidak disebutkan'])]));
+        $this->assertSame(HasilScreening::PERLU_TINJAU_MANUAL, $h->status_screening);
+    }
+
+    /* ---------------- batas angka per indikator ---------------- */
+
+    public static function batasAngka(): array
+    {
+        return [
+            'SDM 30 -> 2' => [2, ['jumlah_orang_tertulis' => '30 orang'], 2],
+            'SDM 31 -> 3' => [2, ['jumlah_orang_tertulis' => '31'], 3],
+            'SDM 10 -> 1' => [2, ['jumlah_orang_tertulis' => '10'], 1],
+            'SDM 11 -> 2' => [2, ['jumlah_orang_tertulis' => '11'], 2],
+            'Aktor 3 -> 1' => [6, ['jumlah_unsur_aktor' => '3'], 1],
+            'Aktor 4 -> 2' => [6, ['jumlah_unsur_aktor' => '4'], 2],
+            'Aktor 5 -> 2 (celah)' => [6, ['jumlah_unsur_aktor' => '5'], 2],
+            'Aktor 6 -> 3' => [6, ['jumlah_unsur_aktor' => '6'], 3],
+            'Aktor 2 -> gagal' => [6, ['jumlah_unsur_aktor' => '2'], null],
+            'Jejaring 2 -> 1' => [8, ['jumlah_perangkat_daerah' => '2'], 1],
+            'Jejaring 3 -> 2' => [8, ['jumlah_perangkat_daerah' => '3'], 2],
+            'Jejaring 4 -> 2' => [8, ['jumlah_perangkat_daerah' => '4'], 2],
+            'Jejaring 5 -> 3' => [8, ['jumlah_perangkat_daerah' => '5'], 3],
+            'Proses 1 hari -> 3' => [12, ['durasi_layanan_hari' => '1 hari'], 3],
+            'Proses 2 hari -> 2' => [12, ['durasi_layanan_hari' => '2'], 2],
+            'Proses 5 hari -> 2' => [12, ['durasi_layanan_hari' => '5'], 2],
+            'Proses 6 hari -> 1' => [12, ['durasi_layanan_hari' => '6'], 1],
+            'Kecepatan 4 bln -> 3' => [17, ['durasi_penciptaan_bulan' => '4'], 3],
+            'Kecepatan 5 bln -> 2' => [17, ['durasi_penciptaan_bulan' => '5'], 2],
+            'Kecepatan 8 bln -> 2' => [17, ['durasi_penciptaan_bulan' => '8'], 2],
+            'Kecepatan 9 bln -> 1' => [17, ['durasi_penciptaan_bulan' => '9'], 1],
+            'Kecepatan dari tanggal' => [17, ['tanggal_mulai_inisiatif' => '2025-01-01', 'tanggal_penerapan' => '2025-03-15'], 3],
+            'Pengaduan 86% -> 3' => [18, ['persen_selesai' => '86%'], 3],
+            'Pengaduan 85% -> 2' => [18, ['persen_selesai' => '85'], 2],
+            'Pengaduan 51% -> 2' => [18, ['persen_selesai' => '51'], 2],
+            'Pengaduan 50% -> 1' => [18, ['persen_selesai' => '50'], 1],
+            'Pengaduan dari jumlah' => [18, ['jumlah_pengaduan' => '5', 'jumlah_selesai' => '5'], 3],
+            'Pengaduan tidak ada -> 1' => [18, [], 1],
+        ];
+    }
+
+    #[DataProvider('batasAngka')]
+    public function test_batas_angka(int $nomor, array $fakta, ?int $harapan): void
+    {
+        $h = $this->nilai($this->klaim($nomor, 1, [$this->fi($fakta, ['tahun_dokumen' => 2026])]));
+        $this->assertSame($harapan, $h->bintang_sistem, $h->alasan);
+    }
+
+    public static function kemanfaatan(): array
+    {
+        return [
+            'orang 100 -> 1' => ['Jumlah Penerima Manfaat', ['jumlah_orang_tertulis' => '100'], 1],
+            'orang 101 -> 2' => ['Jumlah Penerima Manfaat', ['jumlah_orang_tertulis' => '101'], 2],
+            'orang 200 -> 2' => ['Jumlah Penerima Manfaat', ['jumlah_orang_tertulis' => '200'], 2],
+            'orang 201 -> 3' => ['Jumlah Penerima Manfaat', ['jumlah_orang_tertulis' => '201'], 3],
+            'orang ribuan bertitik' => ['Jumlah Penerima Manfaat', ['jumlah_orang_tertulis' => '1.250 orang'], 3],
+            'unit 4.9% -> gagal' => ['% Peningkatan Jumlah Unit', ['persen_tertulis' => '4,9%'], null],
+            'unit 5% -> 1' => ['% Peningkatan Jumlah Unit', ['persen_tertulis' => '5%'], 1],
+            'unit 20% -> 1' => ['% Peningkatan Jumlah Unit', ['persen_tertulis' => '20'], 1],
+            'unit 20.1% -> 2' => ['% Peningkatan Jumlah Unit', ['persen_tertulis' => '20,1'], 2],
+            'unit 50% -> 2' => ['% Peningkatan Jumlah Unit', ['persen_tertulis' => '50'], 2],
+            'unit 51% -> 3' => ['% Peningkatan Jumlah Unit', ['persen_tertulis' => '51'], 3],
+            'efisiensi 10 -> 1' => ['Efisiensi Belanja', ['persen_tertulis' => '10'], 1],
+            'efisiensi 10.1 -> 2' => ['Efisiensi Belanja', ['persen_tertulis' => '10.1'], 2],
+            'efisiensi 21 -> 3' => ['Efisiensi Belanja', ['persen_tertulis' => '21'], 3],
+            'pendapatan 49.99 -> 1' => ['Peningkatan Pendapatan', ['persen_tertulis' => '49,99'], 1],
+            'pendapatan 50 -> 2' => ['Peningkatan Pendapatan', ['persen_tertulis' => '50'], 2],
+            'pendapatan 101 -> 3' => ['Peningkatan Pendapatan', ['persen_tertulis' => '101'], 3],
+            'produk 100 -> 1' => ['Jumlah Produk', ['jumlah_produk' => '100'], 1],
+            'produk 200 -> 2' => ['Jumlah Produk', ['jumlah_produk' => '200'], 2],
+            'produk 201 -> 3' => ['Jumlah Produk', ['jumlah_produk' => '201'], 3],
+        ];
+    }
+
+    #[DataProvider('kemanfaatan')]
+    public function test_kemanfaatan_per_varian(string $varian, array $fakta, ?int $harapan): void
+    {
+        $h = $this->nilai($this->klaim(16, 1, [$this->fi($fakta)], $varian));
+        $this->assertSame($harapan, $h->bintang_sistem, $h->alasan);
+    }
+
+    /* ---------------- kategori ---------------- */
+
+    public static function kategori(): array
+    {
+        return [
+            'regulasi perda' => [1, [['jenis_regulasi' => 'perda']], 3],
+            'regulasi perkada mengalahkan SK PD' => [1, [['jenis_regulasi' => 'sk_kepala_perangkat_daerah'], ['jenis_regulasi' => 'perkada']], 3],
+            'pelaksana SK kepala daerah' => [7, [['jenis_penetapan_pelaksana' => 'sk_kepala_daerah']], 3],
+            'pelaksana tanpa SK' => [7, [['ada_pelaksana' => 'ya', 'jenis_penetapan_pelaksana' => 'tanpa_sk']], 1],
+            'sosialisasi berita' => [9, [['jenis_media_sosialisasi' => 'media_berita', 'nama_inovasi_terlihat' => 'ya']], 3],
+            'sosialisasi spanduk' => [9, [['jenis_media_sosialisasi' => 'foto_spanduk', 'nama_inovasi_terlihat' => 'ya']], 1],
+            'pedoman daring' => [10, [['bentuk_pedoman' => 'daring']], 3],
+            'pedoman cetak' => [10, [['bentuk_pedoman' => 'cetak']], 1],
+            'media 1' => [11, [['media_informasi' => 'hotline']], 1],
+            'media gabungan 3' => [11, [['media_informasi' => 'hotline'], ['media_informasi' => 'media_sosial, aplikasi_web']], 3],
+            'integrasi antar unit' => [13, [['cakupan_integrasi' => 'antar_unit']], 3],
+            'integrasi mandiri' => [13, [['cakupan_integrasi' => 'mandiri']], 1],
+            'alat kerja elektronik' => [15, [['jenis_alat_kerja' => 'elektronik']], 2],
+            'monev eksternal' => [19, [['jenis_monev' => 'eksternal']], 3],
+            'monev skm' => [19, [['jenis_monev' => 'skm']], 2],
+        ];
+    }
+
+    #[DataProvider('kategori')]
+    public function test_kategori(int $nomor, array $daftar, int $harapan): void
+    {
+        $h = $this->nilai($this->klaim($nomor, 1, array_map(fn ($f) => $this->fi($f), $daftar)));
+        $this->assertSame($harapan, $h->bintang_sistem, $h->alasan);
+    }
+
+    /* ---------------- tahun T-0/T-1/T-2 (tahun ukur 2026) ---------------- */
+
+    public static function tahunAnggaran(): array
+    {
+        return [
+            'T0,T1,T2 -> 3' => [[2026, 2025, 2024], 3],
+            'T1 saja -> 2' => [[2025], 2],
+            'T2 saja -> 2' => [[2024], 2],
+            'T0 saja -> 1' => [[2026], 1],
+            'lama saja -> gagal' => [[2020], null],
+        ];
+    }
+
+    #[DataProvider('tahunAnggaran')]
+    public function test_anggaran_per_tahun(array $tahun, ?int $harapan): void
+    {
+        $daftar = array_map(fn ($t) => $this->fi(['tahun_anggaran' => (string) $t, 'kegiatan_inovasi_tercantum' => 'ya']), $tahun);
+        $h = $this->nilai($this->klaim(3, 1, $daftar));
+        $this->assertSame($harapan, $h->bintang_sistem, $h->alasan);
+    }
+
+    public function test_anggaran_tanpa_kegiatan_tidak_dihitung(): void
+    {
+        $h = $this->nilai($this->klaim(3, 2, [$this->fi(['tahun_anggaran' => '2025', 'kegiatan_inovasi_tercantum' => 'tidak'])]));
+
+        $this->assertSame(HasilScreening::TIDAK_SESUAI_KETENTUAN, $h->status_screening);
+        $this->assertNotNull(collect($h->aturan)->firstWhere('kode', 'tercantum_2025'));
+    }
+
+    public static function tahunRkpd(): array
+    {
+        return [
+            'T1,T2,T0 -> 3' => [[2025, 2024, 2026], 3],
+            'T1,T2 -> 2' => [[2025, 2024], 2],
+            'T1 -> 1' => [[2025], 1],
+            'T0 saja -> gagal' => [[2026], null],
+        ];
+    }
+
+    #[DataProvider('tahunRkpd')]
+    public function test_rkpd_per_tahun(array $tahun, ?int $harapan): void
+    {
+        $daftar = array_map(fn ($t) => $this->fi(['tahun_rkpd' => (string) $t, 'inovasi_tercantum_di_rkpd' => 'ya']), $tahun);
+        $h = $this->nilai($this->klaim(5, 1, $daftar));
+        $this->assertSame($harapan, $h->bintang_sistem, $h->alasan);
+    }
+
+    /* ---------------- bimtek, replikasi, jumlah orang ---------------- */
+
+    public function test_bimtek_dihitung_per_tanggal_unik(): void
+    {
+        $dua = $this->nilai($this->klaim(4, 2, [
+            $this->fi(['jenis_kegiatan' => 'bimtek', 'tanggal_kegiatan' => '2025-08-01']),
+            $this->fi(['jenis_kegiatan' => 'bimtek', 'tanggal_kegiatan' => '2025-08-01']),
+            $this->fi(['jenis_kegiatan' => 'training', 'tanggal_kegiatan' => '2025-09-10']),
+        ]));
+        $this->assertSame(2, $dua->bintang_sistem);
+    }
+
+    public function test_bimtek_satu_transfer_pengetahuan_bintang_satu(): void
+    {
+        $satu = $this->nilai($this->klaim(4, 1, [$this->fi(['jenis_kegiatan' => 'sosialisasi', 'tanggal_kegiatan' => '2025-08-01'])]));
+        $this->assertSame(1, $satu->bintang_sistem);
+    }
+
+    public function test_replikasi_mengabaikan_pemda_asal_dan_duplikat(): void
+    {
+        config(['screening_aturan.pemda_asal' => 'Kota Makassar']);
+        $h = $this->nilai($this->klaim(14, 3, [
+            $this->fi(['pemda_replikasi' => 'Kabupaten Tojo Una-Una']),
+            $this->fi(['pemda_replikasi' => 'Pemerintah Kabupaten Tojo Una-Una']),
+            $this->fi(['pemda_replikasi' => 'Kota Makassar']),
+            $this->fi(['pemda_replikasi' => 'Kabupaten Gowa']),
+        ]));
+
+        $this->assertSame(2, $h->bintang_sistem);
+        $this->assertSame(HasilScreening::TIDAK_COCOK, $h->status_screening);
+    }
+
+    public function test_jumlah_orang_pdf_teks_pakai_angka_terkecil(): void
+    {
+        $h = $this->nilai($this->klaim(2, 3, [$this->fi(['jumlah_orang_tertulis' => '45'], ['sistem' => ['baris_daftar_nama' => 28, 'sumber_hitung_baris' => 'tabel_pdf']])]));
+
+        $this->assertSame(2, $h->bintang_sistem);
+        $this->assertSame(28, $h->fakta_gabungan['nilai']);
+        $this->assertSame('peringatan', collect($h->aturan)->firstWhere('kode', 'selisih_jumlah')['hasil']);
+    }
+
+    public function test_jumlah_orang_scan_mendahulukan_angka_tertulis(): void
+    {
+        $h = $this->nilai($this->klaim(16, 3, [$this->fi(['jumlah_orang_tertulis' => '636'], ['sistem' => ['baris_daftar_nama' => 66, 'sumber_hitung_baris' => 'garis_tabel_scan']])], 'Jumlah Penerima Manfaat'));
+
+        $this->assertSame(3, $h->bintang_sistem);
+        $this->assertStringContainsString('perkiraan dari scan', collect($h->aturan)->firstWhere('kode', 'selisih_jumlah')['catatan']);
+    }
+
+    public function test_jumlah_orang_hanya_dari_scan_diberi_peringatan(): void
+    {
+        $h = $this->nilai($this->klaim(2, 2, [$this->fi([], ['sistem' => ['baris_daftar_nama' => 15, 'sumber_hitung_baris' => 'garis_tabel_scan']])]));
+
+        $this->assertSame(2, $h->bintang_sistem);
+        $this->assertNotNull(collect($h->aturan)->firstWhere('kode', 'perkiraan_scan'));
+    }
+
+    /* ---------------- rentang tahun (K-17) ---------------- */
+
+    public function test_tahun_mulai_dari_nomor_registrasi(): void
+    {
+        $this->inovasi->update(['nomor_registrasi_bskdn' => '73.71-229597-2025']);
+        [$tahun, $catatan] = app(PenilaianBintangService::class)->tahunMulaiInovasi($this->klaim(2, 1, []));
+        $this->assertSame(2025, $tahun);
+        $this->assertNull($catatan);
+    }
+
+    public function test_tahun_mulai_tidak_konsisten_pakai_paling_awal(): void
+    {
+        $this->inovasi->update(['nomor_registrasi_bskdn' => '73.71-229597-2025']);
+        $this->klaim(1, 2, [$this->fi(['jenis_regulasi' => 'sk_kepala_daerah'], ['tahun_dokumen' => 2024])]);
+        [$tahun, $catatan] = app(PenilaianBintangService::class)->tahunMulaiInovasi($this->klaim(2, 1, []));
+
+        $this->assertSame(2024, $tahun);
+        $this->assertStringContainsString('tidak konsisten', $catatan);
+    }
+
+    public function test_dokumen_di_luar_rentang_hanya_peringatan(): void
+    {
+        $h = $this->nilai($this->klaim(8, 3, [$this->fi(['jumlah_perangkat_daerah' => '5'], ['tahun_dokumen' => 2022])]));
+
+        $this->assertSame(3, $h->bintang_sistem);
+        $this->assertSame(HasilScreening::COCOK, $h->status_screening);
+        $rentang = collect($h->aturan)->firstWhere('kode', 'rentang_tahun');
+        $this->assertSame('peringatan', $rentang['hasil']);
+        $this->assertStringContainsString('2022', $rentang['catatan']);
+    }
+
+    public function test_dokumen_dalam_rentang_lulus(): void
+    {
+        $h = $this->nilai($this->klaim(18, 3, [$this->fi(['persen_selesai' => '100'], ['tahun_dokumen' => 2025])]));
+        $this->assertSame('lulus', collect($h->aturan)->firstWhere('kode', 'rentang_tahun')['hasil']);
+    }
+
+    /* ---------------- perintah ---------------- */
+
+    public function test_perintah_nilai_per_inovasi(): void
+    {
+        $this->klaim(1, 2, [$this->fi(['jenis_regulasi' => 'sk_kepala_daerah'])]);
+        $this->klaim(18, 3, [$this->fi(['persen_selesai' => '100'])]);
+
+        $this->artisan('screening:nilai', ['--inovasi' => $this->inovasi->id])
+            ->expectsOutputToContain('Total poin klaim: 12')
+            ->assertSuccessful();
+
+        $this->assertSame(2, HasilScreening::count());
+    }
+}

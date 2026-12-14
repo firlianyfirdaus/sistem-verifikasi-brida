@@ -1,0 +1,635 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\HasilScreening;
+use App\Models\ImporLaporan;
+use App\Models\KlaimIndikator;
+use Illuminate\Support\Collection;
+
+/**
+ * Tahap 4: menghitung bintang sistem untuk SATU klaim dari fakta semua dokumennya,
+ * memakai aturan deterministik (if/else) sesuai dokumen Indikator IID 2026.
+ *
+ * Masukan : klaim + hasil_ekstraksis terbaru tiap dokumen (fakta dari Gemini + hitungan sistem).
+ * Keluaran: satu baris hasil_screenings (bintang sistem, poin, status, alasan, aturan, kutipan).
+ * Hasil hanya usulan untuk verifikator (K-03); tidak mengubah status klaim.
+ */
+class PenilaianBintangService
+{
+    /** @var array<int, array{kode:string, label:string, hasil:string, catatan:?string}> */
+    protected array $aturan = [];
+
+    protected array $kutipan = [];
+
+    public function nilai(KlaimIndikator $klaim): HasilScreening
+    {
+        $mulai = microtime(true);
+        $this->aturan = [];
+        $this->kutipan = [];
+
+        $klaim->loadMissing('indikator', 'parameter', 'inovasi', 'dokumenEvidens.ekstraksiTerbaru');
+        $indikator = $klaim->indikator;
+        $nomor = (int) $indikator->nomor_urut;
+        $bobot = (float) $indikator->bobot;
+        $wajib = (bool) $indikator->wajib;
+        $bintangKlaim = $klaim->parameter?->level_bintang ? (int) $klaim->parameter->level_bintang : null;
+
+        $semua = $klaim->dokumenEvidens;
+        $berhasil = $semua->filter(fn ($d) => $d->ekstraksiTerbaru?->berhasil());
+        $dokumenGagal = $semua->count() - $berhasil->count();
+
+        $tahunUkur = (int) ($klaim->inovasi->tahun_ukur ?: now()->year);
+        [$tahunMulai, $catatanMulai] = $this->tahunMulaiInovasi($klaim);
+
+        $simpan = function (?int $bintang, string $status, string $alasan, array $faktaGabungan = []) use ($klaim, $bintangKlaim, $bobot, $semua, $dokumenGagal, $mulai, $berhasil) {
+            if ($dokumenGagal > 0 && $semua->count() > 0) {
+                $alasan .= " {$dokumenGagal} dari {$semua->count()} dokumen tidak dapat diperiksa otomatis.";
+            }
+
+            return HasilScreening::create([
+                'id_klaim' => $klaim->id,
+                'bintang_klaim' => $bintangKlaim,
+                'bintang_sistem' => $bintang,
+                'poin_klaim' => $bintangKlaim !== null ? $bintangKlaim * $bobot : null,
+                'poin_sistem' => $bintang !== null ? $bintang * $bobot : null,
+                'status_screening' => $status,
+                'alasan' => trim($alasan),
+                'kutipan' => array_slice($this->kutipan, 0, 12),
+                'aturan' => $this->aturan,
+                'fakta_gabungan' => $faktaGabungan,
+                'jumlah_dokumen' => $semua->count(),
+                'dokumen_gagal' => $dokumenGagal,
+                'versi_aturan' => config('screening_aturan.versi', 'IID-2026'),
+                'versi_model' => $berhasil->first()?->ekstraksiTerbaru?->versi_model,
+                'waktu_proses_ms' => (int) round((microtime(true) - $mulai) * 1000),
+            ]);
+        };
+
+        // 1. Kasus yang memang manual.
+        if ($nomor === 20) {
+            $this->catat('manual', 'Kualitas inovasi (video)', 'tidak_dapat_diperiksa', 'Lima unsur substansi dinilai verifikator.');
+
+            return $simpan(null, HasilScreening::PERLU_TINJAU_MANUAL, 'Indikator 20 (video) dinilai manual oleh verifikator.');
+        }
+        if ($berhasil->isEmpty()) {
+            $this->catat('dokumen', 'Dokumen terbaca', 'tidak_dapat_diperiksa', 'Tidak ada dokumen yang berhasil diekstrak.');
+
+            return $simpan(null, HasilScreening::PERLU_TINJAU_MANUAL, 'Tidak ada dokumen yang dapat diperiksa otomatis.');
+        }
+
+        $fakta = $berhasil->map(fn ($d) => $this->faktaDokumen($d))->values();
+        foreach ($fakta as $f) {
+            foreach (array_slice($f['kutipan'], 0, 2) as $k) {
+                $this->kutipan[] = $k + ['id_dokumen' => $f['id_dokumen'], 'nama_berkas' => $f['nama_berkas']];
+            }
+        }
+
+        // 2. Aturan umum: nama inovasi.
+        $namaAda = $fakta->contains(fn ($f) => $f['nama_ditemukan'] === true);
+        $namaWajib = in_array($nomor, config('screening_aturan.nama_wajib', []), true);
+        if ($namaAda) {
+            $this->catat('nama_inovasi', 'Nama inovasi tertulis di bukti', 'lulus');
+        } elseif ($namaWajib) {
+            $this->catat('nama_inovasi', 'Nama inovasi tertulis di bukti', 'gagal', 'Nama inovasi tidak ditemukan di dokumen mana pun.');
+
+            return $simpan(null, $wajib ? HasilScreening::TIDAK_SESUAI_KETENTUAN : HasilScreening::TIDAK_SESUAI,
+                'Nama inovasi tidak ditemukan di bukti, sehingga bukti tidak dapat dikaitkan dengan inovasi ini.');
+        } else {
+            $this->catat('nama_inovasi', 'Nama inovasi tertulis di bukti', 'peringatan', 'Tidak terlihat; wajar untuk tangkapan layar/SOP, mohon dicek.');
+        }
+
+        // 3. Aturan umum: rentang tahun (K-17), hanya peringatan.
+        $this->cekRentang($nomor, $fakta, $tahunUkur, $tahunMulai, $catatanMulai);
+
+        // 4. Aturan khusus indikator.
+        $hasil = $this->aturanIndikator($nomor, $fakta, $klaim, $tahunUkur, $tahunMulai);
+        $bintang = $hasil['bintang'];
+
+        if (! $hasil['dapat_dinilai']) {
+            return $simpan(null, HasilScreening::PERLU_TINJAU_MANUAL, $hasil['alasan'], $hasil['fakta']);
+        }
+        if ($bintang === null) {
+            return $simpan(null, $wajib ? HasilScreening::TIDAK_SESUAI_KETENTUAN : HasilScreening::TIDAK_SESUAI, $hasil['alasan'], $hasil['fakta']);
+        }
+
+        $status = $bintangKlaim === $bintang ? HasilScreening::COCOK : HasilScreening::TIDAK_COCOK;
+        $alasan = $hasil['alasan'];
+        if ($status === HasilScreening::TIDAK_COCOK) {
+            $alasan .= $bintangKlaim === null
+                ? " Klaim belum memilih bintang; sistem mengusulkan {$bintang} bintang."
+                : " Klaim {$bintangKlaim} bintang, sistem mengusulkan {$bintang} bintang.";
+        }
+
+        return $simpan($bintang, $status, $alasan, $hasil['fakta']);
+    }
+
+    /* ======================================================================
+     | Aturan per indikator (if/else sesuai dokumen Indikator IID 2026)
+     | Setiap fungsi mengembalikan: bintang (?int), dapat_dinilai (bool), alasan, fakta.
+     ====================================================================== */
+
+    protected function aturanIndikator(int $nomor, Collection $fakta, KlaimIndikator $klaim, int $t0, ?int $tahunMulai): array
+    {
+        $a = config("screening_aturan.ambang.{$nomor}", []);
+
+        switch ($nomor) {
+            case 1: // Regulasi: Perda/Perkada ★3, SK Kepala Daerah ★2, SK Kepala Perangkat Daerah ★1
+                $peta = ['perda' => 3, 'perkada' => 3, 'sk_kepala_daerah' => 2, 'sk_kepala_perangkat_daerah' => 1];
+                $nilai = $fakta->map(fn ($f) => $peta[$f['fi']['jenis_regulasi'] ?? $f['jenis']] ?? null)->filter();
+                if ($nilai->isEmpty()) {
+                    return $this->hasil(null, true, 'Tidak ada Perda, Perkada, atau SK penetapan inovasi di bukti.', ['jenis' => $fakta->pluck('jenis')->all()]);
+                }
+                $b = $nilai->max();
+                $label = [3 => 'Perda/Perkada', 2 => 'SK Kepala Daerah', 1 => 'SK Kepala Perangkat Daerah'][$b];
+                $this->catat('jenis_regulasi', 'Jenis regulasi', 'lulus', $label);
+
+                return $this->hasil($b, true, "Regulasi tertinggi di bukti: {$label}.", ['regulasi_tertinggi' => $label]);
+
+            case 2: // SDM: >30 ★3, 11-30 ★2, 1-10 ★1
+                $n = $this->jumlahOrang($fakta, 'jumlah_orang_tertulis');
+                if ($n['nilai'] === null) {
+                    return $this->hasil(null, false, 'Jumlah SDM tidak dapat dibaca dari SK/ST maupun lampirannya.', $n);
+                }
+
+                return $this->hasil($this->tingkatMin($n['nilai'], $a), true, "Jumlah SDM {$n['nilai']} orang ({$n['sumber']}).", $n);
+
+            case 3: // Anggaran: T-0,T-1,T-2 ★3; T-1 atau T-2 ★2; T-0 saja ★1
+                $tahun = $this->tahunTercantum($fakta, 'tahun_anggaran', 'kegiatan_inovasi_tercantum');
+                $ada = fn ($t) => in_array($t, $tahun, true);
+                $b = match (true) {
+                    $ada($t0) && $ada($t0 - 1) && $ada($t0 - 2) => 3,
+                    $ada($t0 - 1) || $ada($t0 - 2) => 2,
+                    $ada($t0) => 1,
+                    default => null,
+                };
+                $this->catat('tahun_anggaran', 'Tahun anggaran yang memuat kegiatan inovasi', $b ? 'lulus' : 'gagal', $tahun ? implode(', ', $tahun) : 'tidak ada');
+
+                return $this->hasil($b, true, $b
+                    ? 'Anggaran kegiatan inovasi ditemukan untuk tahun '.implode(', ', $tahun).'.'
+                    : 'Tidak ada dokumen anggaran yang mencantumkan kegiatan inovasi pada T-0, T-1, atau T-2.', ['tahun_anggaran' => $tahun]);
+
+            case 4: // Bimtek (2 tahun terakhir): >2 bimtek ★3, 2 bimtek ★2, 1 transfer pengetahuan ★1
+                $kegiatan = [];
+                foreach ($fakta as $f) {
+                    $jenis = strtolower((string) ($f['fi']['jenis_kegiatan'] ?? ''));
+                    if ($jenis === '') {
+                        continue;
+                    }
+                    $kunci = $f['fi']['tanggal_kegiatan'] ?? ('dok-'.$f['id_dokumen']);
+                    $kegiatan[$kunci] = in_array($jenis, ['bimtek', 'training', 'tot'], true) || ($kegiatan[$kunci] ?? false);
+                }
+                $bimtek = count(array_filter($kegiatan));
+                $transfer = count($kegiatan);
+                $b = match (true) {
+                    $bimtek >= $a['bimtek3'] => 3,
+                    $bimtek >= $a['bimtek2'] => 2,
+                    $transfer >= $a['transfer1'] => 1,
+                    default => null,
+                };
+                if ($fakta->contains(fn ($f) => ! empty($f['fi']['jenis_kegiatan']) && empty($f['fi']['tanggal_kegiatan']))) {
+                    $this->catat('tanggal_kegiatan', 'Tanggal kegiatan', 'peringatan', 'Ada bukti tanpa tanggal; dihitung sebagai kegiatan terpisah, mohon dicek.');
+                }
+
+                return $this->hasil($b, true, "Ditemukan {$transfer} kegiatan transfer pengetahuan, {$bimtek} di antaranya bimtek/training/TOT.", ['kegiatan' => $transfer, 'bimtek' => $bimtek]);
+
+            case 5: // RKPD: T-1,T-2,T0 ★3; T-1 dan T-2 ★2; T-1 atau T-2 ★1
+                $tahun = $this->tahunTercantum($fakta, 'tahun_rkpd', 'inovasi_tercantum_di_rkpd');
+                $ada = fn ($t) => in_array($t, $tahun, true);
+                $b = match (true) {
+                    $ada($t0 - 1) && $ada($t0 - 2) && $ada($t0) => 3,
+                    $ada($t0 - 1) && $ada($t0 - 2) => 2,
+                    $ada($t0 - 1) || $ada($t0 - 2) => 1,
+                    default => null,
+                };
+                $this->catat('tahun_rkpd', 'Tahun RKPD yang memuat inovasi', $b ? 'lulus' : 'gagal', $tahun ? implode(', ', $tahun) : 'tidak ada');
+
+                return $this->hasil($b, true, $b
+                    ? 'Inovasi tercantum di RKPD tahun '.implode(', ', $tahun).'.'
+                    : 'Inovasi tidak ditemukan di RKPD T-1 atau T-2.', ['tahun_rkpd' => $tahun]);
+
+            case 6: // Aktor: >5 ★3, 4 ★2, 3 ★1 (tepat 5 tidak diatur dokumen)
+                $n = $this->angkaMaks($fakta, ['jumlah_aktor', 'jumlah_unsur_aktor']);
+                $unsur = $this->daftarUnik($fakta, 'unsur_aktor');
+                $n ??= count($unsur) ?: null;
+                if ($n === null) {
+                    return $this->hasil(null, false, 'Jumlah aktor tidak dapat dibaca.', ['unsur' => $unsur]);
+                }
+                if ($n === 5) {
+                    $this->catat('aktor_lima', 'Tepat 5 aktor', 'peringatan', 'Dokumen IID hanya mengatur 3, 4, dan lebih dari 5 aktor; dianggap 2 bintang, mohon dicek.');
+                }
+                $b = match (true) {
+                    $n > $a['lebih3'] => 3,
+                    $n >= $a['tepat2'] => 2,
+                    $n >= $a['tepat1'] => 1,
+                    default => null,
+                };
+
+                return $this->hasil($b, true, "Melibatkan {$n} aktor".($unsur ? ' (unsur: '.implode(', ', $unsur).').' : '.'), ['jumlah_aktor' => $n, 'unsur' => $unsur]);
+
+            case 7: // Pelaksana: SK Kepala Daerah ★3, SK Kepala Perangkat Daerah ★2, tanpa SK ★1
+                $peta = ['sk_kepala_daerah' => 3, 'sk_kepala_perangkat_daerah' => 2, 'tanpa_sk' => 1];
+                $nilai = $fakta->map(function ($f) use ($peta) {
+                    $jenis = $f['fi']['jenis_penetapan_pelaksana'] ?? null;
+                    if ($jenis === null && $f['tingkat'] === 'kepala_daerah') {
+                        $jenis = 'sk_kepala_daerah';
+                    } elseif ($jenis === null && $f['tingkat'] === 'kepala_perangkat_daerah') {
+                        $jenis = 'sk_kepala_perangkat_daerah';
+                    }
+                    if ($jenis === 'tanpa_sk' && strtolower((string) ($f['fi']['ada_pelaksana'] ?? '')) !== 'ya') {
+                        return null;
+                    }
+
+                    return $peta[$jenis] ?? null;
+                })->filter();
+
+                return $nilai->isEmpty()
+                    ? $this->hasil(null, true, 'Tidak ditemukan pelaksana inovasi di bukti.')
+                    : $this->hasil($nilai->max(), true, 'Pelaksana ditetapkan dengan '.[3 => 'SK Kepala Daerah', 2 => 'SK Kepala Perangkat Daerah', 1 => 'tanpa SK Kepala Perangkat Daerah'][$nilai->max()].'.');
+
+            case 8: // Jejaring: >=5 ★3, 3-4 ★2, 1-2 ★1 perangkat daerah
+                $pd = $this->daftarUnik($fakta, 'perangkat_daerah_terlibat');
+                $n = max(count($pd), (int) $this->angkaMaks($fakta, ['jumlah_perangkat_daerah']));
+                if ($n === 0) {
+                    return $this->hasil(null, false, 'Daftar perangkat daerah yang terlibat tidak dapat dibaca.');
+                }
+
+                return $this->hasil($this->tingkatMin($n, $a), true, "Melibatkan {$n} perangkat daerah.", ['jumlah' => $n, 'perangkat_daerah' => $pd]);
+
+            case 9: // Sosialisasi: media berita ★3, media sosial ★2, foto berlatar spanduk ★1
+                $peta = ['media_berita' => 3, 'media_sosial' => 2, 'foto_spanduk' => 1];
+                $nilai = $fakta->map(function ($f) use ($peta) {
+                    $terlihat = strtolower((string) ($f['fi']['nama_inovasi_terlihat'] ?? '')) === 'ya' || $f['nama_ditemukan'] === true;
+
+                    return $terlihat ? ($peta[$f['fi']['jenis_media_sosialisasi'] ?? ''] ?? null) : null;
+                })->filter();
+
+                return $nilai->isEmpty()
+                    ? $this->hasil(null, true, 'Tidak ada bukti sosialisasi yang menampilkan nama inovasi.')
+                    : $this->hasil($nilai->max(), true, 'Sosialisasi tertinggi melalui '.[3 => 'media berita', 2 => 'media sosial', 1 => 'foto berlatar spanduk'][$nilai->max()].'.');
+
+            case 10: // Pedoman: dapat diakses daring ★3, elektronik ★2, cetak ★1
+                return $this->petaTertinggi($fakta, 'bentuk_pedoman', ['daring' => 3, 'elektronik' => 2, 'cetak' => 1], 'Pedoman teknis berbentuk');
+
+            case 11: // Media informasi: >=3 ★3, 2 ★2, 1 ★1 dari 4 media
+                $media = array_values(array_intersect($this->daftarUnik($fakta, 'media_informasi'), ['manual', 'hotline', 'media_sosial', 'aplikasi_web']));
+                if (! $media) {
+                    return $this->hasil(null, true, 'Tidak ada media informasi layanan yang terbukti.');
+                }
+
+                return $this->hasil($this->tingkatMin(count($media), $a), true, count($media).' dari 4 media terbukti: '.implode(', ', $media).'.', ['media' => $media]);
+
+            case 12: // Kemudahan: 1 hari ★3, 2-5 hari ★2, >=6 hari ★1
+                $hari = $this->angkaMin($fakta, ['durasi_layanan_hari']);
+                if ($hari === null) {
+                    return $this->hasil(null, false, 'Lama proses layanan tidak dapat dibaca dari SOP.');
+                }
+                $b = $hari <= $a['maks3'] ? 3 : ($hari <= $a['maks2'] ? 2 : 1);
+
+                return $this->hasil($b, true, "Proses layanan {$hari} hari.", ['hari' => $hari]);
+
+            case 13: // Integrasi: antar unit ★3, satu unit ★2, mandiri ★1
+                return $this->petaTertinggi($fakta, 'cakupan_integrasi', ['antar_unit' => 3, 'satu_unit' => 2, 'mandiri' => 1], 'Layanan');
+
+            case 14: // Replikasi: 3 ★3, 2 ★2, 1 ★1 daerah berbeda (di luar pemda asal)
+                $asal = $this->normalPemda((string) config('screening_aturan.pemda_asal'));
+                $pemda = collect($this->daftarUnik($fakta, 'pemda_replikasi'))
+                    ->map(fn ($p) => $this->normalPemda($p))->filter(fn ($p) => $p !== '' && $p !== $asal)->unique()->values()->all();
+                if (! $pemda) {
+                    return $this->hasil(null, true, 'Tidak ada surat replikasi dari pemerintah daerah lain.');
+                }
+
+                return $this->hasil($this->tingkatMin(count($pemda), $a), true, count($pemda).' daerah berbeda mereplikasi: '.implode(', ', $pemda).'.', ['pemda' => $pemda]);
+
+            case 15: // Alat kerja: daring ★3, elektronik ★2, manual ★1
+                return $this->petaTertinggi($fakta, 'jenis_alat_kerja', ['daring' => 3, 'elektronik' => 2, 'manual' => 1], 'Alat kerja');
+
+            case 16:
+                return $this->aturanKemanfaatan($fakta, $klaim, $a);
+
+            case 17: // Kecepatan: 1-4 bulan ★3, 5-8 ★2, >=9 ★1
+                $bulan = $this->angkaMin($fakta, ['durasi_penciptaan_bulan']) ?? $this->bulanDariTanggal($fakta);
+                if ($bulan === null) {
+                    return $this->hasil(null, false, 'Durasi penciptaan inovasi tidak dapat dibaca.');
+                }
+                $bulan = max(1, (int) ceil($bulan));
+                $b = $bulan <= $a['maks3'] ? 3 : ($bulan <= $a['maks2'] ? 2 : 1);
+
+                return $this->hasil($b, true, "Inovasi diciptakan dalam {$bulan} bulan.", ['bulan' => $bulan]);
+
+            case 18: // Pengaduan: >=86% ★3, 51-85% ★2, <=50% atau tidak ada ★1
+                $persen = $this->angkaMaks($fakta, ['persen_selesai']);
+                $jumlah = $this->angkaMaks($fakta, ['jumlah_pengaduan']);
+                $selesai = $this->angkaMaks($fakta, ['jumlah_selesai']);
+                if ($persen === null && $jumlah) {
+                    $persen = round(100 * ($selesai ?? 0) / $jumlah, 2);
+                }
+                if ($persen === null) {
+                    return $this->hasil(1, true, 'Tidak ada data pengaduan yang terbaca (dokumen IID: tidak ada pengaduan = 1 bintang).');
+                }
+                $b = $persen >= $a['min3'] ? 3 : ($persen >= $a['min2'] ? 2 : 1);
+
+                return $this->hasil($b, true, "Pengaduan selesai {$persen}%.", ['persen' => $persen, 'jumlah' => $jumlah, 'selesai' => $selesai]);
+
+            case 19: // Monev: eksternal ★3, SKM ★2, internal ★1
+                return $this->petaTertinggi($fakta, 'jenis_monev', ['eksternal' => 3, 'skm' => 2, 'internal' => 1], 'Monitoring dan evaluasi');
+        }
+
+        return $this->hasil(null, false, "Indikator {$nomor} belum memiliki aturan otomatis.");
+    }
+
+    protected function aturanKemanfaatan(Collection $fakta, KlaimIndikator $klaim, array $a): array
+    {
+        $varian = strtolower(trim((string) ($klaim->varian_dipilih ?: $klaim->parameter?->varian)));
+        $definisi = config("screening_aturan.varian_kemanfaatan.{$varian}")
+            ?? $fakta->pluck('fi.definisi_operasional')->filter()->first()
+            ?? 'orang';
+
+        if ($definisi === 'orang') {
+            $n = $this->jumlahOrang($fakta, 'jumlah_orang_tertulis');
+            if ($n['nilai'] === null) {
+                return $this->hasil(null, false, 'Jumlah penerima manfaat tidak dapat dibaca.', $n);
+            }
+            $t = $a['orang'];
+            $b = $n['nilai'] >= $t['min3'] ? 3 : ($n['nilai'] >= $t['min2'] ? 2 : ($n['nilai'] >= $t['min1'] ? 1 : null));
+
+            return $this->hasil($b, true, "Penerima manfaat {$n['nilai']} orang ({$n['sumber']}).", $n + ['definisi' => 'orang']);
+        }
+
+        $kunci = $definisi === 'produk' ? ['jumlah_produk'] : ['persen_tertulis'];
+        $x = $this->angkaMaks($fakta, $kunci);
+        if ($x === null) {
+            return $this->hasil(null, false, "Angka kemanfaatan ({$definisi}) tidak dapat dibaca.", ['definisi' => $definisi]);
+        }
+        $t = $a[$definisi];
+        $b = match ($definisi) {
+            'unit' => $x > $t['lebih3'] ? 3 : ($x > $t['lebih2'] ? 2 : ($x >= $t['min1'] ? 1 : null)),
+            'efisiensi' => $x > $t['lebih3'] ? 3 : ($x > $t['lebih2'] ? 2 : ($x > $t['lebih1'] ? 1 : null)),
+            'pendapatan' => $x > $t['lebih3'] ? 3 : ($x >= $t['min2'] ? 2 : ($x > $t['lebih1'] ? 1 : null)),
+            'produk' => $x > $t['lebih3'] ? 3 : ($x >= $t['min2'] ? 2 : ($x >= $t['min1'] ? 1 : null)),
+            default => null,
+        };
+        if (($definisi === 'pendapatan' && $x == 100) || ($definisi === 'produk' && $x == 201)) {
+            $this->catat('batas_kemanfaatan', 'Nilai tepat di batas', 'peringatan', 'Nilai ini tidak tercakup jelas di dokumen IID; mohon dicek.');
+        }
+        $satuan = $definisi === 'produk' ? ' produk' : '%';
+
+        return $this->hasil($b, true, "Kemanfaatan ({$definisi}): {$x}{$satuan}.", ['definisi' => $definisi, 'nilai' => $x]);
+    }
+
+    /* ======================================================================
+     | Aturan umum dan pembantu
+     ====================================================================== */
+
+    /**
+     * Tahun mulai inovasi (K-17): dari dokumen kecepatan penciptaan (17), SK penetapan
+     * inovasi (1), atau nomor registrasi BSKDN. Bila sumber berbeda, dipakai yang paling
+     * awal dan dicatat untuk verifikator.
+     */
+    public function tahunMulaiInovasi(KlaimIndikator $klaim): array
+    {
+        $inovasi = $klaim->inovasi;
+        $sumber = [];
+
+        $klaimLain = KlaimIndikator::where('id_inovasi', $inovasi->id)
+            ->whereHas('indikator', fn ($q) => $q->whereIn('nomor_urut', [1, 17]))
+            ->with('indikator', 'dokumenEvidens.ekstraksiTerbaru')->get();
+        foreach ($klaimLain as $k) {
+            foreach ($k->dokumenEvidens as $d) {
+                $f = $d->ekstraksiTerbaru?->berhasil() ? $d->ekstraksiTerbaru->fakta : null;
+                if (! $f) {
+                    continue;
+                }
+                if ((int) $k->indikator->nomor_urut === 17) {
+                    foreach (['tanggal_penerapan', 'tanggal_mulai_inisiatif'] as $kunci) {
+                        if ($th = $this->tahunDari($f['fakta_indikator'][$kunci] ?? null)) {
+                            $sumber["dokumen kecepatan penciptaan ({$kunci})"] = $th;
+                        }
+                    }
+                } elseif ($th = (int) ($f['tahun_dokumen'] ?? 0)) {
+                    $sumber['SK penetapan inovasi'] = min($th, $sumber['SK penetapan inovasi'] ?? 9999);
+                }
+            }
+        }
+
+        $nomor = $inovasi->nomor_registrasi_bskdn
+            ?: ImporLaporan::where('id_inovasi', $inovasi->id)->whereNotNull('nomor_registrasi_laporan')->latest('id')->value('nomor_registrasi_laporan');
+        if ($nomor && preg_match('/-(\d{4})$/', (string) $nomor, $m)) {
+            $sumber['nomor registrasi BSKDN'] = (int) $m[1];
+        }
+
+        if (! $sumber) {
+            return [null, null];
+        }
+        $tahun = min($sumber);
+        $catatan = count(array_unique($sumber)) > 1
+            ? 'Tahun mulai inovasi tidak konsisten: '.collect($sumber)->map(fn ($t, $s) => "{$s} {$t}")->implode(', ').'; dipakai '.$tahun.'.'
+            : null;
+
+        return [$tahun, $catatan];
+    }
+
+    protected function cekRentang(int $nomor, Collection $fakta, int $t0, ?int $tahunMulai, ?string $catatanMulai): void
+    {
+        $jenis = config("screening_aturan.rentang.{$nomor}");
+        if ($catatanMulai) {
+            $this->catat('tahun_mulai', 'Tahun mulai inovasi', 'peringatan', $catatanMulai);
+        }
+        if (! $jenis) {
+            return;
+        }
+
+        [$min, $max] = match ($jenis) {
+            'sejak_mulai' => [$tahunMulai ?? $t0 - 2, $t0],
+            'tahun_terakhir' => [$t0 - 1, $t0],
+            'dua_tahun_terakhir' => [max($t0 - 1, $tahunMulai ?? $t0 - 1), $t0],
+            default => [null, null],
+        };
+        if ($min === null) {
+            return;
+        }
+
+        $label = "Tahun bukti {$min}".($min === $max ? '' : "–{$max}");
+        $tahun = $fakta->pluck('tahun')->filter()->unique()->values();
+        if ($tahun->isEmpty()) {
+            $this->catat('rentang_tahun', $label, 'tidak_dapat_diperiksa', 'Tahun dokumen tidak terbaca.');
+
+            return;
+        }
+        $luar = $tahun->filter(fn ($t) => $t < $min || $t > $max)->values();
+        $this->catat('rentang_tahun', $label, $luar->isEmpty() ? 'lulus' : 'peringatan',
+            $luar->isEmpty() ? 'Tahun dokumen: '.$tahun->implode(', ') : 'Di luar rentang: '.$luar->implode(', ').'; mohon dicek.');
+    }
+
+    /** Ringkas fakta satu dokumen agar aturan mudah dibaca. */
+    protected function faktaDokumen($dokumen): array
+    {
+        $e = $dokumen->ekstraksiTerbaru;
+        $f = $e->fakta ?? [];
+
+        return [
+            'id_dokumen' => $dokumen->id,
+            'nama_berkas' => $dokumen->nama_berkas,
+            'jenis' => $f['jenis_dokumen'] ?? null,
+            'tahun' => isset($f['tahun_dokumen']) ? (int) $f['tahun_dokumen'] ?: null : null,
+            'tingkat' => $f['penetap_tingkat'] ?? null,
+            'nama_ditemukan' => $f['nama_inovasi_ditemukan'] ?? null,
+            'fi' => array_map(fn ($v) => is_string($v) ? trim($v) : $v, $f['fakta_indikator'] ?? []),
+            'sistem' => $f['sistem'] ?? [],
+            'kutipan' => array_values(array_filter($f['kutipan'] ?? [], fn ($k) => ($k['terverifikasi'] ?? true) !== false)),
+        ];
+    }
+
+    /**
+     * Jumlah orang dari daftar nama (hitungan sistem) dan angka tertulis.
+     * - PDF berteks: dipakai angka yang lebih kecil bila keduanya ada (aturan "angka bertentangan").
+     * - Hasil scan: hitungan sistem hanya perkiraan; angka tertulis didahulukan, selisih dicatat.
+     */
+    protected function jumlahOrang(Collection $fakta, string $kunciTertulis): array
+    {
+        $sistem = null;
+        $dariScan = false;
+        foreach ($fakta as $f) {
+            if (isset($f['sistem']['baris_daftar_nama'])) {
+                $sistem = ($sistem ?? 0) + (int) $f['sistem']['baris_daftar_nama'];
+                $dariScan = $dariScan || ($f['sistem']['sumber_hitung_baris'] ?? '') === 'garis_tabel_scan';
+            }
+        }
+        $tertulis = $this->angkaMaks($fakta, [$kunciTertulis]);
+        $tertulis = $tertulis !== null ? (int) $tertulis : null;
+
+        if ($sistem !== null && $tertulis !== null && $sistem !== $tertulis) {
+            $this->catat('selisih_jumlah', 'Angka tertulis vs hitungan baris', 'peringatan',
+                "Tertulis {$tertulis}, hitungan baris sistem {$sistem}".($dariScan ? ' (perkiraan dari scan)' : '').'.');
+        }
+
+        if ($tertulis !== null && ($sistem === null || $dariScan)) {
+            return ['nilai' => $tertulis, 'sumber' => 'angka tertulis di dokumen', 'tertulis' => $tertulis, 'hitung_sistem' => $sistem];
+        }
+        if ($sistem !== null && $tertulis !== null) {
+            return ['nilai' => min($sistem, $tertulis), 'sumber' => 'angka terkecil dari tertulis dan hitungan baris', 'tertulis' => $tertulis, 'hitung_sistem' => $sistem];
+        }
+        if ($sistem !== null) {
+            if ($dariScan) {
+                $this->catat('perkiraan_scan', 'Jumlah dari scan', 'peringatan', 'Dihitung dari garis tabel hasil scan; bisa kurang dari sebenarnya, mohon dicek.');
+            }
+
+            return ['nilai' => $sistem, 'sumber' => $dariScan ? 'perkiraan hitungan baris dari scan' : 'hitungan baris tabel', 'tertulis' => null, 'hitung_sistem' => $sistem];
+        }
+
+        return ['nilai' => null, 'sumber' => null, 'tertulis' => null, 'hitung_sistem' => null];
+    }
+
+    /** Tahun-tahun yang dokumennya mencantumkan inovasi (indikator 3 dan 5). */
+    protected function tahunTercantum(Collection $fakta, string $kunciTahun, string $kunciTercantum): array
+    {
+        $tahun = [];
+        foreach ($fakta as $f) {
+            $th = $this->tahunDari($f['fi'][$kunciTahun] ?? null) ?? $f['tahun'];
+            $tercantum = strtolower((string) ($f['fi'][$kunciTercantum] ?? ''));
+            if ($th && $tercantum === 'ya') {
+                $tahun[] = $th;
+            } elseif ($th) {
+                $this->catat("tercantum_{$th}", "Dokumen tahun {$th}", 'peringatan', 'Kegiatan/inovasi tidak terbaca di dokumen ini; tidak dihitung, mohon dicek.');
+            }
+        }
+        $tahun = array_values(array_unique($tahun));
+        sort($tahun);
+
+        return $tahun;
+    }
+
+    protected function petaTertinggi(Collection $fakta, string $kunci, array $peta, string $awalan): array
+    {
+        $nilai = $fakta->map(fn ($f) => $peta[strtolower((string) ($f['fi'][$kunci] ?? ''))] ?? null)->filter();
+        if ($nilai->isEmpty()) {
+            return $this->hasil(null, false, "{$awalan}: informasi tidak dapat dibaca dari bukti.");
+        }
+        $label = array_search($nilai->max(), $peta, true);
+
+        return $this->hasil($nilai->max(), true, "{$awalan} ".str_replace('_', ' ', (string) $label).'.', [$kunci => $label]);
+    }
+
+    protected function tingkatMin(float|int $n, array $a): ?int
+    {
+        return match (true) {
+            $n >= $a['min3'] => 3,
+            $n >= $a['min2'] => 2,
+            $n >= ($a['min1'] ?? 1) => 1,
+            default => null,
+        };
+    }
+
+    protected function daftarUnik(Collection $fakta, string $kunci): array
+    {
+        return $fakta->flatMap(fn ($f) => preg_split('/\s*[;,\n]\s*/u', (string) ($f['fi'][$kunci] ?? '')) ?: [])
+            ->map(fn ($v) => trim(mb_strtolower($v)))->filter()->unique()->values()->all();
+    }
+
+    protected function angkaMaks(Collection $fakta, array $kunci): ?float
+    {
+        $nilai = $fakta->flatMap(fn ($f) => array_map(fn ($k) => $this->angka($f['fi'][$k] ?? null), $kunci))->filter(fn ($v) => $v !== null);
+
+        return $nilai->isEmpty() ? null : (float) $nilai->max();
+    }
+
+    protected function angkaMin(Collection $fakta, array $kunci): ?float
+    {
+        $nilai = $fakta->flatMap(fn ($f) => array_map(fn ($k) => $this->angka($f['fi'][$k] ?? null), $kunci))->filter(fn ($v) => $v !== null && $v > 0);
+
+        return $nilai->isEmpty() ? null : (float) $nilai->min();
+    }
+
+    /** "636 orang" -> 636; "1.250" -> 1250; "85,5%" -> 85.5 */
+    protected function angka(mixed $teks): ?float
+    {
+        if (is_int($teks) || is_float($teks)) {
+            return (float) $teks;
+        }
+        if (! preg_match('/-?\d[\d.,]*/', (string) $teks, $m)) {
+            return null;
+        }
+        $s = $m[0];
+        if (preg_match('/^\d{1,3}(\.\d{3})+$/', $s)) {
+            $s = str_replace('.', '', $s);
+        }
+
+        return (float) str_replace(',', '.', rtrim($s, '.,'));
+    }
+
+    protected function tahunDari(mixed $nilai): ?int
+    {
+        return preg_match('/(19|20)\d{2}/', (string) $nilai, $m) ? (int) $m[0] : null;
+    }
+
+    protected function bulanDariTanggal(Collection $fakta): ?float
+    {
+        foreach ($fakta as $f) {
+            $a = $f['fi']['tanggal_mulai_inisiatif'] ?? null;
+            $b = $f['fi']['tanggal_penerapan'] ?? null;
+            if ($a && $b && strtotime($a) && strtotime($b) && strtotime($b) >= strtotime($a)) {
+                return (strtotime($b) - strtotime($a)) / (30.44 * 86400);
+            }
+        }
+
+        return null;
+    }
+
+    protected function normalPemda(string $nama): string
+    {
+        $n = mb_strtolower($nama);
+        $n = preg_replace('/\b(pemerintah|pemkab|pemkot|kabupaten|kab\.?|kota|provinsi|prov\.?)\b/u', ' ', $n);
+
+        return trim(preg_replace('/\s+/u', ' ', preg_replace('/[^\p{L}\p{N}\s-]/u', ' ', (string) $n)));
+    }
+
+    protected function catat(string $kode, string $label, string $hasil, ?string $catatan = null): void
+    {
+        $this->aturan[] = ['kode' => $kode, 'label' => $label, 'hasil' => $hasil, 'catatan' => $catatan];
+    }
+
+    protected function hasil(?int $bintang, bool $dapatDinilai, string $alasan, array $fakta = []): array
+    {
+        return ['bintang' => $bintang, 'dapat_dinilai' => $dapatDinilai, 'alasan' => $alasan, 'fakta' => $fakta];
+    }
+}
