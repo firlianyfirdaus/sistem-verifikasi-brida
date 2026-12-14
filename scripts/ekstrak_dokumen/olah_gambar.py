@@ -15,6 +15,10 @@ Pemakaian:
     python olah_gambar.py blur <path_gambar> <path_keluaran>
         Samarkan (blur) wajah pada foto kegiatan (kelompok B).
 
+    python olah_gambar.py debug-tabel <path> <folder_keluaran>
+        Diagnosis penghitung baris: tulis gambar tiap halaman dengan garis tabel (merah),
+        baris terisi (hijau), kosong (abu-abu), judul (biru). Simpan di LUAR folder proyek.
+
     python olah_gambar.py deteksi-tabel <path>
         Apakah gambar/halaman pertama didominasi tabel (pengaman: gambar kelompok C/D
         yang ternyata daftar nama diperlakukan sebagai kelompok A).
@@ -106,16 +110,17 @@ def garis_horizontal(img):
     return rapat, biner, garis
 
 
-def hitung_baris_tabel(img):
+def hitung_baris_tabel(img, detail=False):
     """Hitung baris tabel yang terisi berdasarkan garis horizontal.
 
     - Baris pertama di antara dua garis teratas dianggap judul kolom dan dilewati.
-    - Baris 'terisi' = ada tinta di luar kolom nomor (10% kiri area tabel).
-    Kembalikan dict: {garis, baris_terisi, y_atas, y_bawah} atau None bila bukan tabel.
+    - Baris 'terisi' = ada tinta di luar kolom nomor (12% kiri lebar gambar).
+    Kembalikan dict: {garis, baris_terisi, y_atas, y_bawah[, pita]} atau None bila bukan tabel.
+    pita (bila detail=True) = [(atas, bawah, 'judul'|'terisi'|'kosong')].
     """
     ys, biner, garis = garis_horizontal(img)
     if len(ys) < 4:  # minimal judul + 2 baris
-        return None
+        return {"garis": len(ys), "baris_terisi": 0, "y_atas": None, "y_bawah": None, "pita": [], "ys": ys} if detail else None
     cv2 = _cv2()
     # tinta tanpa garis tabel (horizontal & vertikal)
     tinggi, lebar = biner.shape
@@ -125,15 +130,22 @@ def hitung_baris_tabel(img):
 
     kolom_nomor = int(lebar * 0.12)
     terisi = 0
+    pita = [(ys[0], ys[1], "judul")]
     for i in range(1, len(ys) - 1):  # lewati baris judul (ys[0]..ys[1])
         atas, bawah = ys[i] + 3, ys[i + 1] - 3
         if bawah - atas < 6:
             continue
-        pita = tinta[atas:bawah, kolom_nomor:]
+        p = tinta[atas:bawah, kolom_nomor:]
         # ambang: sisa garis/derau ~0.1, baris bertulisan > 2 (piksel tinta per kolom piksel)
-        if (pita > 0).sum() > pita.shape[1] * 0.5:
+        if (p > 0).sum() > p.shape[1] * 0.5:
             terisi += 1
-    return {"garis": len(ys), "baris_terisi": terisi, "y_atas": ys[0], "y_bawah": ys[-1]}
+            pita.append((ys[i], ys[i + 1], "terisi"))
+        else:
+            pita.append((ys[i], ys[i + 1], "kosong"))
+    hasil = {"garis": len(ys), "baris_terisi": terisi, "y_atas": ys[0], "y_bawah": ys[-1]}
+    if detail:
+        hasil.update({"pita": pita, "ys": ys})
+    return hasil
 
 
 def didominasi_tabel(img):
@@ -314,6 +326,41 @@ def perintah_blur(masuk, keluar):
     return {"ok": True, "wajah_disamarkan": len(kotak), "keluaran": keluar}
 
 
+def perintah_debug_tabel(path, keluar, maks):
+    """Tulis gambar diagnosis per halaman ke folder `keluar` (TETAP di komputer ini):
+    garis horizontal terdeteksi = merah, baris dihitung terisi = hijau, kosong = abu-abu,
+    baris judul = biru. Isi halaman (termasuk nama) ikut tergambar, jadi simpan di luar
+    folder proyek dan jangan dibagikan."""
+    cv2 = _cv2()
+    os.makedirs(keluar, exist_ok=True)
+    laporan = []
+    for no, img in enumerate(muat_halaman(path, maks), start=1):
+        info = hitung_baris_tabel(img, detail=True)
+        lapis = img.copy()
+        warna = {"judul": (255, 120, 0), "terisi": (0, 200, 0), "kosong": (160, 160, 160)}
+        for atas, bawah, jenis in info["pita"]:
+            cv2.rectangle(lapis, (0, atas), (img.shape[1] - 1, bawah), warna[jenis], -1)
+        gambar = cv2.addWeighted(lapis, 0.25, img, 0.75, 0)
+        for y in info["ys"]:
+            cv2.line(gambar, (0, y), (img.shape[1] - 1, y), (0, 0, 255), 2)
+        cv2.line(gambar, (int(img.shape[1] * 0.12), 0), (int(img.shape[1] * 0.12), img.shape[0] - 1), (255, 0, 255), 1)
+        cv2.putText(gambar, f"hal {no}: garis={info['garis']} terisi={info['baris_terisi']}",
+                    (20, 40), cv2.FONT_HERSHEY_SIMPLEX, 1.1, (0, 0, 255), 3)
+        nama = os.path.join(keluar, f"halaman_{no:03d}.png")
+        ok, buf = cv2.imencode(".png", gambar)
+        if ok:
+            buf.tofile(nama)
+        laporan.append({
+            "halaman": no,
+            "garis_horizontal": info["garis"],
+            "baris_terisi": info["baris_terisi"],
+            "baris_kosong": sum(1 for p in info["pita"] if p[2] == "kosong"),
+            "tinggi_baris_rata2": round(sum(b - a for a, b, _ in info["pita"]) / len(info["pita"]), 1) if info["pita"] else None,
+            "gambar": nama,
+        })
+    return {"ok": True, "folder": keluar, "total_terisi": sum(h["baris_terisi"] for h in laporan), "halaman": laporan}
+
+
 def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="perintah", required=True)
@@ -326,11 +373,17 @@ def main():
     b.add_argument("keluar")
     d = sub.add_parser("deteksi-tabel")
     d.add_argument("path")
+    g = sub.add_parser("debug-tabel")
+    g.add_argument("path")
+    g.add_argument("keluar")
+    g.add_argument("--maks-halaman", type=int, default=30)
     a = ap.parse_args()
 
     try:
         if a.perintah == "ocr":
             hasil = perintah_ocr(a.path, a.mode, a.maks_halaman)
+        elif a.perintah == "debug-tabel":
+            hasil = perintah_debug_tabel(a.path, a.keluar, a.maks_halaman)
         elif a.perintah == "blur":
             hasil = perintah_blur(a.masuk, a.keluar)
         else:

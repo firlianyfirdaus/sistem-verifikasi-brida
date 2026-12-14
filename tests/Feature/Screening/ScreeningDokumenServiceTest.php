@@ -138,6 +138,37 @@ class ScreeningDokumenServiceTest extends TestCase
         $this->assertFalse(LogAudit::where('aksi', 'kirim_ai_tanpa_samaran')->exists());
     }
 
+    public function test_nama_inovasi_dari_laporan_bskdn_ikut_dikirim(): void
+    {
+        $this->fakeGemini();
+        $klaim = $this->klaim();
+        \App\Models\ImporLaporan::create([
+            'id_inovasi' => $klaim->id_inovasi,
+            'id_pengguna' => $klaim->inovasi->id_pengguna,
+            'nama_berkas' => 'laporan.pdf',
+            'path_privat' => 'impor/laporan.pdf',
+            'hash_sha256' => str_repeat('b', 64),
+            'status' => 'selesai',
+            'nama_inovasi_laporan' => 'GENTING (AGEN ANTI BULLYING)',
+        ]);
+        $dok = $this->dok($klaim, 'sk_tim_sintetis.pdf', 'application/pdf', 'sk_sdm');
+
+        app(ScreeningDokumenService::class)->proses($dok);
+
+        $this->assertStringContainsString('di laporan BSKDN): GENTING (AGEN ANTI BULLYING)', $this->isiTerkirim());
+    }
+
+    public function test_gambar_tanpa_slot_indikator_13_dikirim_sebagai_konten_publik(): void
+    {
+        $this->fakeGemini();
+        $dok = $this->dok($this->klaim(13, 'Integrasi Layanan'), 'foto_kegiatan_sintetis.jpg', 'image/jpeg', null);
+
+        $h = app(ScreeningDokumenService::class)->proses($dok);
+
+        $this->assertSame(HasilEkstraksi::JALUR_BERKAS, $h->jalur);
+        $this->assertSame('C', $h->fakta['sistem']['kelompok_slot']);
+    }
+
     public function test_kuota_habis_melempar_pengecualian_sementara_tanpa_menyimpan_hasil(): void
     {
         Http::fake(['*' => Http::response(['error' => ['message' => 'quota']], 429)]);

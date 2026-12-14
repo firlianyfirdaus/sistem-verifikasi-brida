@@ -39,7 +39,7 @@ class GeminiService
     /**
      * Susun prompt dari template resources/prompts/screening/{versi}.txt.
      *
-     * @param  array{nama_inovasi:string, opd:string, tahun_ukur:int, nomor_indikator:int, nama_indikator:string, slot:?string}  $konteks
+     * @param  array{nama_inovasi:string, nama_lain?:?string, opd:string, tahun_ukur:int, nomor_indikator:int, nama_indikator:string, slot:?string}  $konteks
      */
     public function susunPrompt(array $konteks, ?string $isiDokumen): string
     {
@@ -52,6 +52,7 @@ class GeminiService
 
         return strtr($template, [
             '{{nama_inovasi}}' => $konteks['nama_inovasi'],
+            '{{nama_lain}}' => $konteks['nama_lain'] ?? '' ?: '-',
             '{{opd}}' => $konteks['opd'] ?: '-',
             '{{tahun_ukur}}' => (string) $tahun,
             '{{tahun_t1}}' => (string) ($tahun - 1),
@@ -201,6 +202,9 @@ class GeminiService
         }
         $fakta['fakta_indikator'] = $peta;
         $fakta['keyakinan'] = max(0.0, min(1.0, (float) ($fakta['keyakinan'] ?? 0)));
+        // Skema tidak mengizinkan null untuk angka; model memakai 0 untuk 'tidak diketahui'.
+        $tahun = (int) ($fakta['tahun_dokumen'] ?? 0);
+        $fakta['tahun_dokumen'] = $tahun >= 1990 && $tahun <= 2100 ? $tahun : null;
         $fakta['kutipan'] = array_values(array_filter($fakta['kutipan'] ?? [], fn ($k) => filled($k['teks'] ?? null)));
 
         return $fakta;

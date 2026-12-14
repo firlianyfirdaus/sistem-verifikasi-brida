@@ -109,6 +109,20 @@ class EkstraksiDokumenTest extends TestCase
         $this->assertSame(HasilEkstraksi::JALUR_TIDAK, $service->ekstrak($this->dokumen('https://youtu.be/abc', 'link'))['jalur']);
     }
 
+    public function test_baris_daftar_nama_menjumlahkan_semua_tabel_daftar_nama(): void
+    {
+        $tabel = [
+            ['baris_terisi' => 15, 'daftar_nama' => true],
+            ['baris_terisi' => 4, 'daftar_nama' => false],
+            ['baris_terisi' => 23, 'daftar_nama' => true],
+            ['baris_terisi' => 22, 'daftar_nama' => true],
+        ];
+
+        $this->assertSame(60, EkstraksiDokumenService::barisDaftarNama($tabel));
+        $this->assertNull(EkstraksiDokumenService::barisDaftarNama([['baris_terisi' => 4, 'daftar_nama' => false]]));
+        $this->assertNull(EkstraksiDokumenService::barisDaftarNama(null));
+    }
+
     public function test_berkas_hilang_tidak_melempar_galat(): void
     {
         $hasil = app(EkstraksiDokumenService::class)->ekstrak($this->dokumen('eviden_inovasi/tidak_ada.pdf'));

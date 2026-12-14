@@ -34,6 +34,7 @@ class EkstraksiDokumenService
     public function ekstrak(DokumenEviden $dokumen, array $kataKunci = []): array
     {
         $mime = strtolower((string) $dokumen->mime_type);
+        $dokumen->loadMissing('klaim.indikator');
 
         // mime 'link' = tautan YouTube/Drive yang disimpan tanpa diunduh (UnduhBuktiLaporanJob).
         if ($dokumen->adalahVideo() || $mime === 'link' || empty($dokumen->path_penyimpanan)) {
@@ -45,7 +46,7 @@ class EkstraksiDokumenService
             return $this->hasil(HasilEkstraksi::JALUR_TIDAK, null, 'Berkas tidak ditemukan di penyimpanan.');
         }
 
-        $kelompok = self::kelompokSlot($dokumen->slot);
+        $kelompok = self::kelompokSlot($dokumen->slot, $dokumen->klaim?->indikator?->nomor_urut);
         $gambar = in_array($mime, self::MIME_GAMBAR, true);
 
         if (! $gambar && $mime !== 'application/pdf') {
@@ -72,12 +73,21 @@ class EkstraksiDokumenService
      *  A = daftar nama (tidak pernah dikirim), B = foto kegiatan (wajah di-blur),
      *  C = konten publik (dikirim utuh), D = dokumen resmi (OCR lokal, kirim teks).
      */
-    public static function kelompokSlot(?string $slot): string
+    public static function kelompokSlot(?string $slot, ?int $nomorIndikator = null): string
     {
         $slot = strtolower((string) $slot);
         foreach (['A', 'B', 'C'] as $k) {
             foreach (config("screening.kelompok_slot.{$k}", []) as $pola) {
                 if ($slot !== '' && Str::is($pola, $slot)) {
+                    return $k;
+                }
+            }
+        }
+
+        // Slot kosong (banyak dokumen hasil impor): tentukan dari nomor indikator.
+        if ($slot === '' && $nomorIndikator !== null) {
+            foreach (['A', 'B', 'C'] as $k) {
+                if (in_array($nomorIndikator, config("screening.kelompok_indikator.{$k}", []), true)) {
                     return $k;
                 }
             }
@@ -176,17 +186,20 @@ class EkstraksiDokumenService
         return $keluaran;
     }
 
-    /** Jumlah baris terisi terbesar dari tabel daftar nama (dipakai indikator 2, 16). */
+    /**
+     * Jumlah baris terisi dari SEMUA tabel daftar nama dalam satu dokumen (dipakai indikator 2, 16).
+     * Satu dokumen bisa memuat beberapa tabel (mis. daftar per kelas), jadi dijumlahkan.
+     */
     public static function barisDaftarNama(?array $tabel): ?int
     {
-        $maks = null;
+        $total = null;
         foreach ($tabel ?? [] as $t) {
             if (! empty($t['daftar_nama'])) {
-                $maks = max($maks ?? 0, (int) $t['baris_terisi']);
+                $total = ($total ?? 0) + (int) $t['baris_terisi'];
             }
         }
 
-        return $maks;
+        return $total;
     }
 
     protected function jalankanSkrip(string $path, array $kataKunci): array

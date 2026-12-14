@@ -89,6 +89,29 @@ class GeminiServiceTest extends TestCase
         });
     }
 
+    public function test_tahun_nol_dianggap_tidak_diketahui(): void
+    {
+        Http::fake(['*' => Http::response(self::jawabanGemini(['tahun_dokumen' => 0] + self::faktaContoh()))]);
+
+        $hasil = app(GeminiService::class)->ekstrakFakta('p');
+
+        $this->assertNull($hasil['fakta']['tahun_dokumen']);
+    }
+
+    public function test_prompt_v2_memuat_nama_di_laporan_dan_larangan_memakai_hitungan_sistem(): void
+    {
+        $prompt = app(GeminiService::class)->susunPrompt([
+            'nama_inovasi' => 'Genting (Agen Anti-Bullying)', 'nama_lain' => 'GENTING AGEN ANTI BULLYING',
+            'opd' => 'Dinas Pendidikan', 'tahun_ukur' => 2026,
+            'nomor_indikator' => 16, 'nama_indikator' => 'Kemanfaatan Inovasi Daerah', 'slot' => null,
+        ], 'ISI');
+
+        $this->assertSame('v2', config('screening.gemini.versi_prompt'));
+        $this->assertStringContainsString('Nama inovasi (di laporan BSKDN): GENTING AGEN ANTI BULLYING', $prompt);
+        $this->assertStringContainsString('JANGAN menjumlahkannya', $prompt);
+        $this->assertStringContainsString('- jumlah_orang_tertulis:', $prompt);
+    }
+
     public function test_http_429_dianggap_sementara(): void
     {
         Http::fake(['*' => Http::response(['error' => ['message' => 'Resource exhausted']], 429)]);
@@ -152,7 +175,7 @@ class GeminiServiceTest extends TestCase
             'nomor_indikator' => 3, 'nama_indikator' => 'Dukungan Anggaran', 'slot' => 'anggaran_t1',
         ], 'ISI DOKUMEN UJI');
 
-        $this->assertStringContainsString('Nama inovasi: Genting', $prompt);
+        $this->assertStringContainsString('Nama inovasi (di sistem): Genting', $prompt);
         $this->assertStringContainsString('T-1 = 2025', $prompt);
         $this->assertStringContainsString('- tahun_anggaran:', $prompt);
         $this->assertStringContainsString('ISI DOKUMEN UJI', $prompt);

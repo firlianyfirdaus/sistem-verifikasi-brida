@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Exceptions\GeminiSementaraException;
 use App\Models\DokumenEviden;
 use App\Models\HasilEkstraksi;
+use App\Models\ImporLaporan;
 use App\Models\LogAudit;
 
 /**
@@ -41,8 +42,9 @@ class ScreeningDokumenService
             return $catat(['jalur' => HasilEkstraksi::JALUR_TIDAK, 'status' => HasilEkstraksi::STATUS_DILEWATI, 'galat' => 'Indikator 20 (video) dinilai manual oleh verifikator.']);
         }
 
+        $namaLain = $this->namaDiLaporan($dokumen, $inovasi);
         $kataKunci = array_merge(
-            [$inovasi->nama_inovasi, $inovasi->opd?->nama_opd, $inovasi->opd?->singkatan],
+            [$inovasi->nama_inovasi, $namaLain, $this->namaPokok($inovasi->nama_inovasi), $inovasi->opd?->nama_opd, $inovasi->opd?->singkatan],
             config('screening_indikator.'.$indikator->nomor_urut.'.kata_kunci', [])
         );
         $hasil = $this->ekstraksi->ekstrak($dokumen, $kataKunci);
@@ -72,6 +74,7 @@ class ScreeningDokumenService
 
         $konteks = [
             'nama_inovasi' => $inovasi->nama_inovasi,
+            'nama_lain' => $namaLain,
             'opd' => $inovasi->opd?->nama_opd ?? '',
             'tahun_ukur' => (int) ($inovasi->tahun_ukur ?: now()->year),
             'nomor_indikator' => (int) $indikator->nomor_urut,
@@ -138,6 +141,30 @@ class ScreeningDokumenService
         }
 
         return $rekam;
+    }
+
+    /**
+     * Nama inovasi menurut laporan BSKDN (impor_laporans.nama_inovasi_laporan), bila berbeda
+     * dari nama di sistem. Inovator bisa menulis nama yang sedikit berbeda dari laporan.
+     */
+    protected function namaDiLaporan(DokumenEviden $dokumen, $inovasi): ?string
+    {
+        $nama = $dokumen->id_impor
+            ? ImporLaporan::whereKey($dokumen->id_impor)->value('nama_inovasi_laporan')
+            : null;
+        $nama ??= ImporLaporan::where('id_inovasi', $inovasi->id)->whereNotNull('nama_inovasi_laporan')->latest('id')->value('nama_inovasi_laporan');
+
+        $nama = trim((string) $nama);
+
+        return $nama !== '' && mb_strtolower($nama) !== mb_strtolower((string) $inovasi->nama_inovasi) ? $nama : null;
+    }
+
+    /** Bagian utama nama, mis. "Genting (Agen Anti-Bullying)" -> "Genting", untuk pencarian halaman. */
+    protected function namaPokok(?string $nama): ?string
+    {
+        $pokok = trim((string) preg_replace('/\s*\(.*$/u', '', (string) $nama));
+
+        return $pokok !== '' && $pokok !== $nama ? $pokok : null;
     }
 
     /**

@@ -15,6 +15,11 @@ return [
 
     'antrean' => env('SCREENING_ANTREAN', 'screening'),
 
+    // K-15: nilai boleh_keluar_lingkungan untuk dokumen BARU hasil impor laporan.
+    // true  = boleh diproses AI setelah penyamaran/pemilahan (bukti berasal dari tautan publik BSKDN).
+    // false = tidak pernah dikirim ke AI (semua klaim impor ditinjau manual).
+    'dokumen_impor_boleh_keluar' => (bool) env('SCREENING_DOKUMEN_IMPOR_BOLEH_KELUAR', true),
+
     // --- Ekstraksi lokal (scripts/ekstrak_dokumen/ekstrak.py) -----------
     'python_bin'          => env('IMPOR_PYTHON_BIN', 'python'),
     'python_user_site'    => env('PYTHON_USER_SITE'),
@@ -39,6 +44,13 @@ return [
     | B: foto kegiatan, bisa ada wajah anak  -> wajah di-blur lokal dulu.
     | C: konten publik (medsos, berita, web) -> dikirim utuh.
     */
+    // Bila slot kosong: kelompok menurut nomor_urut indikator (selain ini = D).
+    // 16 = daftar penerima manfaat; 9, 11, 13, 15 = tangkapan layar/konten publik.
+    'kelompok_indikator' => [
+        'A' => [16],
+        'C' => [9, 11, 13, 15],
+    ],
+
     'kelompok_slot' => [
         'A' => ['bimtek_*_hadir', 'kemanfaatan_penerima', 'sk_sdm', 'pengaduan_rekap', 'media_tatapmuka'],
         'B' => ['sos_spanduk', 'pengaduan_foto', 'alat_manual'],
@@ -54,7 +66,7 @@ return [
         'rpd'            => (int) env('GEMINI_RPD', 500),  // tier gratis: 500 permintaan/hari
         'timeout'        => 90,                            // detik per permintaan
         'maks_token_keluar' => 1500,
-        'versi_prompt'   => 'v1',
+        'versi_prompt'   => 'v2',
         // Jalur berkas utuh (kelompok C, foto B yang sudah di-blur). false = tak ada berkas yang dikirim utuh.
         'izinkan_berkas_utuh' => (bool) env('GEMINI_IZINKAN_BERKAS_UTUH', true),
         'maks_berkas_utuh_mb' => 15,

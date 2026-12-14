@@ -76,6 +76,13 @@ class PindaianPrivasiTest extends TestCase
         $this->assertSame('D', EkstraksiDokumenService::kelompokSlot('regulasi'));
         $this->assertSame('D', EkstraksiDokumenService::kelompokSlot('bimtek_2_sk'));
         $this->assertSame('D', EkstraksiDokumenService::kelompokSlot(null));
+        // Slot kosong (dokumen impor): kelompok dari nomor indikator
+        $this->assertSame('C', EkstraksiDokumenService::kelompokSlot(null, 13));
+        $this->assertSame('C', EkstraksiDokumenService::kelompokSlot('', 9));
+        $this->assertSame('A', EkstraksiDokumenService::kelompokSlot(null, 16));
+        $this->assertSame('D', EkstraksiDokumenService::kelompokSlot(null, 4));
+        // Slot yang terisi tetap menang atas nomor indikator
+        $this->assertSame('D', EkstraksiDokumenService::kelompokSlot('regulasi', 13));
     }
 
     public function test_daftar_hadir_scan_dihitung_lokal_dan_isi_tabel_tidak_dikirim(): void

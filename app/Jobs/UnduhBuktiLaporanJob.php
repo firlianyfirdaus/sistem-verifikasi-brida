@@ -146,7 +146,8 @@ class UnduhBuktiLaporanJob implements ShouldQueue
             'hash_sha256'            => $hash,
             'jumlah_halaman'         => 1,
             'tahun_eviden'           => $tahunEviden,
-            'boleh_keluar_lingkungan' => false,
+            // K-15: bukti dari tautan publik BSKDN; perlindungan data lewat penyamaran & pemilahan slot.
+            'boleh_keluar_lingkungan' => (bool) config('screening.dokumen_impor_boleh_keluar', true),
             'status_proses'          => 'Menunggu Diproses',
             'waktu_unggah'           => now(),
             'sumber_eviden'          => 'impor_laporan',
@@ -188,7 +189,8 @@ class UnduhBuktiLaporanJob implements ShouldQueue
             'hash_sha256'            => $hash,
             'jumlah_halaman'         => 1,
             'tahun_eviden'           => $tahunEviden,
-            'boleh_keluar_lingkungan' => false,
+            // K-15: bukti dari tautan publik BSKDN; perlindungan data lewat penyamaran & pemilahan slot.
+            'boleh_keluar_lingkungan' => (bool) config('screening.dokumen_impor_boleh_keluar', true),
             'status_proses'          => 'Selesai',
             'waktu_unggah'           => now(),
             'sumber_eviden'          => 'impor_laporan',
