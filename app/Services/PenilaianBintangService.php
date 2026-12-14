@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\HasilEkstraksi;
 use App\Models\HasilScreening;
 use App\Models\ImporLaporan;
 use App\Models\KlaimIndikator;
@@ -90,12 +91,18 @@ class PenilaianBintangService
         }
 
         // 2. Aturan umum: nama inovasi.
+        $namaPerluCek = false;
         $namaAda = $fakta->contains(fn ($f) => $f['nama_ditemukan'] === true);
         $namaWajib = in_array($nomor, config('screening_aturan.nama_wajib', []), true);
         if ($namaAda) {
             $olehSistem = ! $fakta->contains(fn ($f) => $f['nama_oleh_ai'] === true);
             $this->catat('nama_inovasi', 'Nama inovasi tertulis di bukti', 'lulus',
                 $olehSistem ? 'Ditemukan oleh pencarian teks sistem (AI tidak menandainya).' : null);
+        } elseif ($namaWajib && $fakta->contains(fn ($f) => $f['jalur'] !== HasilEkstraksi::JALUR_TEKS)) {
+            // Bukti hasil scan/foto: OCR atau AI bisa saja tidak menangkap nama. Jangan digagalkan,
+            // serahkan ke verifikator dengan usulan bintang bila nama terbukti.
+            $namaPerluCek = true;
+            $this->catat('nama_inovasi', 'Nama inovasi tertulis di bukti', 'tidak_dapat_diperiksa', 'Tidak terdeteksi otomatis pada bukti hasil scan/foto; mohon dicek.');
         } elseif ($namaWajib) {
             $this->catat('nama_inovasi', 'Nama inovasi tertulis di bukti', 'gagal', 'Nama inovasi tidak ditemukan di dokumen mana pun.');
 
@@ -112,6 +119,11 @@ class PenilaianBintangService
         $hasil = $this->aturanIndikator($nomor, $fakta, $klaim, $tahunUkur, $tahunMulai);
         $bintang = $hasil['bintang'];
 
+        if ($namaPerluCek) {
+            $usulan = $hasil['bintang'] ? " Bila nama inovasi terbukti pada bukti, sistem mengusulkan {$hasil['bintang']} bintang ({$hasil['alasan']})" : ' '.$hasil['alasan'];
+
+            return $simpan(null, HasilScreening::PERLU_TINJAU_MANUAL, 'Nama inovasi tidak terdeteksi otomatis pada bukti hasil scan/foto.'.$usulan, $hasil['fakta']);
+        }
         if (! $hasil['dapat_dinilai']) {
             return $simpan(null, HasilScreening::PERLU_TINJAU_MANUAL, $hasil['alasan'], $hasil['fakta']);
         }
@@ -274,8 +286,16 @@ class PenilaianBintangService
                     ? $this->hasil(null, true, 'Tidak ada bukti sosialisasi yang menampilkan nama inovasi.')
                     : $this->hasil($nilai->max(), true, 'Sosialisasi tertinggi melalui '.[3 => 'media berita', 2 => 'media sosial', 1 => 'foto berlatar spanduk'][$nilai->max()].'.');
 
-            case 10: // Pedoman: dapat diakses daring ★3, elektronik ★2, cetak ★1
-                return $this->petaTertinggi($fakta, 'bentuk_pedoman', ['daring' => 3, 'elektronik' => 2, 'cetak' => 1], 'Pedoman teknis berbentuk');
+            case 10: // Pedoman: buku dapat diakses online ★3, elektronik ★2, cetak ★1
+                $hasil = $this->petaTertinggi($fakta, 'bentuk_pedoman', ['daring' => 3, 'elektronik' => 2, 'cetak' => 1], 'Pedoman teknis berbentuk');
+                $tautan = $fakta->pluck('fi.tautan_akses')->first(fn ($t) => preg_match('~(https?://|www\.)\S+|\b[\w-]+(\.[\w-]+)*\.(go\.id|id|com|org|net)\b~i', (string) $t));
+                if ($tautan && ($hasil['bintang'] ?? 0) < 3) {
+                    $this->catat('tautan_pedoman', 'Pedoman dapat diakses online', 'peringatan', "Tertulis alamat akses {$tautan}; dianggap dapat diakses online, mohon dicek tautannya.");
+
+                    return $this->hasil(3, true, "Pedoman teknis dapat diakses online melalui {$tautan}.", ['tautan' => $tautan]);
+                }
+
+                return $hasil;
 
             case 11: // Media informasi: >=3 ★3, 2 ★2, 1 ★1 dari 4 media
                 $media = array_values(array_intersect($this->daftarUnik($fakta, 'media_informasi'), ['manual', 'hotline', 'media_sosial', 'aplikasi_web']));
@@ -337,7 +357,17 @@ class PenilaianBintangService
 
                 return $this->hasil($b, true, "Pengaduan selesai {$persen}%.", ['persen' => $persen, 'jumlah' => $jumlah, 'selesai' => $selesai]);
 
-            case 19: // Monev: eksternal ★3, SKM ★2, internal ★1
+            case 19: // Monev: hasil penelitian/kajian/analisis ★3, survei kepuasan ★2, monev internal ★1
+                $ya = fn ($k) => $fakta->contains(fn ($f) => strtolower((string) ($f['fi'][$k] ?? '')) === 'ya');
+                if ($ya('berbasis_penelitian')) {
+                    return $this->hasil(3, true, 'Monitoring dan evaluasi berupa laporan hasil penelitian/kajian/analisis.');
+                }
+                if ($ya('survei_kepuasan')) {
+                    $hasil = $this->petaTertinggi($fakta, 'jenis_monev', ['eksternal' => 3, 'skm' => 2, 'internal' => 1], 'Monitoring dan evaluasi');
+
+                    return ($hasil['bintang'] ?? 0) >= 2 ? $hasil : $this->hasil(2, true, 'Monitoring dan evaluasi berupa hasil survei kepuasan masyarakat.');
+                }
+
                 return $this->petaTertinggi($fakta, 'jenis_monev', ['eksternal' => 3, 'skm' => 2, 'internal' => 1], 'Monitoring dan evaluasi');
         }
 
@@ -518,6 +548,7 @@ class PenilaianBintangService
         return [
             'id_dokumen' => $dokumen->id,
             'nama_berkas' => $dokumen->nama_berkas,
+            'jalur' => $e->jalur,
             'jenis' => $f['jenis_dokumen'] ?? null,
             'tahun' => isset($f['tahun_dokumen']) ? (int) $f['tahun_dokumen'] ?: null : null,
             'tingkat' => $f['penetap_tingkat'] ?? null,

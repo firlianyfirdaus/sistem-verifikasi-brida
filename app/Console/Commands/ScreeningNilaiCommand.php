@@ -55,6 +55,12 @@ class ScreeningNilaiCommand extends Command
                             $screening->proses($dokumen);
                             break;
                         } catch (GeminiSementaraException $e) {
+                            $this->line('  Gemini: '.$e->getMessage());
+                            if (str_contains($e->getMessage(), 'harian') || str_contains(strtolower($e->getMessage()), 'per day')) {
+                                $this->warn('Kuota harian Gemini habis; jalankan lagi setelah kuota direset.');
+
+                                return self::FAILURE;
+                            }
                             if ($coba >= 5) {
                                 $this->warn('Batas Gemini masih tercapai; jalankan lagi nanti.');
 

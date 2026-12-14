@@ -98,7 +98,7 @@ class GeminiServiceTest extends TestCase
         $this->assertNull($hasil['fakta']['tahun_dokumen']);
     }
 
-    public function test_prompt_v2_memuat_nama_di_laporan_dan_larangan_memakai_hitungan_sistem(): void
+    public function test_prompt_v3_memuat_nama_di_laporan_dan_larangan_memakai_hitungan_sistem(): void
     {
         $prompt = app(GeminiService::class)->susunPrompt([
             'nama_inovasi' => 'Genting (Agen Anti-Bullying)', 'nama_lain' => 'GENTING AGEN ANTI BULLYING',
@@ -106,10 +106,11 @@ class GeminiServiceTest extends TestCase
             'nomor_indikator' => 16, 'nama_indikator' => 'Kemanfaatan Inovasi Daerah', 'slot' => null,
         ], 'ISI');
 
-        $this->assertSame('v2', config('screening.gemini.versi_prompt'));
+        $this->assertSame('v3', config('screening.gemini.versi_prompt'));
         $this->assertStringContainsString('Nama inovasi (di laporan BSKDN): GENTING AGEN ANTI BULLYING', $prompt);
         $this->assertStringContainsString('JANGAN menjumlahkannya', $prompt);
         $this->assertStringContainsString('- jumlah_orang_tertulis:', $prompt);
+        $this->assertStringContainsString('tulis HANYA kata pilihannya', $prompt);
     }
 
     public function test_http_429_dianggap_sementara(): void

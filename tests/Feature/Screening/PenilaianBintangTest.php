@@ -159,6 +159,48 @@ class PenilaianBintangTest extends TestCase
         $this->assertSame(HasilScreening::TIDAK_SESUAI, $this->nilai($klaim->fresh())->status_screening);
     }
 
+    public function test_nama_tidak_terdeteksi_pada_scan_atau_foto_perlu_tinjau_dengan_usulan(): void
+    {
+        $klaim = $this->klaim(4, 3, [$this->fi(['jenis_kegiatan' => 'bimtek', 'tanggal_kegiatan' => '2025-08-01'], ['nama_inovasi_ditemukan' => false])]);
+        $klaim->dokumenEvidens->first()->ekstraksiTerbaru->update(['jalur' => HasilEkstraksi::JALUR_OCR]);
+
+        $h = $this->nilai($klaim->fresh());
+
+        $this->assertSame(HasilScreening::PERLU_TINJAU_MANUAL, $h->status_screening);
+        $this->assertNull($h->bintang_sistem);
+        $this->assertStringContainsString('sistem mengusulkan 1 bintang', $h->alasan);
+    }
+
+    public function test_pedoman_elektronik_dengan_tautan_akses_dianggap_daring(): void
+    {
+        $h = $this->nilai($this->klaim(10, 3, [$this->fi(['bentuk_pedoman' => 'elektronik', 'tautan_akses' => 'https://genting.makassarkota.go.id/panduan'])]));
+
+        $this->assertSame(3, $h->bintang_sistem);
+        $this->assertSame('peringatan', collect($h->aturan)->firstWhere('kode', 'tautan_pedoman')['hasil']);
+    }
+
+    public function test_pedoman_elektronik_tanpa_tautan_tetap_dua(): void
+    {
+        $h = $this->nilai($this->klaim(10, 3, [$this->fi(['bentuk_pedoman' => 'elektronik', 'tautan_akses' => ''])]));
+        $this->assertSame(2, $h->bintang_sistem);
+    }
+
+    public static function monev(): array
+    {
+        return [
+            'hasil penelitian -> 3' => [['jenis_monev' => 'skm', 'berbasis_penelitian' => 'ya', 'survei_kepuasan' => 'ya'], 3],
+            'survei kepuasan -> 2' => [['jenis_monev' => 'internal', 'berbasis_penelitian' => 'tidak', 'survei_kepuasan' => 'ya'], 2],
+            'internal -> 1' => [['jenis_monev' => 'internal', 'berbasis_penelitian' => 'tidak', 'survei_kepuasan' => 'tidak'], 1],
+        ];
+    }
+
+    #[DataProvider('monev')]
+    public function test_monev_sesuai_teks_iid(array $fakta, int $harapan): void
+    {
+        $h = $this->nilai($this->klaim(19, 3, [$this->fi($fakta)]));
+        $this->assertSame($harapan, $h->bintang_sistem, $h->alasan);
+    }
+
     public function test_indikator_20_selalu_manual(): void
     {
         $h = $this->nilai($this->klaim(20, 3, [$this->fi([])]));

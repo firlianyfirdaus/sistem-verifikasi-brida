@@ -79,14 +79,14 @@ return [
     10 => [
         'kata_kunci' => ['pedoman', 'panduan', 'manual', 'petunjuk teknis', 'juknis'],
         'fakta' => [
-            'bentuk_pedoman' => 'daring | elektronik | cetak',
-            'tautan_akses' => 'alamat web bila tertulis',
+            'bentuk_pedoman' => 'daring (buku pedoman yang dapat diakses secara online, mis. di situs web) | elektronik (buku pedoman berbentuk berkas elektronik/PDF tanpa keterangan akses online) | cetak (buku manual/cetak)',
+            'tautan_akses' => 'alamat web (URL) tempat pedoman dapat diakses, bila tertulis di dokumen',
         ],
     ],
     11 => [
         'kata_kunci' => ['layanan', 'hotline', 'aplikasi', 'website', 'media sosial'],
         'fakta' => [
-            'media_informasi' => 'daftar media yang terbukti: manual; hotline; media_sosial; aplikasi_web',
+            'media_informasi' => 'daftar media layanan yang terbukti di dokumen, dipisah titik koma: manual (layanan tatap muka: buku tamu atau foto pertemuan pelayanan); hotline (email layanan atau nomor telepon/WhatsApp layanan); media_sosial (akun media sosial layanan); aplikasi_web (situs web atau aplikasi Android/iOS)',
         ],
     ],
     12 => [
@@ -112,7 +112,7 @@ return [
     15 => [
         'kata_kunci' => ['aplikasi', 'sistem informasi', 'perangkat', 'alat'],
         'fakta' => [
-            'jenis_alat_kerja' => 'daring | elektronik | manual',
+            'jenis_alat_kerja' => 'daring (didukung sistem informasi online: platform media sosial, aplikasi web, AI, IoT, super-app) | elektronik (perangkat elektronik tanpa sistem online, mis. mesin EDC, telepon) | manual (tatap muka/jemput bola, non elektronik)',
         ],
     ],
     16 => [
@@ -143,7 +143,9 @@ return [
     19 => [
         'kata_kunci' => ['monitoring', 'evaluasi', 'survei kepuasan', 'kajian', 'penelitian'],
         'fakta' => [
-            'jenis_monev' => 'eksternal | skm | internal',
+            'jenis_monev' => 'eksternal (laporan monev berdasarkan hasil penelitian/kajian/analisis) | skm (hasil Survei Kepuasan Masyarakat/pengguna) | internal (laporan monev internal perangkat daerah)',
+            'berbasis_penelitian' => 'ya | tidak (dokumen adalah laporan hasil penelitian, kajian, atau analisis tentang inovasi)',
+            'survei_kepuasan' => 'ya | tidak (dokumen memuat hasil survei kepuasan masyarakat/pengguna)',
             'pelaksana_monev' => 'nama lembaga pelaksana bila tertulis',
         ],
     ],

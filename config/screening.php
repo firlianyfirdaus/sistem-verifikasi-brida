@@ -66,7 +66,7 @@ return [
         'rpd'            => (int) env('GEMINI_RPD', 500),  // tier gratis: 500 permintaan/hari
         'timeout'        => 90,                            // detik per permintaan
         'maks_token_keluar' => 1500,
-        'versi_prompt'   => 'v2',
+        'versi_prompt'   => 'v3',
         // Jalur berkas utuh (kelompok C, foto B yang sudah di-blur). false = tak ada berkas yang dikirim utuh.
         'izinkan_berkas_utuh' => (bool) env('GEMINI_IZINKAN_BERKAS_UTUH', true),
         'maks_berkas_utuh_mb' => 15,
