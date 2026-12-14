@@ -169,6 +169,9 @@ class PenilaianBintangService
                 if ($n['nilai'] === null) {
                     return $this->hasil(null, false, 'Jumlah SDM tidak dapat dibaca dari SK/ST maupun lampirannya.', $n);
                 }
+                if ($beda = $this->bandingTertulisScan($n, fn ($x) => $this->tingkatMin($x, $a), 'orang SDM')) {
+                    return $beda;
+                }
 
                 return $this->hasil($this->tingkatMin($n['nilai'], $a), true, "Jumlah SDM {$n['nilai']} orang ({$n['sumber']}).", $n);
 
@@ -387,7 +390,11 @@ class PenilaianBintangService
                 return $this->hasil(null, false, 'Jumlah penerima manfaat tidak dapat dibaca.', $n);
             }
             $t = $a['orang'];
-            $b = $n['nilai'] >= $t['min3'] ? 3 : ($n['nilai'] >= $t['min2'] ? 2 : ($n['nilai'] >= $t['min1'] ? 1 : null));
+            $tingkat = fn ($x) => $x >= $t['min3'] ? 3 : ($x >= $t['min2'] ? 2 : ($x >= $t['min1'] ? 1 : null));
+            if ($beda = $this->bandingTertulisScan($n, $tingkat, 'penerima manfaat')) {
+                return $beda + ['fakta' => $n + ['definisi' => 'orang']];
+            }
+            $b = $tingkat($n['nilai']);
 
             return $this->hasil($b, true, "Penerima manfaat {$n['nilai']} orang ({$n['sumber']}).", $n + ['definisi' => 'orang']);
         }
@@ -577,6 +584,12 @@ class PenilaianBintangService
         }
         $tertulis = $this->angkaMaks($fakta, [$kunciTertulis]);
         $tertulis = $tertulis !== null ? (int) $tertulis : null;
+        // Total di baris JUMLAH tabel rekap hasil scan (dibaca lokal, tanpa AI) juga angka tertulis.
+        foreach ($fakta as $f) {
+            if (! empty($f['sistem']['total_tertulis_tabel'])) {
+                $tertulis = max($tertulis ?? 0, (int) $f['sistem']['total_tertulis_tabel']);
+            }
+        }
 
         if ($sistem !== null && $tertulis !== null && $sistem !== $tertulis) {
             $this->catat('selisih_jumlah', 'Angka tertulis vs hitungan baris', 'peringatan',
@@ -584,7 +597,7 @@ class PenilaianBintangService
         }
 
         if ($tertulis !== null && ($sistem === null || $dariScan)) {
-            return ['nilai' => $tertulis, 'sumber' => 'angka tertulis di dokumen', 'tertulis' => $tertulis, 'hitung_sistem' => $sistem];
+            return ['nilai' => $tertulis, 'sumber' => 'angka tertulis di dokumen', 'tertulis' => $tertulis, 'hitung_sistem' => $sistem, 'dari_scan' => $dariScan];
         }
         if ($sistem !== null && $tertulis !== null) {
             return ['nilai' => min($sistem, $tertulis), 'sumber' => 'angka terkecil dari tertulis dan hitungan baris', 'tertulis' => $tertulis, 'hitung_sistem' => $sistem];
@@ -598,6 +611,27 @@ class PenilaianBintangService
         }
 
         return ['nilai' => null, 'sumber' => null, 'tertulis' => null, 'hitung_sistem' => null];
+    }
+
+    /**
+     * Bukti hasil scan: bila angka tertulis (mis. total di tabel rekap) dan jumlah baris terisi
+     * daftar nama jatuh di tingkat bintang yang berbeda, sistem tidak memilih; verifikator yang memutuskan.
+     */
+    protected function bandingTertulisScan(array $n, callable $tingkat, string $satuan): ?array
+    {
+        if (empty($n['dari_scan']) || $n['tertulis'] === null || $n['hitung_sistem'] === null) {
+            return null;
+        }
+        $bT = $tingkat($n['tertulis']);
+        $bH = $tingkat($n['hitung_sistem']);
+        if ($bT === $bH) {
+            return null;
+        }
+        $this->catat('tertulis_vs_daftar', 'Angka tertulis vs daftar nama', 'tidak_dapat_diperiksa',
+            "Tertulis {$n['tertulis']} ({$bT} bintang), daftar nama terhitung {$n['hitung_sistem']} (".($bH ?? 0).' bintang).');
+
+        return $this->hasil(null, false,
+            "Angka tertulis {$n['tertulis']} {$satuan} (".($bT ?? 0)." bintang) berbeda tingkat dengan daftar nama yang terlampir, terhitung {$n['hitung_sistem']} orang (".($bH ?? 0).' bintang). Mohon verifikator memutuskan angka yang dipakai.', $n);
     }
 
     /** Tahun-tahun yang dokumennya mencantumkan inovasi (indikator 3 dan 5). */

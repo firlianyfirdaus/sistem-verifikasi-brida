@@ -197,6 +197,14 @@ def foto_kegiatan():
     return path
 
 
+def kemanfaatan_scan():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("gks", os.path.join(DIR, "generate_kemanfaatan_scan.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.buat(os.path.join(DIR, "kemanfaatan_scan_sintetis.pdf"))
+
+
 if __name__ == "__main__":
-    for f in (sk_tim, sk_tim_lanjutan, rkpd_panjang, pindaian, scan_daftar_hadir, scan_sk, foto_kegiatan):
+    for f in (sk_tim, sk_tim_lanjutan, rkpd_panjang, pindaian, scan_daftar_hadir, scan_sk, foto_kegiatan, kemanfaatan_scan):
         print(f())

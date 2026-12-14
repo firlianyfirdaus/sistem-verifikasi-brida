@@ -114,6 +114,24 @@ class PindaianPrivasiTest extends TestCase
         $this->assertSame(32, EkstraksiDokumenService::barisDaftarNama($hasil['data']['tabel']));
     }
 
+    public function test_scan_campuran_rekap_garis_tipis_miring_dan_baris_kosong_sesuai_kunci(): void
+    {
+        // Pola dari uji nyata: rekap ber-baris JUMLAH (636), foto, garis tipis putus-putus,
+        // resolusi rendah, halaman miring, baris bernomor tapi kosong. Kunci daftar = 133 orang.
+        $this->butuhOcr();
+
+        $hasil = app(EkstraksiDokumenService::class)
+            ->ekstrak($this->dokumen('kemanfaatan_scan_sintetis.pdf', 'application/pdf', 'kemanfaatan_penerima'));
+        $tabel = $hasil['data']['tabel'];
+
+        $this->assertSame(HasilEkstraksi::JALUR_OCR, $hasil['jalur']);
+        $this->assertSame(133, EkstraksiDokumenService::barisDaftarNama($tabel));
+        $this->assertSame(636, EkstraksiDokumenService::totalTertulisRekap($tabel));
+        $teks = app(EkstraksiDokumenService::class)->teksUntukAi($hasil['data']);
+        $this->assertStringContainsString('total tertulis di baris JUMLAH: 636', $teks);
+        $this->assertStringNotContainsString('JUMLAH ANGGOTA', $teks, 'isi tabel rekap tidak boleh dikirim');
+    }
+
     public function test_gambar_publik_berisi_tabel_penuh_diperlakukan_sebagai_daftar_nama(): void
     {
         $this->butuhOcr();

@@ -425,12 +425,33 @@ class PenilaianBintangTest extends TestCase
         $this->assertSame('peringatan', collect($h->aturan)->firstWhere('kode', 'selisih_jumlah')['hasil']);
     }
 
-    public function test_jumlah_orang_scan_mendahulukan_angka_tertulis(): void
+    public function test_scan_tertulis_dan_daftar_beda_tingkat_diserahkan_ke_verifikator(): void
     {
-        $h = $this->nilai($this->klaim(16, 3, [$this->fi(['jumlah_orang_tertulis' => '636'], ['sistem' => ['baris_daftar_nama' => 66, 'sumber_hitung_baris' => 'garis_tabel_scan']])], 'Jumlah Penerima Manfaat'));
+        // Kasus nyata dok 41: rekap tertulis 636 (bintang 3), daftar nama terlampir 133 (bintang 2).
+        $h = $this->nilai($this->klaim(16, 3, [$this->fi([], ['sistem' => ['baris_daftar_nama' => 133, 'total_tertulis_tabel' => 636, 'sumber_hitung_baris' => 'garis_tabel_scan']])], 'Jumlah Penerima Manfaat'));
+
+        $this->assertSame(HasilScreening::PERLU_TINJAU_MANUAL, $h->status_screening);
+        $this->assertNull($h->bintang_sistem);
+        $this->assertStringContainsString('636', $h->alasan);
+        $this->assertStringContainsString('133', $h->alasan);
+        $this->assertSame('tidak_dapat_diperiksa', collect($h->aturan)->firstWhere('kode', 'tertulis_vs_daftar')['hasil']);
+    }
+
+    public function test_scan_tertulis_dan_daftar_satu_tingkat_memakai_angka_tertulis(): void
+    {
+        $h = $this->nilai($this->klaim(16, 3, [$this->fi(['jumlah_orang_tertulis' => '250'], ['sistem' => ['baris_daftar_nama' => 230, 'sumber_hitung_baris' => 'garis_tabel_scan']])], 'Jumlah Penerima Manfaat'));
 
         $this->assertSame(3, $h->bintang_sistem);
+        $this->assertSame(HasilScreening::COCOK, $h->status_screening);
         $this->assertStringContainsString('perkiraan dari scan', collect($h->aturan)->firstWhere('kode', 'selisih_jumlah')['catatan']);
+    }
+
+    public function test_total_rekap_dari_sistem_dipakai_sebagai_angka_tertulis(): void
+    {
+        $h = $this->nilai($this->klaim(16, 3, [$this->fi([], ['sistem' => ['total_tertulis_tabel' => 636, 'sumber_hitung_baris' => 'garis_tabel_scan']])], 'Jumlah Penerima Manfaat'));
+
+        $this->assertSame(3, $h->bintang_sistem);
+        $this->assertSame(636, $h->fakta_gabungan['tertulis']);
     }
 
     public function test_jumlah_orang_hanya_dari_scan_diberi_peringatan(): void

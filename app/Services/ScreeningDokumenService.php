@@ -126,6 +126,7 @@ class ScreeningDokumenService
         $fakta['sistem'] = array_filter([
             'kelompok_slot' => $hasil['kelompok'] ?? null,
             'baris_daftar_nama' => EkstraksiDokumenService::barisDaftarNama($data['tabel'] ?? null),
+            'total_tertulis_tabel' => EkstraksiDokumenService::totalTertulisRekap($data['tabel'] ?? null),
             'sumber_hitung_baris' => ($data['sumber_teks'] ?? null) === 'ocr_lokal' ? 'garis_tabel_scan' : 'tabel_pdf',
             'wajah_disamarkan' => $data['wajah_disamarkan'] ?? null,
         ], fn ($v) => $v !== null);

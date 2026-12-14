@@ -202,6 +202,22 @@ class EkstraksiDokumenService
         return $total;
     }
 
+    /**
+     * Angka total yang tertulis di baris JUMLAH/TOTAL tabel rekap hasil scan (dibaca lokal).
+     * Tabel rekap berisi baris per kelompok, jadi barisnya tidak dihitung sebagai orang.
+     */
+    public static function totalTertulisRekap(?array $tabel): ?int
+    {
+        $total = null;
+        foreach ($tabel ?? [] as $t) {
+            if (! empty($t['rekap']) && ! empty($t['total_tertulis'])) {
+                $total = max($total ?? 0, (int) $t['total_tertulis']);
+            }
+        }
+
+        return $total;
+    }
+
     protected function jalankanSkrip(string $path, array $kataKunci): array
     {
         $proses = new Process(
