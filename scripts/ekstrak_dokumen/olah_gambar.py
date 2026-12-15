@@ -206,6 +206,53 @@ def _posisi(proyeksi, ambang, jarak_min):
     return rapat
 
 
+def _runs(proyeksi, ambang):
+    """Rentang indeks berurutan dengan proyeksi >= ambang: (awal, tebal, nilai_maks)."""
+    hasil, mulai = [], None
+    vals = list(proyeksi) + [0]
+    for i, v in enumerate(vals):
+        if v >= ambang and mulai is None:
+            mulai = i
+        elif v < ambang and mulai is not None:
+            hasil.append((mulai, i - mulai, float(max(vals[mulai:i]))))
+            mulai = None
+    return hasil
+
+
+def _pilih_garis(calon, tebal_maks=9, cakupan_min=0.58):
+    """Pilih garis baris tabel dari calon (y_tengah, tebal, cakupan).
+
+    Garis tabel tipis dan hampir penuh; baris teks cetak yang menyatu (tebal) dan coretan tanda
+    tangan yang melintas (cakupan rendah) dibuang. Pita yang jauh lebih pendek dari pita lain
+    (baris terbelah) digabung dengan membuang garis pemisah yang paling lemah.
+    """
+    import statistics
+    ys = [(y, c) for y, h, c in calon if h <= tebal_maks and c >= cakupan_min]
+    gabung = []
+    for y, c in ys:  # gabungkan calon yang berdempetan (< 8 px)
+        if gabung and y - gabung[-1][0] < 8:
+            if c > gabung[-1][1]:
+                gabung[-1] = (y, c)
+        else:
+            gabung.append((y, c))
+    ys = gabung
+    while len(ys) > 3:
+        d = [ys[i + 1][0] - ys[i][0] for i in range(len(ys) - 1)]
+        med = statistics.median(d)
+        kecil = [i for i in range(1, len(d)) if d[i] < 0.6 * med]
+        if not kecil:
+            break
+        i = kecil[0]
+        dalam = [j for j in (i, i + 1) if 0 < j < len(ys) - 1]
+        if not dalam:
+            break
+        lemah = min(dalam, key=lambda j: ys[j][1])
+        if ys[lemah][1] >= 0.97:
+            break
+        ys.pop(lemah)
+    return [y for y, _ in ys]
+
+
 def _ocr_pita(pyt, img):
     """OCR satu pita tabel: garis tabel dibersihkan, diperbesar 2x, diberi tepi putih."""
     if pyt is None or img.size == 0:
@@ -262,23 +309,62 @@ def analisis_tabel_v2(img, pyt=None):
     # Garis vertikal -> kolom tabel
     kv = cv2.getStructuringElement(cv2.MORPH_RECT, (1, max(25, tinggi // 30)))
     vert = cv2.morphologyEx(biner, cv2.MORPH_OPEN, kv)
-    kolom_x = _posisi((vert > 0).sum(axis=0), max(40, tinggi // 12), max(15, lebar // 100))
-    if len(kolom_x) < 3:
+    calon = _posisi((vert > 0).sum(axis=0), max(40, tinggi // 12), max(15, lebar // 100))
+    # Garis kolom tabel sama-sama berawal dan berakhir di tepi atas/bawah tabel. Tepi pemindai
+    # (sepanjang halaman) dan tiang/tepi bangunan di foto tidak, jadi dibuang.
+    rentang = []
+    for x in calon:
+        idx = np.where(vert[:, max(x - 3, 0):x + 4].max(axis=1) > 0)[0]
+        rentang.append((x, int(idx.min()), int(idx.max())))
+    if len(rentang) < 3:
+        return None
+    # Garis kolom harus MENUTUPI rentang tabel: boleh memanjang ke atas (garis kolom No sampai kop)
+    # atau ke bawah (tepi luar sampai baris JUMLAH), tetapi tepi pemindai/tiang foto yang tidak
+    # menutupi rentang itu, atau yang sepanjang halaman, dibuang.
+    rentang = [r for r in rentang if r[2] - r[1] < tinggi * 0.9]
+    if len(rentang) < 3:
+        return None
+    m_atas = float(np.median([r[1] for r in rentang]))
+    m_bawah = float(np.median([r[2] for r in rentang]))
+    toleransi = max(15, (m_bawah - m_atas) * 0.05)
+    pakai = [r for r in rentang if r[1] <= m_atas + toleransi and r[2] >= m_bawah - toleransi]
+    if len(pakai) < 3:
+        return None
+    kolom_x = [r[0] for r in pakai]
+    # Rentang tabel: tepi yang dicapai sedikitnya dua garis kolom (tepi kiri & kanan tabel).
+    v_atas = sorted(r[1] for r in pakai)[1]
+    v_bawah = sorted(r[2] for r in pakai)[-2]
+    if v_bawah - v_atas < 60:
         return None
     x_kiri, x_kanan = kolom_x[0], kolom_x[-1]
     lebar_tabel = x_kanan - x_kiri
     if lebar_tabel < lebar * 0.3:
         return None
-    baris_v = np.where((vert[:, x_kiri:x_kanan + 1] > 0).sum(axis=1) > 0)[0]
-    v_atas, v_bawah = int(baris_v.min()), int(baris_v.max())
 
     # Garis horizontal di dalam rentang tabel (garis putus-putus disambung dulu)
     sambung = cv2.morphologyEx(biner, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_RECT, (41, 1)))
     kh = cv2.getStructuringElement(cv2.MORPH_RECT, (max(40, lebar_tabel // 10), 1))
     horiz = cv2.morphologyEx(sambung, cv2.MORPH_OPEN, kh)
     proyeksi = (horiz[:, x_kiri:x_kanan + 1] > 0).sum(axis=1)
-    ys = [y for y in _posisi(proyeksi, lebar_tabel * 0.5, 8) if v_atas - 15 <= y <= v_bawah + 15]
+
+    # Garis baris tabel menyentuh kedua tepi tabel (garis di foto/kop umumnya tidak).
+    def sentuh(y, x):
+        return horiz[max(y - 4, 0):y + 5, max(x - 25, 0):x + 26].any()
+
+    calon_y = [(y + h // 2, h, c / lebar_tabel) for y, h, c in _runs(proyeksi, lebar_tabel * 0.5)
+               if v_atas - 15 <= y <= v_bawah + 15]
+    ys = _pilih_garis(calon_y, tebal_maks=max(9, tinggi // 250))
+    ys = [y for y in ys if sentuh(y, x_kiri) and sentuh(y, x_kanan)]
     if len(ys) < 3:
+        return None
+    tinggi_pita = np.diff(ys)
+    median_pita = float(np.median(tinggi_pita))
+    teratur = np.mean((tinggi_pita > median_pita * 0.5) & (tinggi_pita < median_pita * 2.6))
+    if median_pita < 15 or teratur < 0.7:
+        return None
+    # Sel tabel berlatar kertas putih; area foto sebagian besar berwarna/gelap.
+    area = abu[ys[0]:ys[-1], x_kiri:x_kanan] if not sudut else cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)[ys[0]:ys[-1], x_kiri:x_kanan]
+    if area.size and float((area < 200).mean()) > 0.35:
         return None
 
     # Tinta tanpa garis tabel, komponen kecil (derau scan) dibuang
@@ -291,7 +377,10 @@ def analisis_tabel_v2(img, pyt=None):
     kecil = np.where(stat[:, cv2.CC_STAT_AREA] < 12)[0]
     tinta[np.isin(lbl, kecil)] = 0
 
-    nama_a, nama_b = kolom_x[1] + 6, kolom_x[2] - 6
+    # Kolom nama = kolom sesudah kolom nomor yang sempit; bila kolom pertama tidak sempit, kolom terlebar.
+    lebar_kolom = [kolom_x[i + 1] - kolom_x[i] for i in range(len(kolom_x) - 1)]
+    k = 1 if len(lebar_kolom) > 1 and lebar_kolom[0] < 0.5 * max(lebar_kolom) else int(np.argmax(lebar_kolom))
+    nama_a, nama_b = kolom_x[k] + 6, kolom_x[k + 1] - 6
     pita = [(ys[0], ys[1], "judul")]
     terisi = kosong = 0
     for i in range(1, len(ys) - 1):

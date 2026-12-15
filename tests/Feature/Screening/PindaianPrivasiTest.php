@@ -114,6 +114,30 @@ class PindaianPrivasiTest extends TestCase
         $this->assertSame(32, EkstraksiDokumenService::barisDaftarNama($hasil['data']['tabel']));
     }
 
+    public function test_pemilihan_garis_sesuai_jumlah_garis_tabel_pada_scan_nyata(): void
+    {
+        // Angka calon garis dari diagnosa scan nyata (tanpa teks/gambar): teks cetak yang menyatu,
+        // tanda tangan melintas, garis tipis putus-putus, dan halaman miring.
+        $kode = <<<'PY'
+import json, sys
+sys.path.insert(0, sys.argv[1])
+import olah_gambar as og
+data = json.load(open(sys.argv[2]))
+hasil = {}
+for nama, k in data["kasus"].items():
+    calon = [(y + h // 2, h, c) for y, h, c in k["calon"] if k["atas"] - 15 <= y <= k["bawah"] + 15]
+    hasil[nama] = [len(og._pilih_garis(calon)), k["garis"]]
+print(json.dumps(hasil))
+PY;
+        $proses = Process::run(['python', '-c', $kode, dirname(config('screening.skrip_olah_gambar')),
+            base_path('tests/fixtures/eviden/calon_garis_scan_nyata.json')]);
+        $this->assertTrue($proses->successful(), $proses->errorOutput());
+
+        foreach (json_decode($proses->output(), true) as $nama => [$terdeteksi, $sebenarnya]) {
+            $this->assertSame($sebenarnya, $terdeteksi, "jumlah garis {$nama}");
+        }
+    }
+
     public function test_scan_campuran_rekap_garis_tipis_miring_dan_baris_kosong_sesuai_kunci(): void
     {
         // Pola dari uji nyata: rekap ber-baris JUMLAH (636), foto, garis tipis putus-putus,

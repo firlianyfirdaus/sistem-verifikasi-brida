@@ -1,5 +1,6 @@
 """PDF scan SINTETIS yang meniru pola daftar penerima manfaat hasil scan nyata (tanpa data asli;
-nama = coretan acak): tabel rekap ber-baris JUMLAH, halaman foto, garis tabel tipis putus-putus,
+nama = coretan acak): tabel rekap ber-baris JUMLAH, halaman foto berbentuk bangunan, tepi pemindai,
+kop bergaris titik-titik, garis tabel tipis putus-putus,
 scan beresolusi rendah, halaman miring, baris bernomor tapi kosong, baris terisi tanpa nomor.
 Kunci: rekap tertulis 636; daftar nama terisi 22 + 26 + 33 + 18 + 16 + 4 + 14 = 133."""
 import os
@@ -90,11 +91,40 @@ def rekap(rnd):
 
 
 def foto(rnd):
+    """Halaman dokumentasi: 4 foto berisi bentuk bangunan (garis atap, tiang) yang mirip garis tabel."""
     img = Image.new("RGB", (1650, 2330), "white")
     d = ImageDraw.Draw(img)
-    for _ in range(4):
-        x0, y0 = rnd.randint(150, 800), rnd.randint(350, 1200)
-        d.rectangle([x0, y0, x0 + 500, y0 + 650], fill=tuple(rnd.randint(40, 220) for _ in range(3)))
+    d.text((480, 180), "DOKUMENTASI PENERIMA MANFAAT", fill="black", font=f(34))
+    for x0, y0 in ((190, 365), (780, 365), (190, 1125), (780, 1125)):
+        d.rectangle([x0, y0, x0 + 515, y0 + 690], fill=tuple(rnd.randint(150, 230) for _ in range(3)))
+        for k in range(rnd.randint(8, 14)):  # lantai/atap/jendela
+            yy = y0 + rnd.randint(20, 650)
+            d.line([(x0, yy), (x0 + 515, yy + rnd.randint(-4, 4))], fill=(60, 40, 40), width=rnd.choice([2, 3, 5]))
+        for k in range(rnd.randint(3, 6)):  # tiang
+            xx = x0 + rnd.randint(20, 495)
+            d.line([(xx, y0), (xx + rnd.randint(-6, 6), y0 + 690)], fill=(70, 50, 40), width=rnd.choice([3, 5, 8]))
+        for k in range(30):  # kerumunan
+            cx, cy = x0 + rnd.randint(0, 515), y0 + rnd.randint(350, 690)
+            r = rnd.randint(15, 40)
+            d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=tuple(rnd.randint(0, 255) for _ in range(3)))
+    return img
+
+
+def tepi_pemindai(img, x=38):
+    """Garis abu-abu vertikal sepanjang halaman (tepi kertas/kaca pemindai)."""
+    d = ImageDraw.Draw(img)
+    d.line([(x, 0), (x, img.size[1])], fill=(170, 170, 170), width=3)
+    return img
+
+
+def kop_titik(img, x0, y0):
+    """Isian "Hari/Tanggal : ......" bergaris titik-titik di atas tabel."""
+    d = ImageDraw.Draw(img)
+    for i, label in enumerate(["Hari/Tanggal", "Waktu", "Tempat"]):
+        yy = y0 + i * 70
+        d.text((x0, yy - 30), label, fill="black", font=f(30))
+        for xx in range(x0 + 300, x0 + 1240, 9):
+            d.ellipse([xx, yy, xx + 3, yy + 3], fill="black")
     return img
 
 
@@ -120,9 +150,9 @@ def buat(keluar):
     hal = [
         rekap(rnd),
         foto(rnd),
-        daftar(W, H, [125, 205, 770, 1100, 1415], 695, 45, list(range(1, 24)), 22, judul="DAFTAR HADIR", rnd=rnd),
-        pindai(daftar(W, H, [262, 333, 840, 1138, 1420], 450, 52, list(range(1, 27)), 26, warna_garis=(185, 185, 185), tebal=1, rnd=rnd), rnd),
-        pindai(daftar(W, H, [238, 308, 840, 1152, 1447], 145, 45.7, list(range(27, 67)), 33, warna_garis=(180, 180, 180), tebal=1, rnd=rnd), rnd),
+        tepi_pemindai(kop_titik(daftar(W, H, [125, 205, 770, 1100, 1415], 695, 45, list(range(1, 24)), 22, judul="DAFTAR HADIR", rnd=rnd), 140, 440), 30),
+        pindai(tepi_pemindai(daftar(W, H, [262, 333, 840, 1138, 1420], 450, 52, list(range(1, 27)), 26, warna_garis=(185, 185, 185), tebal=1, rnd=rnd), 40), rnd),
+        pindai(tepi_pemindai(daftar(W, H, [238, 308, 840, 1152, 1447], 145, 45.7, list(range(27, 67)), 33, warna_garis=(180, 180, 180), tebal=1, rnd=rnd), 12), rnd),
         resolusi_rendah(daftar(W, H, [295, 405, 890, 1198, 1480], 790, 54, list(range(1, 20)), 18, judul="DAFTAR HADIR PERTEMUAN", rnd=rnd, warna_garis=(110, 110, 110), tebal=2)),
         resolusi_rendah(daftar(W, H, [333, 437, 898, 1190, 1460], 612, 52, list(range(20, 39)), 16, rnd=rnd, warna_garis=(110, 110, 110), tebal=2)),
         resolusi_rendah(miring(daftar(W, H, [330, 435, 887, 1175, 1437], 315, 51, list(range(1, 5)), 4, rnd=rnd, nomor_kosong=10, warna_garis=(90, 90, 90), tebal=2), 1.3)),
