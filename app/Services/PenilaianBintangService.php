@@ -153,16 +153,43 @@ class PenilaianBintangService
 
         switch ($nomor) {
             case 1: // Regulasi: Perda/Perkada ★3, SK Kepala Daerah ★2, SK Kepala Perangkat Daerah ★1
+                // Hanya regulasi yang MENETAPKAN inovasi ini (menyebut namanya) yang dihitung;
+                // regulasi umum, mis. Perda tentang Inovasi Daerah, tidak menaikkan bintang.
                 $peta = ['perda' => 3, 'perkada' => 3, 'sk_kepala_daerah' => 2, 'sk_kepala_perangkat_daerah' => 1];
-                $nilai = $fakta->map(fn ($f) => $peta[$f['fi']['jenis_regulasi'] ?? $f['jenis']] ?? null)->filter();
-                if ($nilai->isEmpty()) {
-                    return $this->hasil(null, true, 'Tidak ada Perda, Perkada, atau SK penetapan inovasi di bukti.', ['jenis' => $fakta->pluck('jenis')->all()]);
+                $label = [3 => 'Perda/Perkada', 2 => 'SK Kepala Daerah', 1 => 'SK Kepala Perangkat Daerah'];
+                $sah = [];
+                $umum = [];
+                foreach ($fakta as $f) {
+                    $b = $peta[$f['fi']['jenis_regulasi'] ?? $f['jenis']] ?? null;
+                    if ($b === null) {
+                        continue;
+                    }
+                    $menyebut = $f['nama_ditemukan'] === true
+                        || strtolower((string) ($f['fi']['nama_inovasi_disebut_dalam_regulasi'] ?? '')) === 'ya';
+                    if ($menyebut) {
+                        $sah[] = $b;
+                    } else {
+                        $umum[] = ['bintang' => $b, 'jalur' => $f['jalur'], 'berkas' => $f['nama_berkas']];
+                    }
                 }
-                $b = $nilai->max();
-                $label = [3 => 'Perda/Perkada', 2 => 'SK Kepala Daerah', 1 => 'SK Kepala Perangkat Daerah'][$b];
-                $this->catat('jenis_regulasi', 'Jenis regulasi', 'lulus', $label);
+                foreach ($umum as $u) {
+                    $this->catat('regulasi_umum', 'Regulasi tanpa nama inovasi', 'peringatan',
+                        "{$label[$u['bintang']]} ({$u['berkas']}) tidak menyebut nama inovasi; dianggap regulasi umum dan tidak dihitung.");
+                }
+                if (! $sah) {
+                    if ($umum && collect($umum)->contains(fn ($u) => $u['jalur'] !== HasilEkstraksi::JALUR_TEKS)) {
+                        return $this->hasil(null, false, 'Regulasi ditemukan, tetapi nama inovasi tidak terdeteksi otomatis pada bukti scan/foto. Mohon dicek apakah regulasi menetapkan inovasi ini.');
+                    }
 
-                return $this->hasil($b, true, "Regulasi tertinggi di bukti: {$label}.", ['regulasi_tertinggi' => $label]);
+                    return $this->hasil(null, true, $umum
+                        ? 'Regulasi di bukti tidak menyebut nama inovasi (regulasi umum), sehingga bukan penetapan inovasi ini.'
+                        : 'Tidak ada Perda, Perkada, atau SK penetapan inovasi di bukti.', ['jenis' => $fakta->pluck('jenis')->all()]);
+                }
+                $b = max($sah);
+                $this->catat('jenis_regulasi', 'Jenis regulasi', 'lulus', $label[$b]);
+
+                return $this->hasil($b, true, "Regulasi penetapan inovasi tertinggi: {$label[$b]}."
+                    .($umum ? ' Regulasi umum tanpa nama inovasi tidak dihitung.' : ''), ['regulasi_tertinggi' => $label[$b]]);
 
             case 2: // SDM: >30 ★3, 11-30 ★2, 1-10 ★1
                 $n = $this->jumlahOrang($fakta, 'jumlah_orang_tertulis');

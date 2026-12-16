@@ -201,6 +201,35 @@ class PenilaianBintangTest extends TestCase
         $this->assertSame($harapan, $h->bintang_sistem, $h->alasan);
     }
 
+    public function test_regulasi_umum_tanpa_nama_inovasi_tidak_menaikkan_bintang(): void
+    {
+        // Kasus nyata: Perda tentang Inovasi Daerah (umum) + SK Kepala PD yang menetapkan inovasi.
+        $h = $this->nilai($this->klaim(1, 3, [
+            $this->fi(['jenis_regulasi' => 'sk_kepala_perangkat_daerah', 'nama_inovasi_disebut_dalam_regulasi' => 'ya']),
+            $this->fi(['jenis_regulasi' => 'perda', 'nama_inovasi_disebut_dalam_regulasi' => 'tidak'], ['nama_inovasi_ditemukan' => false]),
+        ]));
+
+        $this->assertSame(1, $h->bintang_sistem);
+        $this->assertSame(HasilScreening::TIDAK_COCOK, $h->status_screening);
+        $this->assertSame('peringatan', collect($h->aturan)->firstWhere('kode', 'regulasi_umum')['hasil']);
+    }
+
+    public function test_perda_yang_menyebut_nama_inovasi_bintang_tiga(): void
+    {
+        $h = $this->nilai($this->klaim(1, 3, [$this->fi(['jenis_regulasi' => 'perda', 'nama_inovasi_disebut_dalam_regulasi' => 'ya'])]));
+        $this->assertSame(3, $h->bintang_sistem);
+    }
+
+    public function test_hanya_regulasi_umum_tidak_sesuai_ketentuan(): void
+    {
+        $klaim = $this->klaim(1, 3, [
+            $this->fi(['jenis_regulasi' => 'perda'], ['nama_inovasi_ditemukan' => false]),
+            $this->fi(['jenis_kegiatan' => 'lainnya'], ['nama_inovasi_ditemukan' => true, 'jenis_dokumen' => 'laporan_kegiatan']),
+        ]);
+        $h = $this->nilai($klaim);
+        $this->assertSame(HasilScreening::TIDAK_SESUAI_KETENTUAN, $h->status_screening);
+    }
+
     public function test_indikator_20_selalu_manual(): void
     {
         $h = $this->nilai($this->klaim(20, 3, [$this->fi([])]));
