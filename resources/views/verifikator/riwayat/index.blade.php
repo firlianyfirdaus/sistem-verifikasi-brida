@@ -17,8 +17,8 @@
                 <label class="block text-xs font-medium text-slate-600 mb-1">Keputusan</label>
                 <select name="keputusan" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-[#8B2424]">
                     <option value="semua">Semua</option>
-                    <option value="Sesuai" @selected(request('keputusan') === 'Sesuai')>Sesuai</option>
-                    <option value="Tidak Sesuai" @selected(request('keputusan') === 'Tidak Sesuai')>Tidak Sesuai</option>
+                    <option value="Sesuai" @selected(request('keputusan') === 'Sesuai')>Disetujui</option>
+                    <option value="Tidak Sesuai" @selected(request('keputusan') === 'Tidak Sesuai')>Ditolak (Tidak Sesuai)</option>
                     <option value="Perlu Revisi" @selected(request('keputusan') === 'Perlu Revisi')>Perlu Revisi</option>
                 </select>
             </div>
@@ -94,7 +94,7 @@
                             @endif
                         </td>
                         <td class="px-5 py-4">
-                            <span class="inline-flex items-center rounded-full bg-{{ $rc }}-50 px-2.5 py-0.5 text-xs font-medium text-{{ $rc }}-700 ring-1 ring-inset ring-{{ $rc }}-600/20">{{ $r->keputusan }}</span>
+                            <span class="inline-flex items-center rounded-full bg-{{ $rc }}-50 px-2.5 py-0.5 text-xs font-medium text-{{ $rc }}-700 ring-1 ring-inset ring-{{ $rc }}-600/20">{{ \App\Models\KlaimIndikator::labelKeputusan($r->keputusan, $r->bintang_disetujui, $r->klaim->parameter?->level_bintang ? (int) $r->klaim->parameter->level_bintang : null) }}</span>
                         </td>
                         <td class="px-5 py-4 text-xs text-slate-600 max-w-xs">
                             @if($r->catatan)

@@ -46,14 +46,14 @@
 
                 {{-- Sesuai --}}
                 <div class="rounded-xl border border-green-200 bg-green-50/50 p-5 cursor-pointer hover:bg-green-50 transition">
-                    <p class="text-sm font-medium text-green-700">Sesuai</p>
+                    <p class="text-sm font-medium text-green-700">Disetujui</p>
                     <p class="mt-2 text-3xl font-bold text-green-900">{{ $countSesuai }}</p>
                     <p class="mt-1 text-xs text-green-600">Total klaim disetujui</p>
                 </div>
 
                 {{-- Tidak Sesuai --}}
                 <div class="rounded-xl border border-red-200 bg-red-50/50 p-5 cursor-pointer hover:bg-red-50 transition">
-                    <p class="text-sm font-medium text-red-700">Tidak Sesuai</p>
+                    <p class="text-sm font-medium text-red-700">Ditolak</p>
                     <p class="mt-2 text-3xl font-bold text-red-900">{{ $countTidakSesuai }}</p>
                     <p class="mt-1 text-xs text-red-600">Total klaim ditolak</p>
                 </div>
@@ -229,7 +229,7 @@
                 <p class="mt-1 text-xs text-slate-500">Total keputusan hari ini</p>
             </div>
             <div class="rounded-xl border border-green-200 bg-green-50/50 p-5 shadow-sm">
-                <p class="text-sm font-medium text-green-700">Sesuai</p>
+                <p class="text-sm font-medium text-green-700">Disetujui</p>
                 <p class="mt-2 text-3xl font-bold text-green-900">{{ $countSesuai }}</p>
                 <p class="mt-1 text-xs text-green-600">Total klaim disetujui</p>
             </div>

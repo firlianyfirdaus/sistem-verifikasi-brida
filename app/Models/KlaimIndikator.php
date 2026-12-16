@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\SlotEvidenService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -46,7 +47,7 @@ class KlaimIndikator extends Model
     /** Cek apakah level bintang sudah dipilih */
     public function isBintangDipilih(): bool
     {
-        return !empty($this->id_parameter);
+        return ! empty($this->id_parameter);
     }
 
     /**
@@ -55,7 +56,7 @@ class KlaimIndikator extends Model
      */
     public function kelompokkanDokumenPerSlot(): array
     {
-        return \App\Services\SlotEvidenService::kelompokkanDokumenPerSlot($this);
+        return SlotEvidenService::kelompokkanDokumenPerSlot($this);
     }
 
     /**
@@ -64,7 +65,7 @@ class KlaimIndikator extends Model
      */
     public function isTerisi(): bool
     {
-        if (!$this->isBintangDipilih()) {
+        if (! $this->isBintangDipilih()) {
             return false;
         }
 
@@ -80,7 +81,7 @@ class KlaimIndikator extends Model
     public function isSemuaSlotMinNol(): bool
     {
         $parameter = $this->parameter;
-        if (!$parameter || empty($parameter->slot_eviden)) {
+        if (! $parameter || empty($parameter->slot_eviden)) {
             return false;
         }
 
@@ -88,12 +89,12 @@ class KlaimIndikator extends Model
             ? json_decode($parameter->slot_eviden, true)
             : $parameter->slot_eviden;
 
-        if (empty($slots) || !is_array($slots)) {
+        if (empty($slots) || ! is_array($slots)) {
             return false;
         }
 
         foreach ($slots as $s) {
-            if ((int)($s['min'] ?? 0) !== 0) {
+            if ((int) ($s['min'] ?? 0) !== 0) {
                 return false;
             }
         }
@@ -107,7 +108,7 @@ class KlaimIndikator extends Model
     public function hitungSlotBerbedaTerisi(): int
     {
         $parameter = $this->parameter;
-        if (!$parameter || empty($parameter->slot_eviden)) {
+        if (! $parameter || empty($parameter->slot_eviden)) {
             return 0;
         }
 
@@ -115,7 +116,7 @@ class KlaimIndikator extends Model
             ? json_decode($parameter->slot_eviden, true)
             : $parameter->slot_eviden;
 
-        if (empty($slots) || !is_array($slots)) {
+        if (empty($slots) || ! is_array($slots)) {
             return 0;
         }
 
@@ -137,11 +138,11 @@ class KlaimIndikator extends Model
      */
     public function isSiapKirim(): bool
     {
-        if (!$this->isBintangDipilih()) {
+        if (! $this->isBintangDipilih()) {
             return false;
         }
 
-        if (!in_array($this->status_klaim, ['Menunggu Eviden', 'Perlu Revisi'])) {
+        if (! in_array($this->status_klaim, ['Menunggu Eviden', 'Perlu Revisi'])) {
             return false;
         }
 
@@ -149,6 +150,7 @@ class KlaimIndikator extends Model
 
         if ($this->isSemuaSlotMinNol()) {
             $slotCount = $this->hitungSlotBerbedaTerisi();
+
             return ($min === 0) ? ($slotCount >= 1) : ($slotCount >= $min);
         }
 
@@ -164,12 +166,12 @@ class KlaimIndikator extends Model
      */
     public function alasanTidakBisaKirim(): ?string
     {
-        if (!$this->isBintangDipilih()) {
+        if (! $this->isBintangDipilih()) {
             return 'Bintang belum dipilih';
         }
 
-        if (!in_array($this->status_klaim, ['Menunggu Eviden', 'Perlu Revisi'])) {
-            return 'Klaim sudah dikirim (' . $this->labelStatusRamah() . ')';
+        if (! in_array($this->status_klaim, ['Menunggu Eviden', 'Perlu Revisi'])) {
+            return 'Klaim sudah dikirim ('.$this->labelStatusRamah().')';
         }
 
         $min = $this->parameter?->jumlah_eviden_minimum ?? 1;
@@ -180,8 +182,9 @@ class KlaimIndikator extends Model
                 return 'Belum ada bukti dukung diunggah';
             }
             if ($slotCount < $min) {
-                return 'Bukti dukung belum mencukupi (terisi ' . $slotCount . ' dari min. ' . $min . ' slot berbeda)';
+                return 'Bukti dukung belum mencukupi (terisi '.$slotCount.' dari min. '.$min.' slot berbeda)';
             }
+
             return null;
         }
 
@@ -194,7 +197,7 @@ class KlaimIndikator extends Model
         }
 
         if ($count < $min) {
-            return 'Bukti dukung belum mencukupi (terunggah ' . $count . ' dari min. ' . $min . ')';
+            return 'Bukti dukung belum mencukupi (terunggah '.$count.' dari min. '.$min.')';
         }
 
         return null;
@@ -222,14 +225,14 @@ class KlaimIndikator extends Model
     public function keputusanTerbaru(): HasOne
     {
         return $this->hasOne(KeputusanVerifikasi::class, 'id_klaim')
-                    ->latestOfMany('waktu_keputusan');
+            ->latestOfMany('waktu_keputusan');
     }
 
     /** Semua riwayat keputusan (append-only) */
     public function keputusanVerifikasis(): HasMany
     {
         return $this->hasMany(KeputusanVerifikasi::class, 'id_klaim')
-                    ->orderBy('waktu_keputusan', 'desc');
+            ->orderBy('waktu_keputusan', 'desc');
     }
 
     /**
@@ -239,13 +242,40 @@ class KlaimIndikator extends Model
     public function labelStatusRamah(): string
     {
         return match ($this->status_klaim) {
-            'Menunggu Eviden'   => 'Menunggu Eviden',
-            'Dalam Verifikasi'  => 'Sedang Diperiksa',
-            'Sesuai'            => 'Sesuai',
-            'Tidak Sesuai'      => 'Tidak Sesuai',
-            'Perlu Revisi'      => 'Perlu Revisi',
-            default             => $this->status_klaim,
+            'Menunggu Eviden' => 'Menunggu Eviden',
+            'Dalam Verifikasi' => 'Sedang Diperiksa',
+            'Sesuai' => $this->labelKeputusanKlaim(),
+            'Tidak Sesuai' => self::labelKeputusan('Tidak Sesuai'),
+            'Perlu Revisi' => 'Perlu Revisi',
+            default => $this->status_klaim,
         };
+    }
+
+    /**
+     * Istilah keputusan yang ditampilkan (nilai di database tetap Sesuai / Perlu Revisi / Tidak Sesuai):
+     * Sesuai = "Disetujui" (atau "Disetujui, disesuaikan ke ★n" bila bintang diturunkan),
+     * Tidak Sesuai = "Ditolak (Tidak Sesuai)" — final, indikator bernilai 0.
+     */
+    public static function labelKeputusan(?string $status, ?int $bintangDisetujui = null, ?int $bintangKlaim = null): string
+    {
+        return match ($status) {
+            'Sesuai' => ($bintangDisetujui && $bintangKlaim && $bintangDisetujui < $bintangKlaim)
+                ? "Disetujui, disesuaikan ke ★{$bintangDisetujui}"
+                : 'Disetujui',
+            'Tidak Sesuai' => 'Ditolak (Tidak Sesuai)',
+            'Perlu Revisi' => 'Perlu Revisi',
+            'Dalam Verifikasi' => 'Menunggu Verifikasi',
+            default => (string) $status,
+        };
+    }
+
+    /** Label keputusan klaim ini, memperhitungkan bintang yang disetujui pada keputusan terakhir. */
+    public function labelKeputusanKlaim(): string
+    {
+        $disetujui = $this->keputusanTerbaru?->bintang_disetujui;
+        $klaim = $this->parameter?->level_bintang;
+
+        return self::labelKeputusan($this->status_klaim, $disetujui !== null ? (int) $disetujui : null, $klaim !== null ? (int) $klaim : null);
     }
 
     /**

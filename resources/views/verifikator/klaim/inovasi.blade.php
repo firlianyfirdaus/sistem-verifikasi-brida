@@ -6,8 +6,8 @@
     $angka = fn ($n) => rtrim(rtrim(number_format((float) $n, 2, ',', '.'), '0'), ',');
     $lencanaKlaim = [
         'Dalam Verifikasi' => ['Menunggu Verifikasi', 'bg-blue-50 text-blue-700 ring-blue-600/20'],
-        'Sesuai'           => ['Sesuai', 'bg-green-50 text-green-700 ring-green-600/20'],
-        'Tidak Sesuai'     => ['Tidak Sesuai', 'bg-red-50 text-red-700 ring-red-600/20'],
+        'Sesuai'           => ['Disetujui', 'bg-green-50 text-green-700 ring-green-600/20'],
+        'Tidak Sesuai'     => ['Ditolak', 'bg-red-50 text-red-700 ring-red-600/20'],
         'Perlu Revisi'     => ['Perlu Revisi', 'bg-orange-50 text-orange-700 ring-orange-600/20'],
     ];
     $lencanaScreening = [
@@ -61,7 +61,7 @@
             <p class="text-sm font-medium text-slate-600">Poin klaim inovator</p>
             <p class="mt-1 text-2xl font-bold text-slate-900">{{ $angka($ringkasan['poin_klaim']) }}</p>
             @if(($ringkasan['per_status']['Sesuai'] ?? 0) > 0)
-            <p class="text-xs text-green-700">Disetujui: <strong>{{ $angka($ringkasan['poin_disetujui']) }}</strong> dari {{ $ringkasan['per_status']['Sesuai'] }} klaim Sesuai</p>
+            <p class="text-xs text-green-700">Disetujui: <strong>{{ $angka($ringkasan['poin_disetujui']) }}</strong> dari {{ $ringkasan['per_status']['Sesuai'] }} klaim disetujui</p>
             @endif
         </div>
         <div class="rounded-xl border border-[#8B2424]/20 bg-[#8B2424]/5 p-4">
@@ -89,7 +89,7 @@
 
     {{-- FILTER STATUS --}}
     <div class="flex flex-wrap gap-2 text-sm">
-        @foreach(['semua' => 'Semua', 'Dalam Verifikasi' => 'Menunggu', 'Sesuai' => 'Sesuai', 'Perlu Revisi' => 'Perlu Revisi', 'Tidak Sesuai' => 'Tidak Sesuai'] as $nilai => $label)
+        @foreach(['semua' => 'Semua', 'Dalam Verifikasi' => 'Menunggu', 'Sesuai' => 'Disetujui', 'Perlu Revisi' => 'Perlu Revisi', 'Tidak Sesuai' => 'Ditolak'] as $nilai => $label)
             @php $aktif = (request('status', 'semua') === $nilai); @endphp
             <a href="{{ route('verifikator.inovasi.show', [$inovasi->id, 'status' => $nilai]) }}"
                class="rounded-full px-3 py-1 font-medium {{ $aktif ? 'bg-[#8B2424] text-white' : 'border border-slate-300 bg-white text-slate-600 hover:bg-slate-50' }}">
@@ -153,7 +153,11 @@
                             <span class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset {{ $kelasKlaim }}">{{ $labelKlaim }}</span>
                             @php $disetujui = $layanan->bintangDisetujui($klaim); @endphp
                             @if($disetujui !== null)
-                            <p class="mt-1 text-[11px] {{ $disetujui < (int) $bintangKlaim ? 'text-orange-700' : 'text-green-700' }}">Disetujui ★{{ $disetujui }}</p>
+                            @if($disetujui < (int) $bintangKlaim)
+                            <p class="mt-1 inline-flex rounded-full bg-orange-50 px-2 py-0.5 text-[11px] font-medium text-orange-700 ring-1 ring-inset ring-orange-600/20">disesuaikan ke ★{{ $disetujui }}</p>
+                            @else
+                            <p class="mt-1 text-[11px] text-green-700">★{{ $disetujui }}</p>
+                            @endif
                             @endif
                         </td>
                         <td class="px-4 py-4 text-right">

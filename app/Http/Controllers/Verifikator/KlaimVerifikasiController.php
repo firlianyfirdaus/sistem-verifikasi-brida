@@ -197,8 +197,8 @@ class KlaimVerifikasiController extends Controller
         $nomorUrutInd = $ind?->nomor_urut ?? '';
 
         $pesanNotif = match ($request->keputusan) {
-            'Sesuai' => 'Eviden Anda untuk indikator "'.$namaInd.'" telah diverifikasi dan dinyatakan Sesuai.',
-            'Tidak Sesuai' => 'Eviden Anda untuk indikator "'.$namaInd.'" dinyatakan Tidak Sesuai. Silakan periksa catatan verifikator.',
+            'Sesuai' => 'Eviden Anda untuk indikator "'.$namaInd.'" telah diverifikasi dan disetujui.',
+            'Tidak Sesuai' => 'Eviden Anda untuk indikator "'.$namaInd.'" ditolak (Tidak Sesuai). Silakan periksa catatan verifikator.',
             'Perlu Revisi' => 'Eviden Anda untuk indikator "'.$namaInd.'" memerlukan revisi. Silakan unggah ulang sesuai catatan verifikator.',
             default => 'Status klaim Anda telah diperbarui.',
         };
@@ -218,9 +218,9 @@ class KlaimVerifikasiController extends Controller
 
         $pesan = match ($request->keputusan) {
             'Sesuai' => $bintangDisetujui !== null && $bintangDisetujui !== $bintangKlaim
-                ? "Klaim dinyatakan Sesuai dengan bintang {$bintangDisetujui}."
-                : 'Klaim dinyatakan Sesuai.',
-            'Tidak Sesuai' => 'Klaim dinyatakan Tidak Sesuai.',
+                ? "Klaim disetujui, disesuaikan ke bintang {$bintangDisetujui}."
+                : 'Klaim disetujui.',
+            'Tidak Sesuai' => 'Klaim ditolak (Tidak Sesuai).',
             'Perlu Revisi' => 'Revisi telah diminta ke inovator.',
             default => 'Keputusan berhasil disimpan.',
         };

@@ -63,7 +63,7 @@
                         <th class="px-5 py-3 font-semibold text-slate-600">Indikator</th>
                         <th class="px-4 py-3 font-semibold text-slate-600 text-center">Bobot</th>
                         <th class="px-4 py-3 font-semibold text-slate-600 text-center">Total</th>
-                        <th class="px-4 py-3 font-semibold text-slate-600 text-center text-green-700">Sesuai</th>
+                        <th class="px-4 py-3 font-semibold text-slate-600 text-center text-green-700">Disetujui</th>
                         <th class="px-4 py-3 font-semibold text-slate-600 text-center text-orange-700">Revisi</th>
                         <th class="px-4 py-3 font-semibold text-slate-600 text-center text-blue-700">Antrian</th>
                     </tr>

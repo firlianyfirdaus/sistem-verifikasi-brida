@@ -430,9 +430,9 @@
                                 @elseif ($status === 'Dalam Verifikasi')
                                     <span class="inline-flex items-center rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-blue-700 ring-1 ring-inset ring-blue-700/10">Sedang Diperiksa</span>
                                 @elseif ($status === 'Sesuai')
-                                    <span class="inline-flex items-center rounded-full bg-green-50 px-2.5 py-0.5 text-xs font-medium text-green-700 ring-1 ring-inset ring-green-600/20">Sesuai</span>
+                                    <span class="inline-flex items-center rounded-full bg-green-50 px-2.5 py-0.5 text-xs font-medium text-green-700 ring-1 ring-inset ring-green-600/20">{{ $klaim->labelKeputusanKlaim() }}</span>
                                 @elseif ($status === 'Tidak Sesuai')
-                                    <span class="inline-flex items-center rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-medium text-red-700 ring-1 ring-inset ring-red-600/10">Tidak Sesuai</span>
+                                    <span class="inline-flex items-center rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-medium text-red-700 ring-1 ring-inset ring-red-600/10">Ditolak (Tidak Sesuai)</span>
                                 @elseif ($status === 'Perlu Revisi')
                                     <span class="inline-flex items-center rounded-full bg-orange-50 px-2.5 py-0.5 text-xs font-medium text-orange-700 ring-1 ring-inset ring-orange-600/20">Perlu Revisi</span>
                                     <a href="{{ route('inovator.inovasi.klaim', [$inovasi->id, $indikator->id]) }}" class="mt-1 flex w-full justify-center rounded-lg border border-[#8B2424] bg-white px-4 py-2 text-sm font-semibold text-[#8B2424] shadow-sm transition hover:bg-slate-50">

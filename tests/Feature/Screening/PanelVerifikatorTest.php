@@ -148,6 +148,9 @@ class PanelVerifikatorTest extends TestCase
             ->assertSee('Nama inovasi tertulis di bukti')
             ->assertSee('Nama Inovasi : Genting')
             ->assertSee('Alasan berbeda dari screening')
+            ->assertSee('Disetujui')
+            ->assertSee('Ditolak (Tidak Sesuai)')
+            ->assertSee('Indikator bernilai 0 dan klaim tidak dapat diubah lagi')
             ->assertDontSee('Belum tersedia')
             ->assertDontSee('keyakinan');
     }
@@ -225,7 +228,9 @@ class PanelVerifikatorTest extends TestCase
 
         // Poin disetujui = 1 x bobot 3
         $this->actingAs($this->verifikator)->get(route('verifikator.inovasi.show', $this->inovasi->id))
-            ->assertSee('Disetujui ★1')->assertSeeInOrder(['Disetujui:', '3']);
+            ->assertSee('disesuaikan ke ★1')->assertSeeInOrder(['Disetujui:', '3']);
+        $this->actingAs($this->verifikator)->get(route('verifikator.riwayat.index'))
+            ->assertOk()->assertSee('Disetujui, disesuaikan ke ★1');
     }
 
     public function test_bintang_disetujui_tidak_boleh_melebihi_klaim(): void
@@ -260,6 +265,14 @@ class PanelVerifikatorTest extends TestCase
         $this->actingAs($this->verifikator)
             ->post(route('verifikator.klaim.putuskan', $klaim), ['keputusan' => 'Sesuai', 'bintang_disetujui' => 2, 'catatan' => 'Melibatkan 5 aktor.'])
             ->assertSessionHasNoErrors();
+    }
+
+    public function test_label_keputusan_konsisten(): void
+    {
+        $this->assertSame('Disetujui', KlaimIndikator::labelKeputusan('Sesuai', 3, 3));
+        $this->assertSame('Disetujui, disesuaikan ke ★1', KlaimIndikator::labelKeputusan('Sesuai', 1, 3));
+        $this->assertSame('Ditolak (Tidak Sesuai)', KlaimIndikator::labelKeputusan('Tidak Sesuai'));
+        $this->assertSame('Perlu Revisi', KlaimIndikator::labelKeputusan('Perlu Revisi'));
     }
 
     /* ---------------- antrean screening ---------------- */

@@ -27,8 +27,8 @@
                 <select name="status" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-[#8B2424]">
                     <option value="semua" @selected(!request('status') || request('status') === 'semua')>Semua Status</option>
                     <option value="Dalam Verifikasi" @selected(request('status') === 'Dalam Verifikasi')>Ada yang Menunggu Verifikasi</option>
-                    <option value="Sesuai" @selected(request('status') === 'Sesuai')>Ada yang Sesuai</option>
-                    <option value="Tidak Sesuai" @selected(request('status') === 'Tidak Sesuai')>Ada yang Tidak Sesuai</option>
+                    <option value="Sesuai" @selected(request('status') === 'Sesuai')>Ada yang Disetujui</option>
+                    <option value="Tidak Sesuai" @selected(request('status') === 'Tidak Sesuai')>Ada yang Ditolak</option>
                     <option value="Perlu Revisi" @selected(request('status') === 'Perlu Revisi')>Ada yang Perlu Revisi</option>
                 </select>
             </div>

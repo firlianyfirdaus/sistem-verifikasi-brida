@@ -23,8 +23,8 @@
         @php
             $statusMap = [
                 'Dalam Verifikasi' => ['color' => 'blue',   'label' => 'Menunggu Verifikasi'],
-                'Sesuai'           => ['color' => 'green',  'label' => 'Sesuai'],
-                'Tidak Sesuai'     => ['color' => 'red',    'label' => 'Tidak Sesuai'],
+                'Sesuai'           => ['color' => 'green',  'label' => $klaim->labelKeputusanKlaim()],
+                'Tidak Sesuai'     => ['color' => 'red',    'label' => 'Ditolak (Tidak Sesuai)'],
                 'Perlu Revisi'     => ['color' => 'orange', 'label' => 'Perlu Revisi'],
             ];
             $s = $statusMap[$klaim->status_klaim] ?? ['color' => 'slate', 'label' => $klaim->status_klaim];
@@ -116,7 +116,7 @@
                     @endphp
                     <div class="rounded-lg bg-slate-50 p-3 border border-slate-100">
                         <div class="flex items-center justify-between mb-1">
-                            <span class="inline-flex rounded-full bg-{{ $rc }}-50 px-2 py-0.5 text-xs font-semibold text-{{ $rc }}-700 ring-1 ring-{{ $rc }}-600/20">{{ $r->keputusan }}</span>
+                            <span class="inline-flex rounded-full bg-{{ $rc }}-50 px-2 py-0.5 text-xs font-semibold text-{{ $rc }}-700 ring-1 ring-{{ $rc }}-600/20">{{ \App\Models\KlaimIndikator::labelKeputusan($r->keputusan, $r->bintang_disetujui, $klaim->parameter?->level_bintang ? (int) $klaim->parameter->level_bintang : null) }}</span>
                             <span class="text-[11px] text-slate-400">{{ $r->waktu_keputusan->locale('id')->translatedFormat('d M Y H:i') }}</span>
                         </div>
                         @if($r->catatan)
@@ -354,8 +354,8 @@
                                :class="keputusan === 'Sesuai' ? 'border-green-500 bg-green-50' : 'border-slate-200 hover:border-slate-300'">
                             <input type="radio" name="keputusan" value="Sesuai" x-model="keputusan" class="text-green-600">
                             <div>
-                                <p class="text-sm font-semibold text-slate-800">Sesuai</p>
-                                <p class="text-xs text-slate-500">Eviden memenuhi kriteria indikator yang diklaim.</p>
+                                <p class="text-sm font-semibold text-slate-800">Disetujui</p>
+                                <p class="text-xs text-slate-500">Eviden memenuhi kriteria bintang yang disetujui (sama dengan atau lebih rendah dari klaim).</p>
                             </div>
                         </label>
 
@@ -364,7 +364,7 @@
                             <input type="radio" name="keputusan" value="Perlu Revisi" x-model="keputusan" class="text-orange-500">
                             <div>
                                 <p class="text-sm font-semibold text-slate-800">Perlu Revisi</p>
-                                <p class="text-xs text-slate-500">Berkas perlu diperbaiki atau dilengkapi inovator.</p>
+                                <p class="text-xs text-slate-500">Klaim dikembalikan ke inovator untuk diperbaiki atau dilengkapi.</p>
                             </div>
                         </label>
 
@@ -372,8 +372,8 @@
                                :class="keputusan === 'Tidak Sesuai' ? 'border-red-400 bg-red-50' : 'border-slate-200 hover:border-slate-300'">
                             <input type="radio" name="keputusan" value="Tidak Sesuai" x-model="keputusan" class="text-red-600">
                             <div>
-                                <p class="text-sm font-semibold text-slate-800">Tidak Sesuai</p>
-                                <p class="text-xs text-slate-500">Eviden tidak memenuhi kriteria yang diklaim.</p>
+                                <p class="text-sm font-semibold text-slate-800">Ditolak (Tidak Sesuai)</p>
+                                <p class="text-xs text-slate-500">Eviden tidak memenuhi kriteria bintang mana pun. Indikator bernilai 0 dan klaim tidak dapat diubah lagi.</p>
                             </div>
                         </label>
 
@@ -470,14 +470,18 @@
 
         if (btnSubmit && formKeputusan) {
             btnSubmit.addEventListener('click', function () {
+                const dipilih = formKeputusan.querySelector('input[name="keputusan"]:checked');
+                const tolak = dipilih && dipilih.value === 'Tidak Sesuai';
                 Swal.fire({
-                    title: 'Kirim Keputusan?',
-                    text: "Tindakan ini akan langsung diberitahukan ke inovator.",
+                    title: tolak ? 'Tolak klaim ini?' : 'Kirim Keputusan?',
+                    text: tolak
+                        ? 'Keputusan Ditolak bersifat final: indikator bernilai 0 dan inovator tidak dapat memperbaiki klaim ini. Bila bukti masih bisa dilengkapi, pilih Perlu Revisi.'
+                        : 'Tindakan ini akan langsung diberitahukan ke inovator.',
                     icon: 'warning',
                     showCancelButton: true,
                     confirmButtonColor: '#8B2424',
                     cancelButtonColor: '#64748b',
-                    confirmButtonText: 'Ya, Kirim!',
+                    confirmButtonText: tolak ? 'Ya, Tolak' : 'Ya, Kirim!',
                     cancelButtonText: 'Batal'
                 }).then((result) => {
                     if (result.isConfirmed) {
