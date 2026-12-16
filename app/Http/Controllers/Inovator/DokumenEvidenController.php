@@ -363,8 +363,10 @@ class DokumenEvidenController extends Controller
             ->firstOrFail();
 
         $slotLama = $dokumen->slot;
+        $tambahan = array_values(array_diff((array) ($dokumen->slot_tambahan ?? []), [$request->slot_tujuan]));
         $dokumen->update([
             'slot' => $request->slot_tujuan,
+            'slot_tambahan' => $tambahan ?: null,
             'is_dipindah_manual' => true,
         ]);
 
@@ -387,5 +389,63 @@ class DokumenEvidenController extends Controller
         }
 
         return redirect()->back()->with('success', 'Berkas berhasil dipindahkan ke slot yang dipilih.');
+    }
+
+    /**
+     * Berkas gabungan: tandai slot lain yang juga dimuat oleh satu berkas
+     * (mis. satu PDF berisi buku tamu, nomor hotline, dan tangkapan layar media sosial).
+     */
+    public function slotTambahan(Request $request, KlaimIndikator $klaim)
+    {
+        $klaim->loadMissing(['inovasi', 'parameter']);
+        Gate::authorize('update', $klaim->inovasi);
+
+        if (! in_array($klaim->status_klaim, ['Menunggu Eviden', 'Perlu Revisi'], true)) {
+            return response()->json(['status' => 'error', 'message' => 'Klaim sudah dikirim; berkas tidak dapat diubah.'], 422);
+        }
+
+        $request->validate([
+            'id_dokumen' => 'required|exists:dokumen_evidens,id',
+            'slot_tambahan' => 'nullable|array',
+            'slot_tambahan.*' => 'string',
+        ]);
+
+        $dokumen = DokumenEviden::where('id', $request->id_dokumen)
+            ->where('id_klaim', $klaim->id)
+            ->firstOrFail();
+
+        $slots = $klaim->parameter?->slot_eviden ?? [];
+        if (is_string($slots)) {
+            $slots = json_decode($slots, true) ?: [];
+        }
+        $kodeSah = array_filter(array_column((array) $slots, 'kode'));
+
+        $baru = array_values(array_unique(array_diff(
+            array_intersect((array) $request->input('slot_tambahan', []), $kodeSah),
+            [$dokumen->slot]
+        )));
+        $lama = (array) ($dokumen->slot_tambahan ?? []);
+
+        $dokumen->update(['slot_tambahan' => $baru ?: null, 'is_dipindah_manual' => true]);
+
+        LogAudit::catat(
+            'DokumenEviden',
+            $dokumen->id,
+            'slot_tambahan',
+            Auth::id(),
+            implode(',', $lama) ?: null,
+            implode(',', $baru) ?: null,
+            ['keterangan' => 'Inovator menandai berkas gabungan yang juga memuat slot: '.(implode(', ', $baru) ?: '-').'.']
+        );
+
+        $klaim->unsetRelation('dokumenEvidens');
+
+        return response()->json([
+            'status' => 'success',
+            'message' => $baru ? 'Berkas ditandai juga memuat '.count($baru).' slot lain.' : 'Tanda berkas gabungan dihapus.',
+            'slot_tambahan' => $baru,
+            'siap_kirim' => $klaim->fresh()->isSiapKirim(),
+            'alasan' => $klaim->fresh()->alasanTidakBisaKirim(),
+        ]);
     }
 }

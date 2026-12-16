@@ -24,6 +24,7 @@ class DokumenEviden extends Model
         'status_proses',
         'waktu_unggah',
         'slot',
+        'slot_tambahan',
         'is_dipindah_manual',
         'keterangan',
         'sumber_eviden',
@@ -38,8 +39,15 @@ class DokumenEviden extends Model
         'boleh_keluar_lingkungan' => 'boolean',
         'is_diimpor' => 'boolean',
         'is_dipindah_manual' => 'boolean',
+        'slot_tambahan' => 'array',
         'waktu_unggah' => 'datetime',
     ];
+
+    /** Semua slot yang dimuat berkas ini: slot utama ditambah slot tambahan (berkas gabungan). */
+    public function semuaSlot(): array
+    {
+        return array_values(array_unique(array_filter(array_merge([$this->slot], (array) ($this->slot_tambahan ?? [])))));
+    }
 
     /** Klaim indikator yang memiliki dokumen ini */
     public function klaim(): BelongsTo

@@ -626,6 +626,12 @@ class SlotEvidenService
             } else {
                 $lainnya->push($dok);
             }
+            // Berkas gabungan juga ditampilkan di slot tambahannya.
+            foreach ((array) ($dok->slot_tambahan ?? []) as $kodeTambahan) {
+                if ($kodeTambahan !== $dok->slot && isset($perSlot[$kodeTambahan])) {
+                    $perSlot[$kodeTambahan]->push($dok);
+                }
+            }
         }
 
         return [

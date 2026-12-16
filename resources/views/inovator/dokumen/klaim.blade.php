@@ -143,13 +143,27 @@
                                 </template>
                             </div>
 
+                            {{-- Slot yang terpenuhi oleh berkas gabungan dari slot lain --}}
+                            <template x-if="getSharedDocsForSlot(slot.kode).length > 0">
+                                <div class="mt-4 rounded border border-emerald-200 bg-emerald-50 p-3">
+                                    <h4 class="text-xs font-semibold text-emerald-800 mb-1.5">Terpenuhi oleh berkas gabungan:</h4>
+                                    <template x-for="doc in getSharedDocsForSlot(slot.kode)" :key="'g' + doc.id">
+                                        <p class="text-xs text-emerald-900">
+                                            <span class="font-medium" x-text="doc.nama_berkas"></span>
+                                            <span class="text-emerald-700" x-text="'(berkas utama di slot ' + labelSlot(doc.slot) + ')'"></span>
+                                        </p>
+                                    </template>
+                                </div>
+                            </template>
+
                             {{-- Berkas yang Sudah Tersimpan / Diimpor di Slot Ini --}}
                             <template x-if="getExistingDocsForSlot(slot.kode).length > 0">
                                 <div class="mt-4 border-t border-slate-200 pt-3">
                                     <h4 class="text-xs font-semibold text-slate-700 mb-2">Berkas Tersimpan pada Slot Ini:</h4>
                                     <div class="space-y-2">
                                         <template x-for="doc in getExistingDocsForSlot(slot.kode)" :key="doc.id">
-                                            <div class="flex items-center justify-between rounded bg-white p-2.5 border border-slate-200 text-xs">
+                                            <div class="rounded bg-white border border-slate-200 text-xs">
+                                            <div class="flex items-center justify-between p-2.5">
                                                 <div class="flex items-center gap-2 truncate flex-1 mr-3">
                                                     <span class="font-medium text-slate-800 truncate" x-text="doc.nama_berkas"></span>
                                                     <span class="text-[11px] text-slate-500" x-text="'Tahun: ' + (doc.tahun_eviden || '-')"></span>
@@ -165,6 +179,21 @@
                                                         </template>
                                                     </select>
                                                 </div>
+                                            </div>
+                                            {{-- Berkas gabungan: satu berkas memuat bukti untuk beberapa slot --}}
+                                            <template x-if="slots.length > 1">
+                                                <div class="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-slate-100 bg-slate-50/60 px-2.5 py-2">
+                                                    <span class="text-[11px] font-medium text-slate-600">Berkas ini juga memuat:</span>
+                                                    <template x-for="s in slots.filter(s => s.kode !== doc.slot)" :key="s.kode">
+                                                        <label class="inline-flex items-center gap-1.5 text-[11px] text-slate-700 cursor-pointer">
+                                                            <input type="checkbox" class="h-3.5 w-3.5 rounded border-slate-300 text-[#8B2424] focus:ring-[#8B2424]"
+                                                                :checked="(doc.slot_tambahan || []).includes(s.kode)"
+                                                                @change="ubahSlotTambahan(doc, s.kode, $event.target.checked)">
+                                                            <span x-text="s.label"></span>
+                                                        </label>
+                                                    </template>
+                                                </div>
+                                            </template>
                                             </div>
                                         </template>
                                     </div>
@@ -493,6 +522,41 @@ document.addEventListener('alpine:init', () => {
             return this.existingDocs.filter(d => d.slot === slotCode);
         },
 
+        getSharedDocsForSlot(slotCode) {
+            return this.existingDocs.filter(d => d.slot !== slotCode && (d.slot_tambahan || []).includes(slotCode));
+        },
+
+        labelSlot(kode) {
+            const s = this.slots.find(s => s.kode === kode);
+            return s ? s.label : (kode || '-');
+        },
+
+        ubahSlotTambahan(doc, kode, aktif) {
+            const klaimId = '{{ $klaim->id ?? "" }}';
+            if (!klaimId) return;
+            const sebelum = [...(doc.slot_tambahan || [])];
+            const baru = aktif ? [...new Set([...sebelum, kode])] : sebelum.filter(k => k !== kode);
+            doc.slot_tambahan = baru;
+
+            fetch(`/inovator/klaim/${klaimId}/slot-tambahan`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                body: JSON.stringify({ id_dokumen: doc.id, slot_tambahan: baru })
+            }).then(async r => {
+                const res = await r.json();
+                if (!r.ok || res.status !== 'success') throw new Error(res.message || 'Gagal');
+                doc.slot_tambahan = res.slot_tambahan;
+                Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: res.message, showConfirmButton: false, timer: 2000 });
+            }).catch(err => {
+                doc.slot_tambahan = sebelum;
+                Swal.fire({ icon: 'error', title: 'Gagal menyimpan', text: err.message });
+            });
+        },
+
         getUnslottedDocs() {
             const slotCodes = this.slots.map(s => s.kode);
             return this.existingDocs.filter(d => !d.slot || !slotCodes.includes(d.slot));
@@ -514,7 +578,10 @@ document.addEventListener('alpine:init', () => {
             }).then(r => r.json()).then(res => {
                 if (res.status === 'success') {
                     const doc = this.existingDocs.find(d => d.id === docId);
-                    if (doc) doc.slot = slotTujuan;
+                    if (doc) {
+                        doc.slot = slotTujuan;
+                        doc.slot_tambahan = (doc.slot_tambahan || []).filter(k => k !== slotTujuan);
+                    }
                     Swal.fire({
                         toast: true,
                         position: 'top-end',

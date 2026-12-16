@@ -280,6 +280,9 @@
                     @else
                     <div class="space-y-2">
                         @foreach($berkasSlot as $dok)
+                        @if($dok->slot !== $kodeSlot)
+                        <p class="text-[11px] text-emerald-700">Berkas gabungan (menurut inovator juga memuat bukti slot ini); berkas utama di slot lain.</p>
+                        @endif
                         @include('verifikator.klaim._berkas-item', ['dok' => $dok])
                         @endforeach
                     </div>

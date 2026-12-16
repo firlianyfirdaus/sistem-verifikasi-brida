@@ -122,10 +122,12 @@ class KlaimIndikator extends Model
 
         $validCodes = array_filter(array_column($slots, 'kode'));
 
+        // Berkas gabungan ikut menghitung slot tambahannya.
         return $this->dokumenEvidens()
             ->whereIn('status_proses', ['Selesai', 'Menunggu Diproses', 'Diproses', 'Perlu Ditinjau Manual'])
-            ->whereIn('slot', $validCodes)
-            ->pluck('slot')
+            ->get(['id', 'slot', 'slot_tambahan'])
+            ->flatMap(fn ($d) => $d->semuaSlot())
+            ->intersect($validCodes)
             ->unique()
             ->count();
     }
