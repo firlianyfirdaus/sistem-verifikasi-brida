@@ -11,7 +11,7 @@
 
     {{-- HEADER --}}
     <div class="flex items-center gap-4">
-        <a href="{{ route('verifikator.klaim.index') }}" class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 shadow-sm transition hover:bg-slate-50">
+        <a href="{{ route('verifikator.inovasi.show', $klaim->id_inovasi) }}" aria-label="Kembali ke daftar indikator inovasi" class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 shadow-sm transition hover:bg-slate-50">
             <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
         </a>
         <div>
@@ -162,20 +162,79 @@
                 </div>
             </div>
 
-            {{-- Panel Hasil Screening Otomatis --}}
+            {{-- Panel Hasil Screening Otomatis (hanya untuk verifikator) --}}
+            @php
+                $hs = $klaim->screeningTerbaru;
+                $warnaPanel = [
+                    \App\Models\HasilScreening::COCOK                  => 'bg-green-50 text-green-700 ring-green-600/20',
+                    \App\Models\HasilScreening::TIDAK_COCOK            => 'bg-amber-50 text-amber-800 ring-amber-600/20',
+                    \App\Models\HasilScreening::TIDAK_SESUAI           => 'bg-red-50 text-red-700 ring-red-600/20',
+                    \App\Models\HasilScreening::TIDAK_SESUAI_KETENTUAN => 'bg-red-100 text-red-800 ring-red-700/30',
+                    \App\Models\HasilScreening::PERLU_TINJAU_MANUAL    => 'bg-slate-100 text-slate-700 ring-slate-500/20',
+                ];
+                $ikonAturan = ['lulus' => ['✓', 'text-green-600'], 'gagal' => ['✗', 'text-red-600'], 'peringatan' => ['!', 'text-amber-600'], 'tidak_dapat_diperiksa' => ['?', 'text-slate-500']];
+            @endphp
             <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
                 <div class="flex items-center justify-between mb-2">
                     <h3 class="text-sm font-semibold text-slate-800 flex items-center gap-2">
                         <svg class="h-4 w-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                         Hasil screening otomatis
                     </h3>
-                    <span class="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
-                        Manual
-                    </span>
+                    @if($hs)
+                    <span class="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset {{ $warnaPanel[$hs->status_screening] ?? 'bg-slate-100 text-slate-600 ring-slate-300' }}">{{ $hs->labelStatus() }}</span>
+                    @else
+                    <span class="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">Manual</span>
+                    @endif
                 </div>
+
+                @if(! $hs)
                 <div class="rounded-lg bg-slate-50 p-3 border border-slate-200 text-xs text-slate-600 leading-relaxed">
-                    Belum tersedia. Pemeriksaan otomatis belum diaktifkan; semua klaim ditinjau manual.
+                    Belum tersedia. Klaim ini belum diperiksa otomatis; tinjau berkas secara manual atau jalankan ulang screening dari halaman inovasi.
                 </div>
+                @else
+                <div class="grid grid-cols-2 gap-3 mb-3">
+                    <div class="rounded-lg border border-slate-200 p-2.5 text-center">
+                        <p class="text-[11px] text-slate-500">Bintang diklaim</p>
+                        <p class="text-lg font-bold text-amber-700">{{ $hs->bintang_klaim ?? '-' }}</p>
+                    </div>
+                    <div class="rounded-lg border border-[#8B2424]/20 bg-[#8B2424]/5 p-2.5 text-center">
+                        <p class="text-[11px] text-slate-500">Usulan sistem</p>
+                        <p class="text-lg font-bold text-[#8B2424]">{{ $hs->bintang_sistem ?? '-' }}</p>
+                    </div>
+                </div>
+                <p class="text-sm text-slate-700 leading-relaxed">{{ $hs->alasan }}</p>
+
+                @if(! empty($hs->aturan))
+                <ul class="mt-3 space-y-1.5 border-t border-slate-100 pt-3 text-xs">
+                    @foreach($hs->aturan as $a)
+                        @php [$ikon, $warnaIkon] = $ikonAturan[$a['hasil'] ?? ''] ?? ['•', 'text-slate-500']; @endphp
+                        <li class="flex gap-2">
+                            <span class="w-3 shrink-0 font-bold {{ $warnaIkon }}">{{ $ikon }}</span>
+                            <span class="text-slate-700"><span class="font-medium">{{ $a['label'] ?? '' }}</span>@if(! empty($a['catatan'])) <span class="text-slate-500">— {{ $a['catatan'] }}</span>@endif</span>
+                        </li>
+                    @endforeach
+                </ul>
+                @endif
+
+                @if(! empty($hs->kutipan))
+                <details class="mt-3 border-t border-slate-100 pt-3">
+                    <summary class="cursor-pointer text-xs font-semibold text-slate-700">Kutipan dari bukti ({{ count($hs->kutipan) }})</summary>
+                    <ul class="mt-2 space-y-2">
+                        @foreach($hs->kutipan as $k)
+                        <li class="rounded-md bg-slate-50 p-2 text-xs">
+                            <p class="text-slate-700">&ldquo;{{ Str::limit($k['teks'] ?? '', 300) }}&rdquo;</p>
+                            <p class="mt-1 text-[11px] text-slate-500">{{ $k['nama_berkas'] ?? 'Berkas' }}@if(! empty($k['halaman'])), hal. {{ $k['halaman'] }}@endif</p>
+                        </li>
+                        @endforeach
+                    </ul>
+                </details>
+                @endif
+
+                <p class="mt-3 text-[11px] text-slate-400">
+                    {{ $hs->jumlah_dokumen }} dokumen diperiksa{{ $hs->dokumen_gagal ? ', ' . $hs->dokumen_gagal . ' tidak terbaca' : '' }} &bull; aturan {{ $hs->versi_aturan }} &bull; {{ $hs->created_at?->locale('id')->diffForHumans() }}.
+                    Usulan sistem; keputusan tetap pada verifikator dan tidak ditampilkan ke inovator.
+                </p>
+                @endif
             </div>
 
             <h2 class="text-base font-semibold text-slate-800">Berkas Eviden</h2>
@@ -269,7 +328,7 @@
                 </div>
                 @endif
 
-                <form id="form-keputusan" action="{{ route('verifikator.klaim.putuskan', $klaim->id) }}" method="POST" x-data="{ keputusan: '' }">
+                <form id="form-keputusan" action="{{ route('verifikator.klaim.putuskan', $klaim->id) }}" method="POST" x-data="{ keputusan: @js(old('keputusan', '')), screening: @js($klaim->screeningTerbaru?->status_screening) }">
                     @csrf
 
                     {{-- Pilih Keputusan --}}
@@ -331,6 +390,20 @@
                         @enderror
                     </div>
 
+                    {{-- Alasan bila keputusan berbeda dari usulan sistem (catatan internal) --}}
+                    <div class="mb-5"
+                         x-show="(keputusan === 'Sesuai' && ['tidak_cocok', 'tidak_sesuai', 'tidak_sesuai_ketentuan'].includes(screening)) || (keputusan && keputusan !== 'Sesuai' && screening === 'cocok')"
+                         x-cloak>
+                        <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1.5">
+                            Alasan berbeda dari screening <span class="text-red-500">*</span>
+                        </label>
+                        <textarea name="alasan_beda_sistem" rows="3"
+                            class="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-[#8B2424] resize-none"
+                            placeholder="Mengapa keputusan Anda berbeda dari usulan sistem? (catatan internal, tidak dikirim ke inovator)">{{ old('alasan_beda_sistem') }}</textarea>
+                        @error('alasan_beda_sistem')
+                        <p class="text-xs text-red-600 mt-1">{{ $message }}</p>
+                        @enderror
+                    </div>
                     <button
                         type="button"
                         id="btn-submit-keputusan"

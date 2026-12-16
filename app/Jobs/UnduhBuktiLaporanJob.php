@@ -49,7 +49,10 @@ class UnduhBuktiLaporanJob implements ShouldQueue
     {
         $bukti = ImporBukti::with('baris.impor.inovasi')->find($this->buktiId);
 
-        if (! $bukti || $bukti->status_unduh !== 'menunggu') {
+        // Percobaan ulang setelah gagal sementara menemukan status 'mengunduh' dari percobaan sebelumnya.
+        $bolehLanjut = $bukti && ($bukti->status_unduh === 'menunggu'
+            || ($bukti->status_unduh === 'mengunduh' && $this->attempts() > 1));
+        if (! $bolehLanjut) {
             return; // tidak ada atau sudah diproses
         }
 

@@ -2,26 +2,59 @@
 
 namespace App\Jobs;
 
+use App\Exceptions\GeminiSementaraException;
+use App\Models\KlaimIndikator;
+use App\Services\PenilaianBintangService;
+use App\Services\ScreeningDokumenService;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 
+/**
+ * Screening otomatis satu klaim: ekstrak dokumen yang belum berhasil (atau masih memakai
+ * versi prompt lama), lalu hitung bintang sistem. Dikirim saat klaim diteruskan ke
+ * verifikator dan dari tombol "Jalankan ulang screening" di panel verifikator.
+ * Hasilnya hanya usulan; status klaim tidak diubah.
+ */
 class ProcessOcrJob implements ShouldQueue
 {
     use Queueable;
 
-    /**
-     * Create a new job instance.
-     */
-    public function __construct()
+    public int $tries = 6;
+
+    public int $timeout = 900;
+
+    public function __construct(public KlaimIndikator $klaim)
     {
-        //
+        $this->onQueue(config('screening.antrean', 'screening'));
     }
 
-    /**
-     * Execute the job.
-     */
-    public function handle(): void
+    public function handle(ScreeningDokumenService $screening, PenilaianBintangService $penilai): void
     {
-        //
+        if (! config('screening.aktif')) {
+            return;
+        }
+
+        $klaim = KlaimIndikator::with('dokumenEvidens.ekstraksiTerbaru')->find($this->klaim->id);
+        if (! $klaim) {
+            return;
+        }
+
+        $versi = config('screening.gemini.versi_prompt');
+        foreach ($klaim->dokumenEvidens as $dokumen) {
+            $terakhir = $dokumen->ekstraksiTerbaru;
+            if ($terakhir?->berhasil() && $terakhir->versi_prompt === $versi) {
+                continue;
+            }
+            try {
+                $screening->proses($dokumen);
+            } catch (GeminiSementaraException $e) {
+                // Batas laju / server Gemini penuh: coba lagi nanti tanpa menghitung bintang setengah jadi.
+                $this->release(max(10, min(300, $e->tungguDetik)));
+
+                return;
+            }
+        }
+
+        $penilai->nilai($klaim->fresh());
     }
 }

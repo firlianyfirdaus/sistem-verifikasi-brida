@@ -19,12 +19,19 @@ class KlaimTanpaParameterTest extends TestCase
     use RefreshDatabase;
 
     protected User $admin;
+
     protected User $inovator;
+
     protected User $verifikator;
+
     protected Opd $opd;
+
     protected Inovasi $inovasi;
+
     protected Indikator $indikatorWajib;
+
     protected Indikator $indikatorOpsional;
+
     protected Parameter $parameterWajib;
 
     protected function setUp(): void
@@ -213,9 +220,13 @@ class KlaimTanpaParameterTest extends TestCase
             'status_klaim' => 'Dalam Verifikasi',
         ]);
 
-        // 1. Antrean Verifikator
+        // 1. Antrean Verifikator (per inovasi), lalu daftar indikator inovasi
         $this->actingAs($this->verifikator)
             ->get(route('verifikator.klaim.index'))
+            ->assertStatus(200)
+            ->assertSee($this->inovasi->nama_inovasi);
+        $this->actingAs($this->verifikator)
+            ->get(route('verifikator.inovasi.show', $this->inovasi))
             ->assertStatus(200)
             ->assertSee($this->indikatorWajib->nama)
             ->assertSee('Bintang 3');

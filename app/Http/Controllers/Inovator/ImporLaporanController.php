@@ -451,7 +451,14 @@ class ImporLaporanController extends Controller
 
         $query = ImporBukti::whereHas('baris', function ($q) use ($imporLaporan) {
             $q->where('id_impor', $imporLaporan->id)->where('dikonfirmasi', true)->whereNotNull('id_indikator_terpetakan');
-        })->whereIn('status_unduh', ['gagal', 'ditolak', 'perlu_login', 'dibatalkan']);
+        })->where(function ($q) {
+            $q->whereIn('status_unduh', ['gagal', 'ditolak', 'perlu_login', 'dibatalkan'])
+                // Macet: job hilang (mis. "database is locked") sehingga tertahan di menunggu/mengunduh.
+                ->orWhere(function ($q2) {
+                    $q2->whereIn('status_unduh', ['menunggu', 'mengunduh'])
+                        ->where('updated_at', '<', now()->subMinutes((int) config('impor_laporan.menit_macet', 10)));
+                });
+        });
 
         if ($imporBukti) {
             $query->where('id', $imporBukti->id);

@@ -59,12 +59,10 @@ class DashboardController extends Controller
             $countRevisi     = KlaimIndikator::where('status_klaim', 'Perlu Revisi')->count();
             $countTidakSesuai = KlaimIndikator::where('status_klaim', 'Tidak Sesuai')->count();
 
-            // Antrian prioritas — klaim yang menunggu verifikasi, diurutkan terlama duluan
-            $antrianPrioritas = KlaimIndikator::with(['inovasi.opd', 'indikator', 'parameter.indikator'])
-                ->where('status_klaim', 'Dalam Verifikasi')
-                ->orderBy('updated_at', 'asc')
-                ->take(10)
-                ->get();
+            // Antrian prioritas per INOVASI — yang paling lama menunggu lebih dulu
+            $antrianPrioritas = app(\App\Services\RingkasanVerifikasiService::class)
+                ->daftarInovasi('Dalam Verifikasi')
+                ->take(10);
 
             // Diverifikasi hari ini (oleh siapapun)
             $diverifikasiHariIni = \App\Models\KeputusanVerifikasi::whereDate('waktu_keputusan', today())->count();

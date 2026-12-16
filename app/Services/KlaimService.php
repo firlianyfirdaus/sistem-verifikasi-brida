@@ -2,9 +2,11 @@
 
 namespace App\Services;
 
+use App\Jobs\ProcessOcrJob;
+use App\Models\ImporBaris;
 use App\Models\KlaimIndikator;
-use App\Models\DokumenEviden;
 use App\Models\LogAudit;
+use App\Models\Parameter;
 
 class KlaimService
 {
@@ -13,7 +15,24 @@ class KlaimService
      * Mengembalikan null bila indikator belum dipetakan.
      * Tidak pernah memilih Skor 1 diam-diam jika bintang_terdeteksi kosong/null.
      */
-    public function dapatkanAtauBuatDariBaris(\App\Models\ImporBaris $baris): ?KlaimIndikator
+    /**
+     * Parameter untuk indikator + level bintang. Kolom parameters.varian berisi DAFTAR semua varian
+     * (JSON), jadi varian terpilih disimpan di klaim (varian_dipilih), bukan dicocokkan ke kolom itu.
+     */
+    public static function parameterUntuk(int $indikatorId, int $bintang, ?string $varian = null): ?int
+    {
+        $dasar = Parameter::where('id_indikator', $indikatorId)->where('level_bintang', $bintang);
+        if ($varian) {
+            $persis = (clone $dasar)->where('varian', $varian)->value('id');
+            if ($persis) {
+                return $persis;
+            }
+        }
+
+        return $dasar->value('id');
+    }
+
+    public function dapatkanAtauBuatDariBaris(ImporBaris $baris): ?KlaimIndikator
     {
         $baris->loadMissing('impor');
         $indikatorId = $baris->id_indikator_terpetakan;
@@ -23,12 +42,7 @@ class KlaimService
 
         $parameterId = null;
         if ($baris->bintang_terdeteksi) {
-            $q = \App\Models\Parameter::where('id_indikator', $indikatorId)
-                ->where('level_bintang', $baris->bintang_terdeteksi);
-            if ($baris->varian_terdeteksi) {
-                $q->where('varian', $baris->varian_terdeteksi);
-            }
-            $parameterId = $q->value('id');
+            $parameterId = self::parameterUntuk($indikatorId, (int) $baris->bintang_terdeteksi, $baris->varian_terdeteksi);
         }
 
         // Cari klaim indikator pada inovasi ini (berdasarkan id_indikator langsung atau relasi parameter)
@@ -41,23 +55,23 @@ class KlaimService
             })->first();
 
         if ($klaim) {
-            if ($parameterId && !$klaim->id_parameter) {
+            if ($parameterId && ! $klaim->id_parameter) {
                 $klaim->id_parameter = $parameterId;
             }
-            if ($baris->varian_terdeteksi && !$klaim->varian_dipilih) {
+            if ($baris->varian_terdeteksi && ! $klaim->varian_dipilih) {
                 $klaim->varian_dipilih = $baris->varian_terdeteksi;
             }
-            if (!$klaim->id_indikator) {
+            if (! $klaim->id_indikator) {
                 $klaim->id_indikator = $indikatorId;
             }
             $klaim->save();
         } else {
             $klaim = KlaimIndikator::create([
-                'id_inovasi'     => $baris->impor->id_inovasi,
-                'id_indikator'   => $indikatorId,
-                'id_parameter'   => $parameterId,
+                'id_inovasi' => $baris->impor->id_inovasi,
+                'id_indikator' => $indikatorId,
+                'id_parameter' => $parameterId,
                 'varian_dipilih' => $baris->varian_terdeteksi,
-                'status_klaim'   => 'Menunggu Eviden',
+                'status_klaim' => 'Menunggu Eviden',
             ]);
         }
 
@@ -75,39 +89,28 @@ class KlaimService
     public function cobaKirim(KlaimIndikator $klaim, ?int $userId = null): bool
     {
         $klaim->loadMissing('parameter');
-        
-        $totalBerkas = DokumenEviden::where('id_klaim', $klaim->id)
-            ->whereIn('status_proses', ['Selesai', 'Menunggu Diproses', 'Diproses', 'Perlu Ditinjau Manual']) // Hanya hitung yang valid/belum gagal
-            ->count();
 
-        if ($klaim->status_klaim === 'Menunggu Eviden' || $klaim->status_klaim === 'Perlu Revisi') {
-            if (!$klaim->isBintangDipilih() || !$klaim->parameter) {
-                return false;
-            }
-            $minimum = $klaim->parameter->jumlah_eviden_minimum ?? 1;
-            // minimum = 0 berarti tidak ada syarat minimum; langsung kirim selama ada ≥ 1 berkas
-            $lolos = ($minimum === 0) ? ($totalBerkas >= 1) : ($totalBerkas >= $minimum);
-            if ($lolos) {
-                $statusLama = $klaim->status_klaim;
-                $klaim->status_klaim = 'Dalam Verifikasi';
-                $klaim->save();
-                
-                LogAudit::catat(
-                    'KlaimIndikator', 
-                    $klaim->id, 
-                    'kirim_klaim', 
-                    $userId,
-                    $statusLama,
-                    'Dalam Verifikasi',
-                    ['keterangan' => 'Klaim memenuhi jumlah minimum eviden dan diteruskan ke verifikator.']
-                );
-                
-                \App\Jobs\ProcessOcrJob::dispatch($klaim);
-                
-                return true;
-            }
+        // Aturan sama dengan tombol "Kirim" inovator (bintang dipilih, status, jumlah eviden/slot).
+        if (! $klaim->isSiapKirim()) {
+            return false;
         }
 
-        return false;
+        $statusLama = $klaim->status_klaim;
+        $klaim->status_klaim = 'Dalam Verifikasi';
+        $klaim->save();
+
+        LogAudit::catat(
+            'KlaimIndikator',
+            $klaim->id,
+            'kirim_klaim',
+            $userId,
+            $statusLama,
+            'Dalam Verifikasi',
+            ['keterangan' => 'Klaim memenuhi jumlah minimum eviden dan diteruskan ke verifikator.']
+        );
+
+        ProcessOcrJob::dispatch($klaim);
+
+        return true;
     }
 }

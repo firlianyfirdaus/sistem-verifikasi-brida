@@ -245,28 +245,31 @@
             <div class="flex items-center justify-between border-b border-slate-200 px-5 py-4">
                 <div>
                     <h2 class="text-base font-semibold text-slate-800">Antrian Prioritas</h2>
-                    <p class="mt-0.5 text-xs text-slate-500">Klaim yang paling lama menunggu, siap untuk diperiksa.</p>
+                    <p class="mt-0.5 text-xs text-slate-500">Inovasi yang klaimnya paling lama menunggu, siap untuk diperiksa.</p>
                 </div>
                 <a href="{{ route('verifikator.klaim.index', ['status' => 'Dalam Verifikasi']) }}" class="text-sm font-medium text-[#8B2424] hover:text-[#701C1C]">Lihat semua &rarr;</a>
             </div>
             <div class="divide-y divide-slate-100">
-                @forelse($antrianPrioritas as $klaim)
+                @forelse($antrianPrioritas as $baris)
+                @php $inv = $baris['inovasi']; @endphp
                 <div class="flex items-center justify-between gap-4 px-5 py-4 hover:bg-slate-50 transition">
                     <div class="flex items-center gap-3 overflow-hidden">
-                        <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-amber-50 text-sm font-bold text-amber-700 ring-1 ring-amber-300/50">
-                            {{ $klaim->parameter->level_bintang ?? '-' }}
+                        <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-50 text-sm font-bold text-blue-700 ring-1 ring-blue-300/50" title="Klaim menunggu verifikasi">
+                            {{ $baris['menunggu'] }}
                         </span>
                         <div class="overflow-hidden">
-                            <p class="font-semibold text-slate-800 truncate">{{ $klaim->inovasi->nama_inovasi }}</p>
-                            @php
-                                $indVerif = $klaim->indikator ?? $klaim->parameter?->indikator;
-                            @endphp
-                            <p class="text-xs text-slate-500 truncate">Ind. {{ $indVerif?->nomor_urut }}: {{ $indVerif?->nama }}</p>
+                            <p class="font-semibold text-slate-800 truncate">{{ $inv->nama_inovasi }}</p>
+                            <p class="text-xs text-slate-500 truncate">
+                                {{ $baris['menunggu'] }} klaim menunggu &bull; {{ $inv->opd?->nama_opd ?? $inv->opd_pengusul }}
+                                @if($baris['wajib_bermasalah'])
+                                    &bull; <span class="text-red-600">indikator wajib bermasalah: {{ implode(', ', $baris['wajib_bermasalah']) }}</span>
+                                @endif
+                            </p>
                         </div>
                     </div>
                     <div class="flex items-center gap-3 shrink-0">
-                        <span class="text-xs text-slate-400 hidden sm:block">{{ $klaim->updated_at->locale('id')->diffForHumans() }}</span>
-                        <a href="{{ route('verifikator.klaim.show', $klaim->id) }}"
+                        <span class="text-xs text-slate-400 hidden sm:block">{{ $baris['masuk']?->locale('id')->diffForHumans() }}</span>
+                        <a href="{{ route('verifikator.inovasi.show', $inv->id) }}"
                            class="inline-flex items-center gap-1 rounded-lg bg-[#8B2424] px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-[#701C1C]">
                             Verifikasi
                         </a>

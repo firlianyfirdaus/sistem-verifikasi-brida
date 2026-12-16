@@ -147,6 +147,9 @@
                         default => ucfirst($status)
                     };
                     $isGagal = in_array($status, ['gagal', 'ditolak', 'perlu_login']);
+                    // Macet: masih menunggu/mengunduh lama sekali (job hilang), bisa diulang manual.
+                    $isMacet = in_array($status, ['menunggu', 'mengunduh'])
+                        && $bukti->updated_at?->lt(now()->subMinutes((int) config('impor_laporan.menit_macet', 10)));
                 @endphp
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-6 hover:bg-slate-50">
                     <div class="flex-1">
@@ -169,7 +172,7 @@
                         @endif
                     </div>
                     
-                    @if($isGagal && $indikatorId)
+                    @if(($isGagal || $isMacet) && $indikatorId)
                         <div class="shrink-0 flex flex-col gap-2 items-end">
                             <form action="{{ route('inovator.impor-laporan.retry-bukti', [$imporLaporan->id, $bukti->id]) }}" method="POST">
                                 @csrf
