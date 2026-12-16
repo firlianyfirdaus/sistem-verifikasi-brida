@@ -60,6 +60,9 @@
         <div class="rounded-xl border border-slate-200 bg-white p-4">
             <p class="text-sm font-medium text-slate-600">Poin klaim inovator</p>
             <p class="mt-1 text-2xl font-bold text-slate-900">{{ $angka($ringkasan['poin_klaim']) }}</p>
+            @if(($ringkasan['per_status']['Sesuai'] ?? 0) > 0)
+            <p class="text-xs text-green-700">Disetujui: <strong>{{ $angka($ringkasan['poin_disetujui']) }}</strong> dari {{ $ringkasan['per_status']['Sesuai'] }} klaim Sesuai</p>
+            @endif
         </div>
         <div class="rounded-xl border border-[#8B2424]/20 bg-[#8B2424]/5 p-4">
             <p class="text-sm font-medium text-[#8B2424]">Poin usulan sistem</p>
@@ -148,6 +151,10 @@
                         </td>
                         <td class="px-4 py-4">
                             <span class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset {{ $kelasKlaim }}">{{ $labelKlaim }}</span>
+                            @php $disetujui = $layanan->bintangDisetujui($klaim); @endphp
+                            @if($disetujui !== null)
+                            <p class="mt-1 text-[11px] {{ $disetujui < (int) $bintangKlaim ? 'text-orange-700' : 'text-green-700' }}">Disetujui ★{{ $disetujui }}</p>
+                            @endif
                         </td>
                         <td class="px-4 py-4 text-right">
                             <a href="{{ route('verifikator.klaim.show', $klaim->id) }}"

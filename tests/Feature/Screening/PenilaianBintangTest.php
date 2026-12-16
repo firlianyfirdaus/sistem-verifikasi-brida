@@ -511,6 +511,19 @@ class PenilaianBintangTest extends TestCase
         $this->assertStringContainsString('tidak konsisten', $catatan);
     }
 
+    public function test_tahun_mulai_mengabaikan_regulasi_umum_tanpa_nama_inovasi(): void
+    {
+        $this->inovasi->update(['nomor_registrasi_bskdn' => '73.71-229597-2025']);
+        $this->klaim(1, 3, [
+            $this->fi(['jenis_regulasi' => 'sk_kepala_perangkat_daerah', 'nama_inovasi_disebut_dalam_regulasi' => 'ya'], ['tahun_dokumen' => 2025]),
+            $this->fi(['jenis_regulasi' => 'perda', 'nama_inovasi_disebut_dalam_regulasi' => 'tidak'], ['tahun_dokumen' => 2023, 'nama_inovasi_ditemukan' => false]),
+        ]);
+        [$tahun, $catatan] = app(PenilaianBintangService::class)->tahunMulaiInovasi($this->klaim(2, 1, []));
+
+        $this->assertSame(2025, $tahun);
+        $this->assertNull($catatan);
+    }
+
     public function test_dokumen_di_luar_rentang_hanya_peringatan(): void
     {
         $h = $this->nilai($this->klaim(8, 3, [$this->fi(['jumlah_perangkat_daerah' => '5'], ['tahun_dokumen' => 2022])]));

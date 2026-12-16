@@ -13,6 +13,7 @@ use App\Models\ImporLaporan;
 use App\Models\Inovasi;
 use App\Models\KlaimIndikator;
 use App\Models\LogAudit;
+use App\Models\Notifikasi;
 use App\Models\Parameter;
 use App\Models\User;
 use App\Services\KlaimService;
@@ -191,6 +192,73 @@ class PanelVerifikatorTest extends TestCase
             ->assertSessionHasErrors('alasan_beda_sistem');
         $this->actingAs($this->verifikator)
             ->post(route('verifikator.klaim.putuskan', $manual), ['keputusan' => 'Sesuai'])
+            ->assertSessionHasNoErrors();
+    }
+
+    /* ---------------- bintang yang disetujui ---------------- */
+
+    public function test_verifikator_menyetujui_bintang_lebih_rendah_sesuai_usulan_sistem(): void
+    {
+        // Kasus nyata indikator 1: klaim 3, bukti hanya SK Kepala PD (usulan sistem 1).
+        $klaim = $this->klaimDenganScreening(1, 'Regulasi Inovasi Daerah', 3, 3, 1, HasilScreening::TIDAK_COCOK, 'x', true);
+
+        $this->actingAs($this->verifikator)->get(route('verifikator.klaim.show', $klaim))
+            ->assertOk()->assertSee('Bintang yang disetujui')->assertSee('usulan sistem');
+
+        $this->actingAs($this->verifikator)
+            ->post(route('verifikator.klaim.putuskan', $klaim), ['keputusan' => 'Sesuai', 'bintang_disetujui' => 1])
+            ->assertSessionHasErrors('catatan');
+
+        $this->actingAs($this->verifikator)
+            ->post(route('verifikator.klaim.putuskan', $klaim), [
+                'keputusan' => 'Sesuai', 'bintang_disetujui' => 1,
+                'catatan' => 'Bukti penetapan berupa SK Kepala Dinas, disetujui bintang 1.',
+            ])
+            ->assertSessionHasNoErrors()
+            ->assertRedirect(route('verifikator.inovasi.show', $this->inovasi->id));
+
+        $keputusan = $klaim->fresh()->keputusanTerbaru;
+        $this->assertSame(1, $keputusan->bintang_disetujui);
+        $this->assertSame(Parameter::where('id_indikator', $klaim->id_indikator)->where('level_bintang', 1)->value('id'), $keputusan->id_parameter_disetujui);
+        $this->assertSame(3, (int) $klaim->fresh()->parameter->level_bintang, 'klaim inovator tidak diubah');
+        $this->assertStringContainsString('disetujui dengan bintang 1 (diklaim bintang 3)', Notifikasi::latest('id')->value('isi'));
+
+        // Poin disetujui = 1 x bobot 3
+        $this->actingAs($this->verifikator)->get(route('verifikator.inovasi.show', $this->inovasi->id))
+            ->assertSee('Disetujui ★1')->assertSeeInOrder(['Disetujui:', '3']);
+    }
+
+    public function test_bintang_disetujui_tidak_boleh_melebihi_klaim(): void
+    {
+        $klaim = $this->klaimDenganScreening(5, 'Integrasi Program Dan Kegiatan Inovasi Dalam RKPD', 2, 1, 2, HasilScreening::TIDAK_COCOK, 'x');
+
+        $this->actingAs($this->verifikator)
+            ->post(route('verifikator.klaim.putuskan', $klaim), ['keputusan' => 'Sesuai', 'bintang_disetujui' => 2, 'alasan_beda_sistem' => 'x'])
+            ->assertSessionHasErrors('bintang_disetujui');
+        $this->assertSame('Dalam Verifikasi', $klaim->fresh()->status_klaim);
+    }
+
+    public function test_sesuai_tanpa_pilihan_bintang_memakai_bintang_klaim(): void
+    {
+        $klaim = $this->klaimDenganScreening(18, 'Penyelesaian Layanan Pengaduan', 2, 3, 3, HasilScreening::COCOK, 'ok');
+
+        $this->actingAs($this->verifikator)
+            ->post(route('verifikator.klaim.putuskan', $klaim), ['keputusan' => 'Sesuai'])
+            ->assertSessionHasNoErrors();
+        $this->assertSame(3, $klaim->fresh()->keputusanTerbaru->bintang_disetujui);
+    }
+
+    public function test_beda_bintang_dengan_usulan_sistem_wajib_alasan_internal(): void
+    {
+        $klaim = $this->klaimDenganScreening(6, 'Keterlibatan Aktor Inovasi', 1, 3, 2, HasilScreening::TIDAK_COCOK, 'x');
+
+        // Setujui 3 padahal sistem mengusulkan 2: alasan internal wajib
+        $this->actingAs($this->verifikator)
+            ->post(route('verifikator.klaim.putuskan', $klaim), ['keputusan' => 'Sesuai', 'bintang_disetujui' => 3])
+            ->assertSessionHasErrors('alasan_beda_sistem');
+        // Setujui 2 sesuai usulan sistem: hanya catatan untuk inovator yang wajib
+        $this->actingAs($this->verifikator)
+            ->post(route('verifikator.klaim.putuskan', $klaim), ['keputusan' => 'Sesuai', 'bintang_disetujui' => 2, 'catatan' => 'Melibatkan 5 aktor.'])
             ->assertSessionHasNoErrors();
     }
 

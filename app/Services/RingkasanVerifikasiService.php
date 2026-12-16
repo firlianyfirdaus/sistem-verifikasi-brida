@@ -23,7 +23,7 @@ class RingkasanVerifikasiService
     {
         return $inovasi->klaimIndikators()
             ->whereIn('status_klaim', self::STATUS_VERIFIKASI)
-            ->with(['indikator', 'parameter.indikator', 'screeningTerbaru'])
+            ->with(['indikator', 'parameter.indikator', 'screeningTerbaru', 'keputusanTerbaru'])
             ->get()
             ->sortBy(fn (KlaimIndikator $k) => $this->indikator($k)?->nomor_urut ?? 99)
             ->values();
@@ -39,7 +39,7 @@ class RingkasanVerifikasiService
 
         return Inovasi::query()
             ->with(['opd', 'klaimIndikators' => fn ($q) => $q->whereIn('status_klaim', self::STATUS_VERIFIKASI)
-                ->with(['indikator', 'parameter.indikator', 'screeningTerbaru'])])
+                ->with(['indikator', 'parameter.indikator', 'screeningTerbaru', 'keputusanTerbaru'])])
             ->whereHas('klaimIndikators', fn (Builder $q) => $q->whereIn('status_klaim', $statusFilter))
             ->when($opd, fn ($q) => $q->where('id_opd', $opd))
             ->when($tahun, fn ($q) => $q->where('tahun_ukur', $tahun))
@@ -57,6 +57,7 @@ class RingkasanVerifikasiService
     {
         $poinKlaim = 0.0;
         $poinSistem = 0.0;
+        $poinDisetujui = 0.0;
         $screening = [
             HasilScreening::COCOK => 0,
             HasilScreening::TIDAK_COCOK => 0,
@@ -69,6 +70,7 @@ class RingkasanVerifikasiService
         foreach ($klaims as $k) {
             $ind = $this->indikator($k);
             $poinKlaim += (float) ($k->parameter?->level_bintang ?? 0) * (float) ($ind?->bobot ?? 0);
+            $poinDisetujui += (float) ($this->bintangDisetujui($k) ?? 0) * (float) ($ind?->bobot ?? 0);
             $s = $k->screeningTerbaru;
             if (! $s) {
                 $screening['belum']++;
@@ -93,10 +95,22 @@ class RingkasanVerifikasiService
             'per_status' => $klaims->countBy('status_klaim')->all(),
             'poin_klaim' => round($poinKlaim, 2),
             'poin_sistem' => round($poinSistem, 2),
+            'poin_disetujui' => round($poinDisetujui, 2),
             'screening' => $screening,
             'wajib_bermasalah' => array_values(array_filter($wajibBermasalah)),
             'masuk' => ($menunggu->isNotEmpty() ? $menunggu : $klaims)->min('updated_at'),
         ];
+    }
+
+    /** Bintang final klaim berstatus Sesuai: bintang yang disetujui verifikator, atau bintang klaim. */
+    public function bintangDisetujui(KlaimIndikator $k): ?int
+    {
+        if ($k->status_klaim !== 'Sesuai') {
+            return null;
+        }
+        $b = $k->keputusanTerbaru?->bintang_disetujui ?? $k->parameter?->level_bintang;
+
+        return $b !== null ? (int) $b : null;
     }
 
     public function indikator(KlaimIndikator $k)

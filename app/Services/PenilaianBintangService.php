@@ -476,7 +476,10 @@ class PenilaianBintangService
                             $sumber["dokumen kecepatan penciptaan ({$kunci})"] = $th;
                         }
                     }
-                } elseif ($th = (int) ($f['tahun_dokumen'] ?? 0)) {
+                } elseif ((($f['nama_inovasi_ditemukan'] ?? null) === true
+                        || strtolower((string) ($f['fakta_indikator']['nama_inovasi_disebut_dalam_regulasi'] ?? '')) === 'ya')
+                    && ($th = (int) ($f['tahun_dokumen'] ?? 0))) {
+                    // Hanya regulasi yang menetapkan inovasi ini; regulasi umum (mis. Perda Inovasi Daerah) diabaikan.
                     $sumber['SK penetapan inovasi'] = min($th, $sumber['SK penetapan inovasi'] ?? 9999);
                 }
             }

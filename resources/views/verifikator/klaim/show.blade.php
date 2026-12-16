@@ -328,7 +328,22 @@
                 </div>
                 @endif
 
-                <form id="form-keputusan" action="{{ route('verifikator.klaim.putuskan', $klaim->id) }}" method="POST" x-data="{ keputusan: @js(old('keputusan', '')), screening: @js($klaim->screeningTerbaru?->status_screening) }">
+                <form id="form-keputusan" action="{{ route('verifikator.klaim.putuskan', $klaim->id) }}" method="POST" x-data="{
+                          keputusan: @js(old('keputusan', '')),
+                          screening: @js($klaim->screeningTerbaru?->status_screening),
+                          bintangKlaim: @js($klaim->parameter?->level_bintang ? (int) $klaim->parameter->level_bintang : null),
+                          bintangSistem: @js($klaim->screeningTerbaru?->bintang_sistem !== null ? (int) $klaim->screeningTerbaru->bintang_sistem : null),
+                          bintang: @js(old('bintang_disetujui') !== null ? (int) old('bintang_disetujui') : ($klaim->parameter?->level_bintang ? (int) $klaim->parameter->level_bintang : null)),
+                          get berbeda() {
+                              if (! this.screening || this.screening === 'perlu_tinjau_manual' || ! this.keputusan) return false;
+                              if (this.keputusan === 'Sesuai') {
+                                  if (this.bintangSistem === null) return ['tidak_cocok', 'tidak_sesuai', 'tidak_sesuai_ketentuan'].includes(this.screening);
+                                  return Number(this.bintang) !== this.bintangSistem;
+                              }
+                              return this.screening === 'cocok';
+                          },
+                          get diturunkan() { return this.keputusan === 'Sesuai' && this.bintangKlaim && Number(this.bintang) < this.bintangKlaim; }
+                      }">
                     @csrf
 
                     {{-- Pilih Keputusan --}}
@@ -367,11 +382,39 @@
                         @enderror
                     </div>
 
+                    {{-- Bintang yang disetujui (hanya untuk Sesuai; maksimal bintang yang diklaim) --}}
+                    @if($klaim->parameter?->level_bintang)
+                    @php
+                        $maksBintang = (int) $klaim->parameter->level_bintang;
+                        $usulanSistem = $klaim->screeningTerbaru?->bintang_sistem !== null ? (int) $klaim->screeningTerbaru->bintang_sistem : null;
+                    @endphp
+                    <div class="mb-5" x-show="keputusan === 'Sesuai'" x-cloak>
+                        <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1.5">Bintang yang disetujui <span class="text-red-500">*</span></label>
+                        <div class="grid grid-cols-3 gap-2">
+                            @for($b = 1; $b <= 3; $b++)
+                            <label class="relative flex cursor-pointer flex-col items-center rounded-lg border-2 p-2.5 text-center transition {{ $b > $maksBintang ? 'cursor-not-allowed opacity-40' : '' }}"
+                                   :class="Number(bintang) === {{ $b }} ? 'border-amber-500 bg-amber-50' : 'border-slate-200 hover:border-slate-300'">
+                                <input type="radio" name="bintang_disetujui" value="{{ $b }}" x-model="bintang" class="sr-only" @disabled($b > $maksBintang)>
+                                <span class="text-base font-bold text-amber-600">{{ str_repeat('★', $b) }}</span>
+                                <span class="text-[11px] text-slate-600">Bintang {{ $b }}</span>
+                                @if($b === $maksBintang)<span class="mt-0.5 text-[10px] font-medium text-slate-500">diklaim</span>@endif
+                                @if($usulanSistem === $b)<span class="mt-0.5 rounded bg-[#8B2424]/10 px-1 text-[10px] font-semibold text-[#8B2424]">usulan sistem</span>@endif
+                            </label>
+                            @endfor
+                        </div>
+                        <p class="mt-1.5 text-[11px] text-slate-500">Boleh lebih rendah dari klaim, tidak boleh melebihi bintang yang diklaim.</p>
+                        <p class="mt-1 text-[11px] font-medium text-orange-700" x-show="diturunkan">Bintang diturunkan: catatan untuk inovator wajib diisi.</p>
+                        @error('bintang_disetujui')
+                        <p class="text-xs text-red-600 mt-1">{{ $message }}</p>
+                        @enderror
+                    </div>
+                    @endif
+
                     {{-- Catatan --}}
                     <div class="mb-5">
                         <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1.5">
                             Catatan untuk Inovator
-                            <span x-show="keputusan !== 'Sesuai'" class="text-red-500">*</span>
+                            <span x-show="keputusan !== 'Sesuai' || diturunkan" class="text-red-500">*</span>
                         </label>
                         <textarea
                             name="catatan"
@@ -392,7 +435,7 @@
 
                     {{-- Alasan bila keputusan berbeda dari usulan sistem (catatan internal) --}}
                     <div class="mb-5"
-                         x-show="(keputusan === 'Sesuai' && ['tidak_cocok', 'tidak_sesuai', 'tidak_sesuai_ketentuan'].includes(screening)) || (keputusan && keputusan !== 'Sesuai' && screening === 'cocok')"
+                         x-show="berbeda"
                          x-cloak>
                         <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1.5">
                             Alasan berbeda dari screening <span class="text-red-500">*</span>

@@ -13,12 +13,15 @@ class KeputusanVerifikasi extends Model
         'id_klaim',
         'id_verifikator',
         'keputusan',
+        'bintang_disetujui',
+        'id_parameter_disetujui',
         'catatan',
         'waktu_keputusan',
     ];
 
     protected $casts = [
         'waktu_keputusan' => 'datetime',
+        'bintang_disetujui' => 'integer',
     ];
 
     /** Klaim yang diputuskan */

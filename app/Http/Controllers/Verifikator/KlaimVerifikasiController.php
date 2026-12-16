@@ -11,6 +11,7 @@ use App\Models\KlaimIndikator;
 use App\Models\LogAudit;
 use App\Models\Notifikasi;
 use App\Models\Opd;
+use App\Services\KlaimService;
 use App\Services\RingkasanVerifikasiService;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -117,7 +118,31 @@ class KlaimVerifikasiController extends Controller
             'keputusan' => 'required|in:Sesuai,Tidak Sesuai,Perlu Revisi',
             'catatan' => 'nullable|string|max:2000',
             'alasan_beda_sistem' => 'nullable|string|max:2000',
+            'bintang_disetujui' => 'nullable|integer|min:1|max:3',
         ]);
+
+        // Bintang yang disetujui (hanya untuk keputusan Sesuai): bawaan = bintang klaim,
+        // boleh diturunkan tetapi tidak melebihi klaim inovator.
+        $klaim->loadMissing('parameter', 'indikator');
+        $bintangKlaim = $klaim->parameter?->level_bintang ? (int) $klaim->parameter->level_bintang : null;
+        $bintangDisetujui = null;
+        $parameterDisetujui = null;
+        if ($request->keputusan === 'Sesuai') {
+            $bintangDisetujui = $request->filled('bintang_disetujui') ? (int) $request->bintang_disetujui : $bintangKlaim;
+            if ($bintangDisetujui === null) {
+                return back()->withErrors(['bintang_disetujui' => 'Pilih bintang yang disetujui.'])->withInput();
+            }
+            if ($bintangKlaim !== null && $bintangDisetujui > $bintangKlaim) {
+                return back()->withErrors(['bintang_disetujui' => "Bintang yang disetujui tidak boleh melebihi bintang yang diklaim ({$bintangKlaim})."])->withInput();
+            }
+            if ($bintangKlaim !== null && $bintangDisetujui < $bintangKlaim && blank($request->catatan)) {
+                return back()->withErrors(['catatan' => 'Catatan wajib diisi bila bintang yang disetujui lebih rendah dari klaim.'])->withInput();
+            }
+            $idIndikator = $klaim->id_indikator ?? $klaim->parameter?->id_indikator;
+            $parameterDisetujui = $bintangDisetujui === $bintangKlaim
+                ? $klaim->id_parameter
+                : KlaimService::parameterUntuk((int) $idIndikator, $bintangDisetujui, $klaim->varian_dipilih);
+        }
 
         // Jika keputusan bukan Sesuai, catatan wajib
         if ($request->keputusan !== 'Sesuai' && empty($request->catatan)) {
@@ -127,7 +152,7 @@ class KlaimVerifikasiController extends Controller
         // Keputusan berbeda dari usulan screening otomatis: alasan wajib (catatan internal,
         // tidak dikirim ke inovator) agar keputusan dapat ditelusuri.
         $screening = $klaim->screeningTerbaru;
-        if (self::berbedaDariSistem($request->keputusan, $screening?->status_screening)
+        if (self::berbedaDariSistem($request->keputusan, $screening?->status_screening, $bintangDisetujui, $screening?->bintang_sistem !== null ? (int) $screening->bintang_sistem : null)
             && blank($request->alasan_beda_sistem)) {
             return back()->withErrors(['alasan_beda_sistem' => 'Keputusan berbeda dari hasil screening otomatis; tuliskan alasannya (hanya untuk catatan internal).'])->withInput();
         }
@@ -137,6 +162,8 @@ class KlaimVerifikasiController extends Controller
             'id_klaim' => $klaim->id,
             'id_verifikator' => Auth::id(),
             'keputusan' => $request->keputusan,
+            'bintang_disetujui' => $bintangDisetujui,
+            'id_parameter_disetujui' => $parameterDisetujui,
             'catatan' => $request->catatan,
             'waktu_keputusan' => now(),
         ]);
@@ -158,6 +185,8 @@ class KlaimVerifikasiController extends Controller
                 'keterangan' => 'Keputusan: '.$request->keputusan,
                 'status_screening' => $screening?->status_screening,
                 'bintang_sistem' => $screening?->bintang_sistem,
+                'bintang_klaim' => $bintangKlaim,
+                'bintang_disetujui' => $bintangDisetujui,
                 'alasan_beda_sistem' => $request->alasan_beda_sistem,
             ], fn ($v) => $v !== null && $v !== '')
         );
@@ -174,6 +203,11 @@ class KlaimVerifikasiController extends Controller
             default => 'Status klaim Anda telah diperbarui.',
         };
 
+        if ($bintangDisetujui !== null && $bintangKlaim !== null && $bintangDisetujui < $bintangKlaim) {
+            $pesanNotif = 'Eviden Anda untuk indikator "'.$namaInd.'" disetujui dengan bintang '.$bintangDisetujui
+                .' (diklaim bintang '.$bintangKlaim.'). Silakan periksa catatan verifikator.';
+        }
+
         Notifikasi::create([
             'id_pengguna' => $klaim->inovasi->id_pengguna,
             'id_klaim' => $klaim->id,
@@ -183,7 +217,9 @@ class KlaimVerifikasiController extends Controller
         ]);
 
         $pesan = match ($request->keputusan) {
-            'Sesuai' => 'Klaim dinyatakan Sesuai.',
+            'Sesuai' => $bintangDisetujui !== null && $bintangDisetujui !== $bintangKlaim
+                ? "Klaim dinyatakan Sesuai dengan bintang {$bintangDisetujui}."
+                : 'Klaim dinyatakan Sesuai.',
             'Tidak Sesuai' => 'Klaim dinyatakan Tidak Sesuai.',
             'Perlu Revisi' => 'Revisi telah diminta ke inovator.',
             default => 'Keputusan berhasil disimpan.',
@@ -193,15 +229,25 @@ class KlaimVerifikasiController extends Controller
     }
 
     /**
-     * Keputusan dianggap berbeda dari sistem bila klaim disetujui padahal sistem menilai
-     * tidak cocok/tidak sesuai, atau ditolak/direvisi padahal sistem menilai cocok.
+     * Keputusan dianggap berbeda dari usulan sistem bila:
+     * - Sesuai dengan bintang yang tidak sama dengan bintang usulan sistem, atau Sesuai padahal
+     *   sistem tidak mengusulkan bintang (tidak sesuai / tidak sesuai ketentuan);
+     * - Tidak Sesuai / Perlu Revisi padahal sistem menilai klaim cocok.
      * Hasil "perlu ditinjau manual" atau belum ada screening tidak dianggap berbeda.
      */
-    public static function berbedaDariSistem(string $keputusan, ?string $statusScreening): bool
+    public static function berbedaDariSistem(string $keputusan, ?string $statusScreening, ?int $bintangDisetujui = null, ?int $bintangSistem = null): bool
     {
-        $negatif = [HasilScreening::TIDAK_COCOK, HasilScreening::TIDAK_SESUAI, HasilScreening::TIDAK_SESUAI_KETENTUAN];
+        if ($statusScreening === null || $statusScreening === HasilScreening::PERLU_TINJAU_MANUAL) {
+            return false;
+        }
+        if ($keputusan === 'Sesuai') {
+            if ($bintangSistem === null) {
+                return in_array($statusScreening, [HasilScreening::TIDAK_SESUAI, HasilScreening::TIDAK_SESUAI_KETENTUAN, HasilScreening::TIDAK_COCOK], true);
+            }
 
-        return ($keputusan === 'Sesuai' && in_array($statusScreening, $negatif, true))
-            || ($keputusan !== 'Sesuai' && $statusScreening === HasilScreening::COCOK);
+            return $bintangDisetujui !== (int) $bintangSistem;
+        }
+
+        return $statusScreening === HasilScreening::COCOK;
     }
 }
