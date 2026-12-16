@@ -66,6 +66,80 @@ def kata_di_band(words, x_awal, x_akhir, y_awal, y_akhir):
     return hasil
 
 
+def blok_label(kata):
+    """Kelompokkan kata kolom bukti menjadi blok label: baris-baris yang rapat (jarak antarbaris
+    kecil) adalah satu label; jarak yang lebih lebar memisahkan label berikutnya."""
+    baris = []
+    for w in kata:
+        if baris and abs(w["top"] - baris[-1]["top"]) <= 2:
+            baris[-1]["kata"].append(w)
+            baris[-1]["bottom"] = max(baris[-1]["bottom"], w["bottom"])
+        else:
+            baris.append({"top": w["top"], "bottom": w["bottom"], "kata": [w]})
+    blok = []
+    for br in baris:
+        tinggi = br["bottom"] - br["top"]
+        if blok and br["top"] - blok[-1]["bottom"] <= max(4.0, tinggi * 0.45):
+            blok[-1]["kata"] += br["kata"]
+            blok[-1]["bottom"] = br["bottom"]
+        else:
+            blok.append({"top": br["top"], "bottom": br["bottom"], "kata": list(br["kata"])})
+    return blok
+
+
+def label_lintas_halaman(segmen_baris, uris):
+    """Label bukti untuk baris yang terpotong pindah halaman.
+
+    Pada laporan BSKDN, kotak tautan di halaman lanjutan bisa bergeser dari teksnya, sehingga
+    pencocokan kotak-kata memberi label keliru (kata di halaman berikut lepas dari labelnya).
+    Di sini label dibangun dari blok teks lalu dipasangkan berurutan dengan tautan. Hanya dipakai
+    bila jumlah blok cocok dengan jumlah tautan (setelah menyambung blok yang terpotong di batas
+    halaman); selain itu kembalikan None dan pencocokan kotak-kata tetap dipakai.
+    """
+    per_seg = []
+    for s in segmen_baris:
+        h = s["h"]
+        kata = kata_di_band(s["words"], h["x_bukti"], 10_000, s["y_awal"], s["y_akhir"])
+        per_seg.append((s, blok_label(kata)))
+
+    blok = []
+    sambungan = 0
+    for i, (s, bl) in enumerate(per_seg):
+        if not bl:
+            continue
+        if blok and i > 0:
+            s_lalu, bl_lalu = per_seg[i - 1]
+            tinggi_baris = max(8.0, bl[0]["bottom"] - bl[0]["top"])
+            dekat_bawah = bl_lalu and (s_lalu["y_akhir"] - bl_lalu[-1]["bottom"]) < max(60.0, tinggi_baris * 6)
+            dekat_atas = (bl[0]["top"] - s["y_awal"]) < tinggi_baris * 3
+            if dekat_bawah and dekat_atas:
+                blok.append({"kata": None, "sambung": True})
+                sambungan += 1
+        blok += bl
+
+    jumlah_blok = sum(1 for b in blok if b["kata"] is not None)
+    if jumlah_blok == len(uris):
+        urut = [b for b in blok if b["kata"] is not None]
+    elif sambungan and jumlah_blok - sambungan == len(uris):
+        urut = []
+        sambung_berikut = False
+        for b in blok:
+            if b["kata"] is None:
+                sambung_berikut = True
+                continue
+            if sambung_berikut and urut:
+                urut[-1] = {"kata": urut[-1]["kata"] + b["kata"]}
+            else:
+                urut.append(b)
+            sambung_berikut = False
+    else:
+        return None
+
+    if len(urut) != len(uris):
+        return None
+    return [rapikan(" ".join(w["text"] for w in b["kata"])) for b in urut]
+
+
 def temukan_header(words):
     """Kembalikan dict batas kolom dan bawah header, atau None jika bukan halaman tabel."""
     baris = {}
@@ -211,9 +285,16 @@ def parse(path, maks_halaman):
 
                 tanpa_tautan += [w["text"] for i, w in enumerate(kata_bukti) if i not in tercakup]
 
+            urutan = sorted(per_url.items(), key=lambda kv: kv[1]["urut"])
+            label_blok = None
+            if len(b["segmen"]) > 1 and urutan and all(d["kata"] for _, d in urutan):
+                label_blok = label_lintas_halaman(b["segmen"], [u for u, _ in urutan])
+                if label_blok is not None:
+                    tanpa_tautan = []
+
             bukti = []
-            for uri, d in sorted(per_url.items(), key=lambda kv: kv[1]["urut"]):
-                label = rapikan(" ".join(d["kata"])) or "(tanpa label)"
+            for i, (uri, d) in enumerate(urutan):
+                label = (label_blok[i] if label_blok else rapikan(" ".join(d["kata"]))) or "(tanpa label)"
                 bukti.append({"label": label, "url": uri, "halaman": d["halaman"]})
                 if uri not in semua_url:
                     semua_url.append(uri)

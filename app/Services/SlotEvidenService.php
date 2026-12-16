@@ -214,7 +214,8 @@ class SlotEvidenService
 
             // Media Layanan
             if ($kode === 'media_tatapmuka') {
-                if (str_contains($lower, 'tatap') || str_contains($lower, 'buku tamu') || str_contains($lower, 'ruang layanan')) {
+                // IID 2026: media manual dibuktikan dengan buku tamu dan foto pertemuan pelayanan.
+                if (str_contains($lower, 'tatap') || str_contains($lower, 'buku tamu') || str_contains($lower, 'ruang layanan') || str_contains($lower, 'manual') || str_contains($lower, 'luring') || str_contains($lower, 'pertemuan')) {
                     return $s['kode'];
                 }
             } elseif ($kode === 'media_hotline') {
