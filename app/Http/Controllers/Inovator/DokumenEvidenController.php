@@ -162,8 +162,13 @@ class DokumenEvidenController extends Controller
                 $path = $file->store('eviden/' . date('Y/m'), 'public');
                 $namaBebas = $request->input('nama_berkas.' . $idx, $file->getClientOriginalName());
                 $tahun = $request->input('tahun_eviden.' . $idx, null);
-                $slotCode = $request->input('slot.' . $idx, null);
+                $slotCode = $request->input('slot.' . $idx, null) ?: null;
                 $keteranganSlot = $request->input('keterangan.' . $idx, null);
+                // Berkas gabungan (tampilan daftar berkas): slot lain yang juga dimuat berkas ini.
+                $slotTambahan = array_values(array_diff(
+                    array_intersect((array) $request->input('slot_tambahan.' . $idx, []), $this->kodeSlotSah($parameter)),
+                    [$slotCode]
+                ));
 
                 DokumenEviden::create([
                     'id_klaim' => $klaim->id,
@@ -176,6 +181,7 @@ class DokumenEvidenController extends Controller
                     'waktu_unggah' => now(),
                     'status_proses' => 'Menunggu Diproses',
                     'slot' => $slotCode,
+                    'slot_tambahan' => $slotTambahan ?: null,
                     'keterangan' => $keteranganSlot,
                 ]);
                 $filesUploaded++;
@@ -389,6 +395,73 @@ class DokumenEvidenController extends Controller
         }
 
         return redirect()->back()->with('success', 'Berkas berhasil dipindahkan ke slot yang dipilih.');
+    }
+
+    /** Kode slot yang sah pada parameter. */
+    private function kodeSlotSah(?\App\Models\Parameter $parameter): array
+    {
+        $slots = $parameter?->slot_eviden ?? [];
+        if (is_string($slots)) {
+            $slots = json_decode($slots, true) ?: [];
+        }
+
+        return array_values(array_filter(array_column((array) $slots, 'kode')));
+    }
+
+    /**
+     * Tampilan daftar berkas: atur seluruh slot (jenis media) yang dimuat satu berkas.
+     * Slot utama = slot pertama menurut urutan parameter; sisanya menjadi slot tambahan.
+     * Tanpa centang = berkas belum ditempatkan.
+     */
+    public function aturSlotBerkas(Request $request, KlaimIndikator $klaim)
+    {
+        $klaim->loadMissing(['inovasi', 'parameter']);
+        Gate::authorize('update', $klaim->inovasi);
+
+        if (! in_array($klaim->status_klaim, ['Menunggu Eviden', 'Perlu Revisi'], true)) {
+            return response()->json(['status' => 'error', 'message' => 'Klaim sudah dikirim; berkas tidak dapat diubah.'], 422);
+        }
+
+        $request->validate([
+            'id_dokumen' => 'required|exists:dokumen_evidens,id',
+            'slot_dimuat' => 'nullable|array',
+            'slot_dimuat.*' => 'string',
+        ]);
+
+        $dokumen = DokumenEviden::where('id', $request->id_dokumen)
+            ->where('id_klaim', $klaim->id)
+            ->firstOrFail();
+
+        $urutan = $this->kodeSlotSah($klaim->parameter);
+        $dimuat = array_values(array_intersect($urutan, (array) $request->input('slot_dimuat', [])));
+        $sebelum = $dokumen->semuaSlot();
+
+        $dokumen->update([
+            'slot' => $dimuat[0] ?? null,
+            'slot_tambahan' => array_slice($dimuat, 1) ?: null,
+            'is_dipindah_manual' => true,
+        ]);
+
+        LogAudit::catat(
+            'DokumenEviden',
+            $dokumen->id,
+            'atur_slot_berkas',
+            Auth::id(),
+            implode(',', $sebelum) ?: null,
+            implode(',', $dimuat) ?: null,
+            ['keterangan' => 'Inovator menandai isi berkas: '.(implode(', ', $dimuat) ?: 'tidak ada').'.']
+        );
+
+        $segar = $klaim->fresh();
+
+        return response()->json([
+            'status' => 'success',
+            'message' => $dimuat ? 'Isi berkas disimpan.' : 'Berkas belum memuat media apa pun.',
+            'slot' => $dokumen->slot,
+            'slot_tambahan' => $dokumen->slot_tambahan ?? [],
+            'siap_kirim' => $segar->isSiapKirim(),
+            'alasan' => $segar->alasanTidakBisaKirim(),
+        ]);
     }
 
     /**

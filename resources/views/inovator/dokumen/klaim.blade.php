@@ -80,7 +80,81 @@
             <div class="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
                 <h2 class="text-lg font-semibold text-slate-800 mb-4">Langkah 2: Lengkapi Slot & Bukti Eviden</h2>
                 
-                <div class="space-y-6">
+                {{-- TAMPILAN DAFTAR BERKAS: indikator yang slotnya berupa pilihan jenis media (semua slot opsional).
+                     Satu berkas boleh memuat beberapa jenis sekaligus, jadi inovator mencentang isi tiap berkas. --}}
+                <template x-if="modeDaftar()">
+                    <div class="space-y-4">
+                        <div class="rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">
+                            <p>Unggah bukti dukung, lalu centang jenis yang <strong>dimuat</strong> setiap berkas. Satu berkas boleh memuat beberapa jenis sekaligus.</p>
+                            <p class="mt-2 font-semibold">
+                                Terpenuhi: <span x-text="jenisTerpenuhi().length"></span> dari <span x-text="slots.length"></span> jenis
+                                <template x-if="paramData && paramData.jumlah_eviden_minimum">
+                                    <span class="font-normal" x-text="'(minimal ' + paramData.jumlah_eviden_minimum + ' untuk Bintang ' + paramData.level_bintang + ')'"></span>
+                                </template>
+                            </p>
+                            <p class="mt-1 text-xs" x-show="jenisTerpenuhi().length > 0" x-text="jenisTerpenuhi().map(k => labelSlot(k)).join(' • ')"></p>
+                        </div>
+
+                        {{-- Berkas tersimpan / hasil impor --}}
+                        <template x-for="(doc, dIdx) in existingDocs" :key="'d' + doc.id">
+                            <div class="rounded-lg border bg-white p-4 text-sm" :class="slotDokumen(doc).length ? 'border-slate-200' : 'border-amber-300 bg-amber-50/40'">
+                                <div class="flex items-center gap-2 mb-3">
+                                    <span class="rounded bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700" x-text="'Dokumen ' + (dIdx + 1)"></span>
+                                    <span class="font-medium text-slate-800 truncate" x-text="doc.nama_berkas"></span>
+                                    <template x-if="doc.is_diimpor">
+                                        <span class="rounded bg-blue-100 px-1.5 py-0.5 text-[10px] font-semibold text-blue-800">Impor</span>
+                                    </template>
+                                </div>
+                                <p class="text-xs font-medium text-slate-600 mb-1.5">Berkas ini memuat:</p>
+                                <div class="flex flex-wrap gap-x-5 gap-y-1.5">
+                                    <template x-for="s in slots" :key="s.kode">
+                                        <label class="inline-flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer">
+                                            <input type="checkbox" class="h-4 w-4 rounded border-slate-300 text-[#8B2424] focus:ring-[#8B2424]"
+                                                :checked="slotDokumen(doc).includes(s.kode)"
+                                                @change="aturSlotBerkas(doc, s.kode, $event.target.checked)">
+                                            <span x-text="s.label"></span>
+                                        </label>
+                                    </template>
+                                </div>
+                                <p class="mt-2 text-[11px] text-amber-700" x-show="!slotDokumen(doc).length">Belum ada yang dicentang; berkas ini belum dihitung.</p>
+                            </div>
+                        </template>
+
+                        {{-- Berkas baru yang akan diunggah --}}
+                        <template x-for="(f, fIdx) in berkasBaru" :key="'b' + fIdx">
+                            <div class="rounded-lg border border-dashed border-[#8B2424]/40 bg-white p-4 text-sm">
+                                <div class="flex items-center justify-between gap-2 mb-3">
+                                    <div class="flex items-center gap-2 truncate">
+                                        <span class="rounded bg-red-50 px-2 py-0.5 text-xs font-semibold text-[#8B2424]" x-text="'Dokumen ' + (existingDocs.length + fIdx + 1) + ' (baru)'"></span>
+                                        <span class="font-medium text-slate-800 truncate" x-text="f.file.name"></span>
+                                        <span class="text-[10px] text-slate-500" x-text="(f.file.size / 1024 / 1024).toFixed(2) + ' MB'"></span>
+                                    </div>
+                                    <button type="button" @click="berkasBaru.splice(fIdx, 1)" class="text-red-500 hover:text-red-700 shrink-0"><svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
+                                </div>
+                                <p class="text-xs font-medium text-slate-600 mb-1.5">Berkas ini memuat: <span class="text-red-500">*</span></p>
+                                <div class="flex flex-wrap gap-x-5 gap-y-1.5">
+                                    <template x-for="s in slots" :key="s.kode">
+                                        <label class="inline-flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer">
+                                            <input type="checkbox" :value="s.kode" x-model="f.slots" class="h-4 w-4 rounded border-slate-300 text-[#8B2424] focus:ring-[#8B2424]">
+                                            <span x-text="s.label"></span>
+                                        </label>
+                                    </template>
+                                </div>
+                            </div>
+                        </template>
+
+                        <div class="relative rounded border-2 border-dashed border-slate-300 bg-white px-4 py-6 transition hover:border-[#8B2424]/50 text-center">
+                            <svg class="mx-auto h-8 w-8 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/></svg>
+                            <label for="file-daftar" class="mt-2 inline-block cursor-pointer text-sm font-medium text-[#8B2424] hover:text-[#701C1C]">
+                                Tambah berkas
+                                <input id="file-daftar" type="file" multiple class="sr-only" @change="tambahBerkasDaftar($event)" :accept="getAccept(slots[0] ? slots[0].format : [])">
+                            </label>
+                            <p class="mt-1 text-xs text-slate-500">Format: <span class="uppercase" x-text="slots[0] ? slots[0].format.join(', ') : ''"></span> &bull; Maks: <span x-text="slots[0] ? getMaxSize(slots[0].format) : ''"></span>MB</p>
+                        </div>
+                    </div>
+                </template>
+
+                <div class="space-y-6" x-show="!modeDaftar()">
                     <template x-for="(slot, idx) in slots" :key="idx">
                         <div class="rounded-lg border border-slate-200 bg-slate-50 p-5">
                             <h3 class="text-sm font-bold text-slate-800 mb-1" x-text="slot.label"></h3>
@@ -205,7 +279,7 @@
                 </div>
 
                 {{-- Berkas Belum Masuk Slot / Perlu Ditempatkan --}}
-                <template x-if="getUnslottedDocs().length > 0">
+                <template x-if="!modeDaftar() && getUnslottedDocs().length > 0">
                     <div class="mt-6 rounded-lg border-2 border-amber-300 bg-amber-50 p-5">
                         <div class="flex items-center gap-2 mb-2">
                             <svg class="h-5 w-5 text-amber-600" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
@@ -289,6 +363,7 @@ document.addEventListener('alpine:init', () => {
         errorMessage: '',
         tahunUkur: parseInt('{{ $inovasi->tahun_ukur }}'),
         existingDocs: @json($klaim ? $klaim->dokumenEvidens : []),
+        berkasBaru: [],
 
         init() {
             if(this.selectedParamId) {
@@ -429,6 +504,16 @@ document.addEventListener('alpine:init', () => {
                     this.step = 2;
                 });
             } else if (current === 2) {
+                if (this.modeDaftar()) {
+                    const kosong = this.berkasBaru.find(f => !f.slots.length);
+                    if (kosong) {
+                        this.errorMessage = `Centang isi berkas "${kosong.file.name}" terlebih dahulu.`;
+                        return;
+                    }
+                    this.errorMessage = '';
+                    this.step = 3;
+                    return;
+                }
                 // Check if all slots met minimum requirements
                 let ready = true;
                 this.slots.forEach(s => {
@@ -474,6 +559,16 @@ document.addEventListener('alpine:init', () => {
             
             // Clean up and append grouped files
             let globalFileIdx = 0;
+            if (this.modeDaftar()) {
+                const urutan = this.slots.map(s => s.kode);
+                this.berkasBaru.forEach(f => {
+                    const dimuat = urutan.filter(k => f.slots.includes(k));
+                    fd.append(`files[${globalFileIdx}]`, f.file);
+                    fd.append(`slot[${globalFileIdx}]`, dimuat[0] || '');
+                    dimuat.slice(1).forEach(k => fd.append(`slot_tambahan[${globalFileIdx}][]`, k));
+                    globalFileIdx++;
+                });
+            }
             this.slots.forEach((s, sIdx) => {
                 s.files.forEach((f) => {
                     fd.append(`files[${globalFileIdx}]`, f.file);
@@ -520,6 +615,69 @@ document.addEventListener('alpine:init', () => {
 
         getExistingDocsForSlot(slotCode) {
             return this.existingDocs.filter(d => d.slot === slotCode);
+        },
+
+        // Tampilan daftar berkas: semua slot opsional, lebih dari satu, tanpa tahun/keterangan/video.
+        modeDaftar() {
+            return this.slots.length > 1
+                && this.slots.every(s => !(s.min > 0) && !s.per_tahun && !(s.format || []).includes('mp4'))
+                && !this.needsKeterangan();
+        },
+
+        slotDokumen(doc) {
+            return [doc.slot, ...(doc.slot_tambahan || [])].filter(Boolean);
+        },
+
+        jenisTerpenuhi() {
+            const kode = this.slots.map(s => s.kode);
+            const semua = [
+                ...this.existingDocs.flatMap(d => this.slotDokumen(d)),
+                ...this.berkasBaru.flatMap(f => f.slots),
+            ];
+            return kode.filter(k => semua.includes(k));
+        },
+
+        tambahBerkasDaftar(e) {
+            const maxMb = this.getMaxSize(this.slots[0] ? this.slots[0].format : []);
+            Array.from(e.target.files).forEach(f => {
+                if (f.size > maxMb * 1024 * 1024) {
+                    this.errorMessage = `File ${f.name} kebesaran. Maks ${maxMb}MB.`;
+                } else {
+                    this.berkasBaru.push({ file: f, slots: [] });
+                }
+            });
+            e.target.value = '';
+        },
+
+        aturSlotBerkas(doc, kode, aktif) {
+            const klaimId = '{{ $klaim->id ?? "" }}';
+            if (!klaimId) return;
+            const urutan = this.slots.map(s => s.kode);
+            const sebelum = { slot: doc.slot, slot_tambahan: [...(doc.slot_tambahan || [])] };
+            const kini = this.slotDokumen(doc);
+            const baru = urutan.filter(k => k === kode ? aktif : kini.includes(k));
+            doc.slot = baru[0] || null;
+            doc.slot_tambahan = baru.slice(1);
+
+            fetch(`/inovator/klaim/${klaimId}/atur-slot-berkas`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                body: JSON.stringify({ id_dokumen: doc.id, slot_dimuat: baru })
+            }).then(async r => {
+                const res = await r.json();
+                if (!r.ok || res.status !== 'success') throw new Error(res.message || 'Gagal');
+                doc.slot = res.slot;
+                doc.slot_tambahan = res.slot_tambahan || [];
+                Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: res.message, showConfirmButton: false, timer: 1500 });
+            }).catch(err => {
+                doc.slot = sebelum.slot;
+                doc.slot_tambahan = sebelum.slot_tambahan;
+                Swal.fire({ icon: 'error', title: 'Gagal menyimpan', text: err.message });
+            });
         },
 
         getSharedDocsForSlot(slotCode) {
