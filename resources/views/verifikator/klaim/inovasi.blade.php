@@ -73,8 +73,8 @@
             <p class="text-sm font-medium text-slate-600">Hasil screening</p>
             <div class="mt-2 flex flex-wrap gap-1 text-[11px] font-medium">
                 <span class="rounded-full bg-green-50 px-2 py-0.5 text-green-700 ring-1 ring-inset ring-green-600/20">{{ $sc['cocok'] }} cocok</span>
-                <span class="rounded-full bg-amber-50 px-2 py-0.5 text-amber-800 ring-1 ring-inset ring-amber-600/20">{{ $sc['tidak_cocok'] }} tidak cocok</span>
-                <span class="rounded-full bg-red-50 px-2 py-0.5 text-red-700 ring-1 ring-inset ring-red-600/20">{{ $sc['tidak_sesuai'] }} tidak sesuai</span>
+                <span class="rounded-full bg-amber-50 px-2 py-0.5 text-amber-800 ring-1 ring-inset ring-amber-600/20">{{ $sc['tidak_cocok'] }} beda bintang</span>
+                <span class="rounded-full bg-red-50 px-2 py-0.5 text-red-700 ring-1 ring-inset ring-red-600/20">{{ $sc['tidak_sesuai'] }} bukti tidak memenuhi</span>
                 <span class="rounded-full bg-slate-100 px-2 py-0.5 text-slate-700 ring-1 ring-inset ring-slate-500/20">{{ $sc['perlu_tinjau_manual'] }} tinjau manual</span>
                 @if($sc['belum'])<span class="rounded-full bg-white px-2 py-0.5 text-slate-500 ring-1 ring-inset ring-slate-300">{{ $sc['belum'] }} belum</span>@endif
             </div>

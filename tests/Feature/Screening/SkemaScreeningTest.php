@@ -52,7 +52,7 @@ class SkemaScreeningTest extends TestCase
     public function test_label_status_tidak_sesuai_ketentuan(): void
     {
         $h = new HasilScreening(['status_screening' => HasilScreening::TIDAK_SESUAI_KETENTUAN]);
-        $this->assertSame('Tidak Sesuai dengan Ketentuan Indikator', $h->labelStatus());
+        $this->assertSame('Syarat Wajib Tidak Terpenuhi', $h->labelStatus());
         $this->assertSame(1, $h->prioritas());
     }
 

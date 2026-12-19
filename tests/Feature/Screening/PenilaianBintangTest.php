@@ -4,11 +4,14 @@ namespace Tests\Feature\Screening;
 
 use App\Models\HasilEkstraksi;
 use App\Models\HasilScreening;
+use App\Models\ImporBaris;
+use App\Models\ImporLaporan;
 use App\Models\Inovasi;
 use App\Models\KlaimIndikator;
 use App\Services\PenilaianBintangService;
 use App\Services\ScreeningDokumenService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Concerns\MembuatDataScreening;
 use Tests\TestCase;
@@ -34,7 +37,29 @@ class PenilaianBintangTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // "2 tahun terakhir" bergantung tanggal; dibekukan agar tes tidak berubah seiring waktu.
+        Carbon::setTestNow('2026-12-01 10:00:00');
         $this->inovasi = $this->buatInovasiScreening();
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
+    }
+
+    /** Hubungkan klaim dengan impor laporan bertanggal tertentu. */
+    private function imporPada(KlaimIndikator $klaim, string $tanggal): void
+    {
+        $impor = ImporLaporan::create([
+            'id_inovasi' => $klaim->id_inovasi, 'id_pengguna' => $this->inovasi->id_pengguna,
+            'nama_berkas' => 'laporan.pdf', 'status' => 'selesai', 'path_privat' => 'x.pdf', 'hash_sha256' => md5($tanggal),
+        ]);
+        $impor->forceFill(['created_at' => $tanggal])->save();
+        ImporBaris::create([
+            'id_impor' => $impor->id, 'nomor_baris' => 1, 'id_indikator_terpetakan' => $klaim->id_indikator,
+            'dikonfirmasi' => true, 'nama_indikator_laporan' => 'Bimtek', 'status_pemetaan' => 'otomatis', 'id_klaim' => $klaim->id,
+        ]);
     }
 
     private function klaim(int $nomor, ?int $bintangKlaim, array $daftarFakta, ?string $varian = null): KlaimIndikator
@@ -161,14 +186,76 @@ class PenilaianBintangTest extends TestCase
 
     public function test_nama_tidak_terdeteksi_pada_scan_atau_foto_perlu_tinjau_dengan_usulan(): void
     {
-        $klaim = $this->klaim(4, 3, [$this->fi(['jenis_kegiatan' => 'bimtek', 'tanggal_kegiatan' => '2025-08-01'], ['nama_inovasi_ditemukan' => false])]);
+        $klaim = $this->klaim(7, 3, [$this->fi(['jenis_penetapan_pelaksana' => 'sk_kepala_perangkat_daerah'], ['nama_inovasi_ditemukan' => false])]);
         $klaim->dokumenEvidens->first()->ekstraksiTerbaru->update(['jalur' => HasilEkstraksi::JALUR_OCR]);
 
         $h = $this->nilai($klaim->fresh());
 
         $this->assertSame(HasilScreening::PERLU_TINJAU_MANUAL, $h->status_screening);
         $this->assertNull($h->bintang_sistem);
-        $this->assertStringContainsString('sistem mengusulkan 1 bintang', $h->alasan);
+        $this->assertStringContainsString('sistem mengusulkan 2 bintang', $h->alasan);
+    }
+
+    /* ---------------- bimtek: nama tidak wajib, "2 tahun terakhir" ikut tanggal impor ---------------- */
+
+    public function test_bimtek_tanpa_nama_inovasi_tetap_dinilai_dengan_peringatan(): void
+    {
+        $h = $this->nilai($this->klaim(4, 3, [
+            $this->fi(['jenis_kegiatan' => 'bimtek', 'tanggal_kegiatan' => '2025-09-10'], ['nama_inovasi_ditemukan' => false]),
+            $this->fi(['jenis_kegiatan' => 'bimtek', 'tanggal_kegiatan' => '2026-07-20'], ['nama_inovasi_ditemukan' => false]),
+        ]));
+
+        $this->assertSame(2, $h->bintang_sistem);
+        $this->assertSame(HasilScreening::TIDAK_COCOK, $h->status_screening);
+        $nama = collect($h->aturan)->firstWhere('kode', 'nama_inovasi');
+        $this->assertSame('peringatan', $nama['hasil']);
+        $this->assertStringContainsString('tidak mensyaratkan nama inovasi', $nama['catatan']);
+    }
+
+    public function test_impor_paruh_kedua_melihat_tahun_berjalan_dan_sebelumnya(): void
+    {
+        $klaim = $this->klaim(4, 3, [
+            $this->fi(['jenis_kegiatan' => 'bimtek', 'tanggal_kegiatan' => '2024-12-05']),
+            $this->fi(['jenis_kegiatan' => 'training', 'tanggal_kegiatan' => '2025-09-10']),
+            $this->fi(['jenis_kegiatan' => 'bimtek', 'tanggal_kegiatan' => '2026-07-20']),
+        ]);
+        $this->imporPada($klaim, '2026-08-28 09:00:00');
+
+        $h = $this->nilai($klaim->fresh());
+
+        $this->assertSame(2, $h->bintang_sistem, 'Bimtek 2024 di luar rentang 2025-2026');
+        $this->assertSame('peringatan', collect($h->aturan)->firstWhere('kode', 'kegiatan_luar_rentang')['hasil']);
+        $this->assertStringContainsString('2025–2026', collect($h->aturan)->firstWhere('kode', 'patokan_tahun')['catatan']);
+    }
+
+    public function test_impor_paruh_pertama_melihat_dua_tahun_sebelumnya(): void
+    {
+        $klaim = $this->klaim(4, 3, [
+            $this->fi(['jenis_kegiatan' => 'bimtek', 'tanggal_kegiatan' => '2024-12-05']),
+            $this->fi(['jenis_kegiatan' => 'bimtek', 'tanggal_kegiatan' => '2025-09-10']),
+            $this->fi(['jenis_kegiatan' => 'bimtek', 'tanggal_kegiatan' => '2026-03-02']),
+        ]);
+        $this->imporPada($klaim, '2026-04-15 09:00:00');
+
+        $h = $this->nilai($klaim->fresh());
+
+        $this->assertSame(2, $h->bintang_sistem, 'Rentang 2024-2025; kegiatan 2026 tidak dihitung');
+        $this->assertStringContainsString('2024–2025', collect($h->aturan)->firstWhere('kode', 'patokan_tahun')['catatan']);
+    }
+
+    public function test_paruh_kedua_tanpa_kegiatan_tahun_berjalan_hanya_informasi(): void
+    {
+        $klaim = $this->klaim(4, 2, [
+            $this->fi(['jenis_kegiatan' => 'bimtek', 'tanggal_kegiatan' => '2025-03-10'], ['tahun_dokumen' => 2025]),
+            $this->fi(['jenis_kegiatan' => 'bimtek', 'tanggal_kegiatan' => '2025-10-01'], ['tahun_dokumen' => 2025]),
+        ]);
+        $this->imporPada($klaim, '2026-08-28 09:00:00');
+
+        $h = $this->nilai($klaim->fresh());
+
+        $this->assertSame(2, $h->bintang_sistem);
+        $this->assertSame(HasilScreening::COCOK, $h->status_screening);
+        $this->assertSame('peringatan', collect($h->aturan)->firstWhere('kode', 'tahun_berjalan')['hasil']);
     }
 
     public function test_pedoman_elektronik_dengan_tautan_akses_dianggap_daring(): void

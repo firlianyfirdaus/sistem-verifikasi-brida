@@ -75,7 +75,7 @@ class PanelVerifikatorTest extends TestCase
             ->assertSee('Genting (Agen Anti-Bullying)')
             ->assertDontSee('Penyelesaian Layanan Pengaduan')
             ->assertSee('1 cocok')
-            ->assertSee('1 tidak cocok')
+            ->assertSee('1 beda bintang')
             ->assertSee(route('verifikator.inovasi.show', $this->inovasi->id));
         // poin klaim 3x3 + 3x2 = 15, poin sistem 1x3 + 3x2 = 9
         $this->assertSame(1, substr_count($respon->getContent(), 'Genting (Agen Anti-Bullying)</a>'));
@@ -108,7 +108,7 @@ class PanelVerifikatorTest extends TestCase
         $this->actingAs($this->verifikator)->get(route('verifikator.inovasi.show', $this->inovasi->id))
             ->assertOk()
             ->assertSeeInOrder(['Regulasi Inovasi Daerah', 'Penyelesaian Layanan Pengaduan'])
-            ->assertSee('Tidak Sesuai dengan Ketentuan Indikator')
+            ->assertSee('Syarat Wajib Tidak Terpenuhi')
             ->assertSee('Regulasi di bukti tidak menyebut nama inovasi.')
             ->assertSee('Indikator wajib tidak memenuhi ketentuan')
             ->assertSee('Jalankan ulang screening')

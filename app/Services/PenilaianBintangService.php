@@ -4,8 +4,10 @@ namespace App\Services;
 
 use App\Models\HasilEkstraksi;
 use App\Models\HasilScreening;
+use App\Models\ImporBaris;
 use App\Models\ImporLaporan;
 use App\Models\KlaimIndikator;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
 /**
@@ -45,6 +47,7 @@ class PenilaianBintangService
 
         $tahunUkur = (int) ($klaim->inovasi->tahun_ukur ?: now()->year);
         [$tahunMulai, $catatanMulai] = $this->tahunMulaiInovasi($klaim);
+        $this->jendela = $this->jendelaDuaTahun($klaim);
 
         $simpan = function (?int $bintang, string $status, string $alasan, array $faktaGabungan = []) use ($klaim, $bintangKlaim, $bobot, $semua, $dokumenGagal, $mulai, $berhasil) {
             if ($dokumenGagal > 0 && $semua->count() > 0) {
@@ -109,7 +112,8 @@ class PenilaianBintangService
             return $simpan(null, $wajib ? HasilScreening::TIDAK_SESUAI_KETENTUAN : HasilScreening::TIDAK_SESUAI,
                 'Nama inovasi tidak ditemukan di bukti, sehingga bukti tidak dapat dikaitkan dengan inovasi ini.');
         } else {
-            $this->catat('nama_inovasi', 'Nama inovasi tertulis di bukti', 'peringatan', 'Tidak terlihat; wajar untuk tangkapan layar/SOP, mohon dicek.');
+            $this->catat('nama_inovasi', 'Nama inovasi tertulis di bukti', 'peringatan',
+                config("screening_aturan.pesan_nama_tidak_wajib.{$nomor}", 'Tidak terlihat; wajar untuk tangkapan layar/SOP, mohon dicek.'));
         }
 
         // 3. Aturan umum: rentang tahun (K-17), hanya peringatan.
@@ -219,9 +223,17 @@ class PenilaianBintangService
 
             case 4: // Bimtek (2 tahun terakhir): >2 bimtek ★3, 2 bimtek ★2, 1 transfer pengetahuan ★1
                 $kegiatan = [];
+                $diLuar = [];
                 foreach ($fakta as $f) {
                     $jenis = strtolower((string) ($f['fi']['jenis_kegiatan'] ?? ''));
                     if ($jenis === '') {
+                        continue;
+                    }
+                    // Hanya kegiatan dalam "2 tahun terakhir" yang dihitung; tahun tak terbaca tetap dihitung.
+                    $th = $this->tahunKegiatan($f);
+                    if ($th !== null && $this->jendela['min'] !== null && ($th < $this->jendela['min'] || $th > $this->jendela['max'])) {
+                        $diLuar[] = $th;
+
                         continue;
                     }
                     $kunci = $f['fi']['tanggal_kegiatan'] ?? ('dok-'.$f['id_dokumen']);
@@ -235,6 +247,10 @@ class PenilaianBintangService
                     $transfer >= $a['transfer1'] => 1,
                     default => null,
                 };
+                if ($diLuar) {
+                    $this->catat('kegiatan_luar_rentang', 'Kegiatan di luar 2 tahun terakhir', 'peringatan',
+                        count($diLuar).' kegiatan (tahun '.implode(', ', array_unique($diLuar)).') tidak dihitung.');
+                }
                 if ($fakta->contains(fn ($f) => ! empty($f['fi']['jenis_kegiatan']) && empty($f['fi']['tanggal_kegiatan']))) {
                     $this->catat('tanggal_kegiatan', 'Tanggal kegiatan', 'peringatan', 'Ada bukti tanpa tanggal; dihitung sebagai kegiatan terpisah, mohon dicek.');
                 }
@@ -557,11 +573,14 @@ class PenilaianBintangService
         [$min, $max] = match ($jenis) {
             'sejak_mulai' => [$tahunMulai ?? $t0 - 2, $t0],
             'tahun_terakhir' => [$t0 - 1, $t0],
-            'dua_tahun_terakhir' => [max($t0 - 1, $tahunMulai ?? $t0 - 1), $t0],
+            'dua_tahun_terakhir' => [$this->jendela['min'], $this->jendela['max']],
             default => [null, null],
         };
         if ($min === null) {
             return;
+        }
+        if ($jenis === 'dua_tahun_terakhir') {
+            $this->catat('patokan_tahun', 'Patokan "2 tahun terakhir"', 'lulus', $this->jendela['keterangan']);
         }
 
         $label = "Tahun bukti {$min}".($min === $max ? '' : "–{$max}");
@@ -574,6 +593,49 @@ class PenilaianBintangService
         $luar = $tahun->filter(fn ($t) => $t < $min || $t > $max)->values();
         $this->catat('rentang_tahun', $label, $luar->isEmpty() ? 'lulus' : 'peringatan',
             $luar->isEmpty() ? 'Tahun dokumen: '.$tahun->implode(', ') : 'Di luar rentang: '.$luar->implode(', ').'; mohon dicek.');
+
+        // Paruh kedua tahun: kegiatan tahun berjalan tidak wajib, hanya informasi.
+        if ($jenis === 'dua_tahun_terakhir' && $this->jendela['paruh_kedua'] && ! $tahun->contains($max)) {
+            $this->catat('tahun_berjalan', "Kegiatan tahun {$max}", 'peringatan', "Belum ada bukti tahun {$max}; tidak mengurangi bintang (informasi saja).");
+        }
+    }
+
+    /** Rentang tahun yang sedang dipakai untuk "2 tahun terakhir". */
+    protected array $jendela = ['min' => null, 'max' => null, 'paruh_kedua' => false, 'keterangan' => ''];
+
+    /**
+     * "Dua tahun terakhir" mengikuti tanggal laporan diimpor:
+     * Juli-Desember -> tahun impor dan tahun sebelumnya; Januari-Juni -> dua tahun sebelumnya.
+     */
+    public function jendelaDuaTahun(KlaimIndikator $klaim): array
+    {
+        $tanggal = ImporBaris::where('id_klaim', $klaim->id)
+            ->join('impor_laporans', 'impor_laporans.id', '=', 'impor_barises.id_impor')
+            ->max('impor_laporans.created_at');
+        $tanggal ??= ImporLaporan::where('id_inovasi', $klaim->id_inovasi)->max('created_at');
+        $dariImpor = $tanggal !== null;
+        $tanggal = $tanggal ? Carbon::parse($tanggal) : now();
+
+        $paruhKedua = $tanggal->month >= (int) config('screening_aturan.dua_tahun_terakhir.bulan_batas', 7);
+        $max = $paruhKedua ? $tanggal->year : $tanggal->year - 1;
+
+        return [
+            'min' => $max - 1,
+            'max' => $max,
+            'paruh_kedua' => $paruhKedua,
+            'keterangan' => ($dariImpor ? 'Laporan diimpor ' : 'Tanpa impor laporan; patokan hari ini, ').$tanggal->translatedFormat('j F Y')
+                .' ('.($paruhKedua ? 'paruh kedua tahun' : 'paruh pertama tahun').'), jadi yang dilihat tahun '.($max - 1).'–'.$max.'.',
+        ];
+    }
+
+    /** Tahun suatu kegiatan: dari tanggal kegiatan, atau tahun dokumen. */
+    protected function tahunKegiatan(array $f): ?int
+    {
+        if (preg_match('/(19|20)\d{2}/', (string) ($f['fi']['tanggal_kegiatan'] ?? ''), $m)) {
+            return (int) $m[0];
+        }
+
+        return $f['tahun'] ?? null;
     }
 
     /** Ringkas fakta satu dokumen agar aturan mudah dibaca. */

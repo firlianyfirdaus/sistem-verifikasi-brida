@@ -19,7 +19,25 @@ return [
 
     // Indikator yang mewajibkan nama inovasi tertulis di bukti (bila tidak ada -> gagal).
     // Indikator lain (tangkapan layar aplikasi, SOP, dsb.) hanya diberi peringatan.
-    'nama_wajib' => [1, 2, 3, 4, 5, 6, 7, 8, 14, 16, 17, 19],
+    // Indikator 4 (bimtek) tidak termasuk: dokumen IID tidak mensyaratkan nama inovasi
+    // pada bukti bimtek; relevansi kegiatan dinilai verifikator.
+    'nama_wajib' => [1, 2, 3, 5, 6, 7, 8, 14, 16, 17, 19],
+
+    // Pesan peringatan khusus bila nama inovasi tidak terlihat (indikator bukan nama_wajib).
+    'pesan_nama_tidak_wajib' => [
+        4 => 'Dokumen IID tidak mensyaratkan nama inovasi pada bukti bimtek; pastikan kegiatan relevan dengan pelaksana inovasi.',
+    ],
+
+    /*
+    | "Dua tahun terakhir" mengikuti tanggal laporan diimpor (bukan tahun ukur):
+    |  impor bulan >= bulan_batas (Juli-Desember) : tahun impor dan tahun sebelumnya (T-0, T-1)
+    |  impor bulan <  bulan_batas (Januari-Juni)  : dua tahun sebelumnya (T-1, T-2)
+    | Klaim tanpa impor laporan memakai tanggal hari ini. Tidak wajib ada kegiatan di tahun
+    | berjalan; bila tidak ada, hanya dicatat sebagai informasi.
+    */
+    'dua_tahun_terakhir' => [
+        'bulan_batas' => 7,
+    ],
 
     /*
     | Rentang tahun bukti per indikator (K-17), dihitung dari tahun mulai inovasi
@@ -27,7 +45,7 @@ return [
     | peringatan untuk verifikator.
     |  sejak_mulai        : tahun mulai inovasi s.d. T-0              (1: "tahun saat penerapan")
     |  tahun_terakhir     : T-1 s.d. T-0                               (2, 18: "tahun terakhir")
-    |  dua_tahun_terakhir : dua tahun terakhir masa berjalan inovasi  (4, 6, 8)
+    |  dua_tahun_terakhir : lihat 'dua_tahun_terakhir' di atas          (4, 6, 8)
     | Indikator 3 dan 5 memakai T-0/T-1/T-2 langsung di aturannya.
     */
     'rentang' => [

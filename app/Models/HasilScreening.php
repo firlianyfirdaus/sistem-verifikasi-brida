@@ -64,9 +64,10 @@ class HasilScreening extends Model
     {
         return match ($this->status_screening) {
             self::COCOK => 'Cocok',
-            self::TIDAK_COCOK => 'Tidak Cocok',
-            self::TIDAK_SESUAI => 'Tidak Sesuai',
-            self::TIDAK_SESUAI_KETENTUAN => 'Tidak Sesuai dengan Ketentuan Indikator',
+            // Istilah sengaja berbeda dari keputusan verifikator ("Ditolak (Tidak Sesuai)").
+            self::TIDAK_COCOK => 'Beda Bintang',
+            self::TIDAK_SESUAI => 'Bukti Tidak Memenuhi',
+            self::TIDAK_SESUAI_KETENTUAN => 'Syarat Wajib Tidak Terpenuhi',
             self::PERLU_TINJAU_MANUAL => 'Perlu Ditinjau Manual',
             default => 'Belum Diperiksa',
         };
