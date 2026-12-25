@@ -35,7 +35,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from ekstrak import _impor_pdfplumber, samarkan  # noqa: E402
+from ekstrak import _impor_pdfplumber, pilih_halaman, samarkan  # noqa: E402
 
 EKSTENSI_GAMBAR = (".png", ".jpg", ".jpeg")
 DPI_OCR = 200
@@ -467,16 +467,28 @@ def _tesseract():
     return pytesseract
 
 
-def ocr_teks(pytesseract, img):
+def siapkan_ocr(img):
+    """Gambar untuk OCR teks dokumen: diperbesar 1,5x (setara 300 dpi) dan diambil kanal
+    paling terang per piksel, sehingga stabilo berwarna (kuning/hijau/merah muda) menjadi
+    latar terang sementara huruf hitam tetap gelap. Tanpa ini, baris ber-stabilo pada
+    scan ARKAS tidak terbaca (mis. "Duta Genting", "Selendang Genting")."""
     cv2 = _cv2()
-    abu = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    if img.ndim == 2:
+        abu = img
+    else:
+        abu = img.max(axis=2)
+    return cv2.resize(abu, None, fx=1.5, fy=1.5, interpolation=cv2.INTER_CUBIC)
+
+
+def ocr_teks(pytesseract, img):
+    abu = siapkan_ocr(img)
     try:
         return pytesseract.image_to_string(abu, lang="ind+eng")
     except Exception:
         return pytesseract.image_to_string(abu)
 
 
-def perintah_ocr(path, mode, maks):
+def perintah_ocr(path, mode, maks, kata_kunci=None, maks_kirim=15):
     pyt = _tesseract()
     halaman = muat_halaman(path, maks)
     hitung = {"nik": 0, "nip": 0, "telp": 0, "email": 0}
@@ -544,8 +556,14 @@ def perintah_ocr(path, mode, maks):
         "halaman": keluaran,
         "tabel": gabung,
         "tersamar": hitung,
-        "halaman_terpilih": [h["halaman"] for h in keluaran][:15],
+        "halaman_terpilih": pilih_halaman_ocr(keluaran, kata_kunci or [], maks_kirim),
     }
+
+
+def pilih_halaman_ocr(halaman, kata_kunci, maks):
+    """Halaman scan yang dikirim ke AI dipilih menurut kata kunci (nama inovasi, kata
+    indikator), sama seperti PDF berteks, bukan sekadar halaman-halaman awal."""
+    return pilih_halaman(halaman, kata_kunci, maks)
 
 
 # --------------------------------------------------------------------------
@@ -689,6 +707,8 @@ def main():
     o.add_argument("path")
     o.add_argument("--mode", choices=["daftar", "dokumen"], default="dokumen")
     o.add_argument("--maks-halaman", type=int, default=30)
+    o.add_argument("--kata-kunci", default="[]", help="JSON daftar kata kunci untuk memilih halaman")
+    o.add_argument("--maks-halaman-kirim", type=int, default=15)
     b = sub.add_parser("blur")
     b.add_argument("masuk")
     b.add_argument("keluar")
@@ -702,7 +722,11 @@ def main():
 
     try:
         if a.perintah == "ocr":
-            hasil = perintah_ocr(a.path, a.mode, a.maks_halaman)
+            try:
+                kunci = json.loads(a.kata_kunci)
+            except ValueError:
+                kunci = []
+            hasil = perintah_ocr(a.path, a.mode, a.maks_halaman, kunci, a.maks_halaman_kirim)
         elif a.perintah == "debug-tabel":
             hasil = perintah_debug_tabel(a.path, a.keluar, a.maks_halaman)
         elif a.perintah == "blur":

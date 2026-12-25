@@ -12,6 +12,7 @@ Hasil:
 - daftar_hadir_scan_sintetis.pdf : PDF tanpa lapisan teks, 2 halaman (20 + 12 baris terisi).
 - sk_scan_sintetis.png : "scan" SK berisi NIP dan nomor HP (untuk OCR + penyamaran).
 - foto_kegiatan_sintetis.jpg : foto sederhana tanpa wajah (uji alur blur).
+- arkas_scan_panjang_sintetis.pdf : scan 17 halaman, kegiatan inovasi hanya di halaman 17 (pemilihan halaman scan).
 """
 import os
 
@@ -205,6 +206,14 @@ def kemanfaatan_scan():
     return mod.buat(os.path.join(DIR, "kemanfaatan_scan_sintetis.pdf"))
 
 
+def arkas_scan():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("gas", os.path.join(DIR, "generate_arkas_scan.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.buat(os.path.join(DIR, "arkas_scan_panjang_sintetis.pdf"))
+
+
 if __name__ == "__main__":
-    for f in (sk_tim, sk_tim_lanjutan, rkpd_panjang, pindaian, scan_daftar_hadir, scan_sk, foto_kegiatan, kemanfaatan_scan):
+    for f in (sk_tim, sk_tim_lanjutan, rkpd_panjang, pindaian, scan_daftar_hadir, scan_sk, foto_kegiatan, kemanfaatan_scan, arkas_scan):
         print(f())

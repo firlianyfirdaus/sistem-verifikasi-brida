@@ -65,7 +65,7 @@ class EkstraksiDokumenService
         }
 
         // Gambar atau PDF hasil pindai: dipilah menurut kelompok (K-12).
-        return $this->olahPindaian($path, $gambar, $kelompok);
+        return $this->olahPindaian($path, $gambar, $kelompok, $kataKunci);
     }
 
     /**
@@ -96,7 +96,7 @@ class EkstraksiDokumenService
         return 'D';
     }
 
-    protected function olahPindaian(string $path, bool $gambar, string $kelompok): array
+    protected function olahPindaian(string $path, bool $gambar, string $kelompok, array $kataKunci = []): array
     {
         // Pengaman: gambar/scan kelompok C atau D yang ternyata didominasi tabel
         // diperlakukan sebagai daftar nama (A).
@@ -119,7 +119,7 @@ class EkstraksiDokumenService
         if ($kelompok === 'B') {
             if (! $gambar) {
                 // PDF foto: tidak di-blur per halaman; perlakukan sebagai dokumen (OCR lokal).
-                return $this->olahPindaian($path, false, 'D');
+                return $this->olahPindaian($path, false, 'D', $kataKunci);
             }
             $keluar = $this->pathSementara($path, 'blur');
             $blur = $this->jalankanOlahGambar(['blur', $path, $keluar]);
@@ -135,7 +135,12 @@ class EkstraksiDokumenService
         }
 
         // D: dokumen resmi hasil scan -> OCR lokal, disamarkan, dikirim sebagai teks.
-        $data = $this->jalankanOlahGambar(['ocr', $path, '--mode', 'dokumen']);
+        // Halaman yang dikirim ke AI dipilih menurut kata kunci, seperti PDF berteks.
+        $data = $this->jalankanOlahGambar([
+            'ocr', $path, '--mode', 'dokumen',
+            '--kata-kunci', json_encode(array_values(array_filter($kataKunci)), JSON_UNESCAPED_UNICODE),
+            '--maks-halaman-kirim', (string) config('screening.maks_halaman_kirim', 15),
+        ]);
         $layak = ($data['ok'] ?? false) && (float) ($data['skor_kualitas'] ?? 0) >= (float) config('screening.ocr_skor_minimal', 0.5);
         if ($layak) {
             return $this->hasil(HasilEkstraksi::JALUR_OCR, $data, null, $path, 'D');

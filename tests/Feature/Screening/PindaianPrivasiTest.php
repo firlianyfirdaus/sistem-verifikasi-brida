@@ -183,6 +183,35 @@ PY;
         $this->assertStringNotContainsString('19750505', $teks);
     }
 
+    public function test_scan_panjang_halaman_dikirim_dipilih_menurut_kata_kunci(): void
+    {
+        $this->butuhOcr();
+        $service = app(EkstraksiDokumenService::class);
+
+        // 17 halaman; kegiatan inovasi hanya di halaman 17 (dulu yang dikirim hanya halaman 1-15).
+        $hasil = $service->ekstrak($this->dokumen('arkas_scan_panjang_sintetis.pdf', 'application/pdf', 'anggaran_t0'), ['Genting']);
+
+        $this->assertSame(HasilEkstraksi::JALUR_OCR, $hasil['jalur']);
+        $this->assertContains(17, $hasil['data']['halaman_terpilih']);
+        $this->assertLessThan(17, count($hasil['data']['halaman_terpilih']));
+        $this->assertStringContainsString('Genting', $service->teksUntukAi($hasil['data']));
+    }
+
+    public function test_praolah_ocr_membuat_stabilo_terang_dan_memperbesar_gambar(): void
+    {
+        $this->butuhOcr();
+        $env = array_filter(['PYTHON_USER_SITE' => config('screening.python_user_site')]);
+        $kode = 'import sys, numpy as np; sys.path.insert(0, sys.argv[1]); import olah_gambar as o; '
+            .'img = np.full((20, 40, 3), 255, np.uint8); img[:, :20] = (60, 230, 230); img[5:10, 25:30] = (20, 20, 20); '
+            .'h = o.siapkan_ocr(img); print(h.shape[0], h.shape[1], int(h[10, 10]), int(h[11, 41]))';
+        $hasil = Process::env($env)->run(['python', '-c', $kode, dirname(config('screening.skrip_olah_gambar'))]);
+
+        [$tinggi, $lebar, $stabilo, $huruf] = array_map('intval', explode(' ', trim($hasil->output())));
+        $this->assertSame([30, 60], [$tinggi, $lebar], 'diperbesar 1,5x');
+        $this->assertGreaterThan(200, $stabilo, 'stabilo kuning menjadi latar terang');
+        $this->assertLessThan(80, $huruf, 'huruf hitam tetap gelap');
+    }
+
     public function test_pdf_scan_tak_terbaca_jadi_manual_kecuali_diizinkan_kirim_utuh(): void
     {
         $this->butuhOcr();
