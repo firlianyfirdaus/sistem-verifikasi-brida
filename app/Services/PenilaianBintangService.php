@@ -7,6 +7,7 @@ use App\Models\HasilScreening;
 use App\Models\ImporBaris;
 use App\Models\ImporLaporan;
 use App\Models\KlaimIndikator;
+use App\Support\NamaPemda;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
@@ -364,7 +365,7 @@ class PenilaianBintangService
                 return $this->petaTertinggi($fakta, 'cakupan_integrasi', ['antar_unit' => 3, 'satu_unit' => 2, 'mandiri' => 1], 'Layanan');
 
             case 14: // Replikasi: 3 ★3, 2 ★2, 1 ★1 daerah berbeda (di luar pemda asal)
-                $asal = $this->normalPemda((string) config('screening_aturan.pemda_asal'));
+                $asal = $this->normalPemda(NamaPemda::asal($klaim->inovasi->pemda));
                 $pemda = collect($this->daftarUnik($fakta, 'pemda_replikasi'))
                     ->map(fn ($p) => $this->normalPemda($p))->filter(fn ($p) => $p !== '' && $p !== $asal)->unique()->values()->all();
                 if (! $pemda) {
@@ -549,6 +550,20 @@ class PenilaianBintangService
         foreach ($this->varianNama as $v) {
             if (str_contains($teks, ' '.$v.' ')) {
                 return true;
+            }
+        }
+
+        // Nama satu kata yang ditulis terpisah di dokumen (mis. "SIMAPAN" ditulis "SI MAPAN" atau
+        // "SI-MAPAN"): gabungan 2-3 kata berurutan dibandingkan utuh, jadi batas kata tetap dijaga.
+        $kata = explode(' ', trim($teks));
+        $tunggal = array_filter($this->varianNama, fn ($v) => ! str_contains($v, ' ') && mb_strlen($v) >= 5);
+        if ($tunggal) {
+            for ($i = 0, $n = count($kata); $i < $n; $i++) {
+                for ($j = 2; $j <= 3 && $i + $j <= $n; $j++) {
+                    if (in_array(implode('', array_slice($kata, $i, $j)), $tunggal, true)) {
+                        return true;
+                    }
+                }
             }
         }
 
@@ -823,10 +838,7 @@ class PenilaianBintangService
 
     protected function normalPemda(string $nama): string
     {
-        $n = mb_strtolower($nama);
-        $n = preg_replace('/\b(pemerintah|pemkab|pemkot|kabupaten|kab\.?|kota|provinsi|prov\.?)\b/u', ' ', $n);
-
-        return trim(preg_replace('/\s+/u', ' ', preg_replace('/[^\p{L}\p{N}\s-]/u', ' ', (string) $n)));
+        return NamaPemda::normal($nama);
     }
 
     protected function catat(string $kode, string $label, string $hasil, ?string $catatan = null): void

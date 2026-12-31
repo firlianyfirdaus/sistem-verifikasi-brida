@@ -13,6 +13,7 @@ class Inovasi extends Model
         'nomor_registrasi_bskdn',
         'nama_inovasi',
         'opd_pengusul',
+        'pemda',
         'id_opd',
         'id_pengguna',
         'tahun_ukur',

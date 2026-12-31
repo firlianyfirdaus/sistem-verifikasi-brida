@@ -54,6 +54,15 @@
         </div>
     @endif
 
+    @if (!empty($pemdaBerbeda))
+        <div class="rounded-lg border border-yellow-200 bg-yellow-50 p-4">
+            <h3 class="text-sm font-medium text-yellow-800">Laporan dari Pemerintah Daerah Lain</h3>
+            <div class="mt-2 text-sm text-yellow-700">
+                <p>Laporan ini milik <strong>{{ $pemdaLaporan }}</strong>, sedangkan aplikasi ini untuk <strong>{{ $pemdaAplikasi }}</strong>. Impor tetap bisa dilanjutkan; aturan replikasi memakai {{ $pemdaLaporan }} sebagai daerah asal.</p>
+            </div>
+        </div>
+    @endif
+
     {{-- PERINGATAN BATAS TAUTAN --}}
     @if ($totalTautan > $maksTautan)
         <div class="rounded-lg border border-red-200 bg-red-50 p-4">

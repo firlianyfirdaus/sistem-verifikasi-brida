@@ -56,4 +56,18 @@ class LabelBuktiLintasHalamanTest extends TestCase
         $this->assertSame('media_hotline', SlotEvidenService::tentukanSlot($parameter, 'Kemudahan Informasi Layanan melalui metode Hotline'));
         $this->assertSame('media_tatapmuka', SlotEvidenService::tentukanSlot($parameter, 'Kemudahan Informasi Layanan melalui metode Manual'));
     }
+
+    public function test_judul_kolom_indikator_sid_terlipat_dua_baris_tetap_terbaca(): void
+    {
+        // Format laporan lama (mis. 2023): "SID" turun ke baris kedua judul kolom.
+        $hasil = Process::run(['python', base_path('scripts/impor_laporan/parse_laporan.py'), base_path('tests/fixtures/laporan_format_lama.pdf')]);
+        $data = json_decode($hasil->output(), true);
+
+        $this->assertTrue($data['ok'] ?? false, $hasil->output().$hasil->errorOutput());
+        $this->assertCount(2, $data['baris']);
+        $this->assertSame('Regulasi Inovasi Daerah', $data['baris'][0]['nama']);
+        $this->assertSame('Lebih dari 30', $data['baris'][1]['informasi']);
+        $this->assertSame('SK TIM PENGELOLA', $data['baris'][1]['bukti'][0]['label']);
+        $this->assertSame('Kabupaten Contoh', $data['header']['pemda']);
+    }
 }

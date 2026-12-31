@@ -322,6 +322,40 @@ class ImporLaporanControllerTest extends TestCase
         $this->assertEquals(47, $dbBuktiCount);
     }
 
+    public function test_pemda_dibaca_dari_laporan_dan_laporan_pemda_lain_diberi_peringatan()
+    {
+        $this->actingAs($this->user1);
+        config(['screening_aturan.pemda_asal' => 'Kota Makassar']);
+        $file = new UploadedFile(base_path('tests/fixtures/laporan_format_lama.pdf'), 'format_lama.pdf', 'application/pdf', null, true);
+
+        $this->post(route('inovator.inovasi.impor.store', $this->inovasi1->id), ['laporan_pdf' => $file])->assertRedirect();
+
+        $impor = ImporLaporan::latest('id')->first();
+        $this->assertSame('Kabupaten Contoh', $impor->pemda_laporan);
+        $this->assertSame('Kabupaten Contoh', $this->inovasi1->fresh()->pemda);
+
+        $this->get(route('inovator.impor-laporan.konfirmasi', $impor->id))
+            ->assertOk()
+            ->assertSee('Laporan dari Pemerintah Daerah Lain')
+            ->assertSee('Kabupaten Contoh');
+    }
+
+    public function test_pemda_yang_sudah_ada_tidak_ditimpa_dan_pemda_sama_tanpa_peringatan()
+    {
+        $this->actingAs($this->user1);
+        config(['screening_aturan.pemda_asal' => 'Pemerintah Kabupaten Contoh']);
+        $this->inovasi1->update(['pemda' => 'Kota Lain']);
+        $file = new UploadedFile(base_path('tests/fixtures/laporan_format_lama.pdf'), 'format_lama.pdf', 'application/pdf', null, true);
+
+        $this->post(route('inovator.inovasi.impor.store', $this->inovasi1->id), ['laporan_pdf' => $file])->assertRedirect();
+
+        $impor = ImporLaporan::latest('id')->first();
+        $this->assertSame('Kota Lain', $this->inovasi1->fresh()->pemda);
+        $this->get(route('inovator.impor-laporan.konfirmasi', $impor->id))
+            ->assertOk()
+            ->assertDontSee('Laporan dari Pemerintah Daerah Lain');
+    }
+
     public function test_ringkasan_dengan_hanya_duplikat_tanpa_tombol_coba_lagi()
     {
         $this->actingAs($this->user1);

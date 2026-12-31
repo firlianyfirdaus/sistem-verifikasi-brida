@@ -17,6 +17,7 @@ use Symfony\Component\Process\Exception\ProcessFailedException;
 use App\Services\KlaimService;
 use App\Services\PemetaanIndikatorService;
 use App\Services\DeteksiBintangService;
+use App\Support\NamaPemda;
 
 class ImporLaporanController extends Controller
 {
@@ -116,6 +117,12 @@ class ImporLaporanController extends Controller
         }
 
         $nomorLaporan = $data['header']['nomor_registrasi'] ?? null;
+        $pemdaLaporan = $data['header']['pemda'] ?? null;
+
+        // Pemda pemilik inovasi: isi hanya bila masih kosong (dipakai aturan replikasi).
+        if (!empty($pemdaLaporan) && empty($inovasi->pemda)) {
+            $inovasi->update(['pemda' => $pemdaLaporan]);
+        }
 
         // Nomor registrasi resmi: isi HANYA bila masih kosong. Bila berbeda, tanya di layar konfirmasi.
         if (!empty($nomorLaporan) && empty($inovasi->nomor_registrasi_bskdn)) {
@@ -127,6 +134,7 @@ class ImporLaporanController extends Controller
             'nama_inovasi_laporan' => $data['header']['nama_inovasi'] ?? null,
             'tahapan_laporan' => $data['header']['tahapan'] ?? null,
             'tahun_laporan' => $data['header']['tahun'] ?? null,
+            'pemda_laporan' => $pemdaLaporan,
         ]);
 
         foreach ($data['baris'] as $barisData) {
@@ -223,6 +231,11 @@ class ImporLaporanController extends Controller
         $nomorTersimpan = trim((string) $imporLaporan->inovasi->nomor_registrasi_bskdn);
         $nomorBerbeda = $nomorLaporan !== '' && $nomorTersimpan !== '' && strcasecmp($nomorLaporan, $nomorTersimpan) !== 0;
 
+        // Laporan dari pemda lain (mis. inovasi yang direplikasi): beri tahu, jangan tolak.
+        $pemdaLaporan = (string) ($imporLaporan->pemda_laporan ?? '');
+        $pemdaAplikasi = (string) config('screening_aturan.pemda_asal');
+        $pemdaBerbeda = $pemdaLaporan !== '' && ! NamaPemda::sama($pemdaLaporan, $pemdaAplikasi);
+
         $totalTautan = 0;
         foreach ($imporLaporan->barises as $baris) {
             if ($baris->status_pemetaan !== 'tidak_tersedia') {
@@ -232,7 +245,7 @@ class ImporLaporanController extends Controller
         $maksTautan = config('impor_laporan.maks_tautan', 60);
 
         return view('inovator.inovasi.impor.konfirmasi', compact(
-            'imporLaporan', 'indikators', 'indikatorSelesaiNomorUrut', 'nomorBerbeda', 'nomorLaporan', 'nomorTersimpan', 'totalTautan', 'maksTautan'
+            'imporLaporan', 'indikators', 'indikatorSelesaiNomorUrut', 'nomorBerbeda', 'nomorLaporan', 'nomorTersimpan', 'pemdaBerbeda', 'pemdaLaporan', 'pemdaAplikasi', 'totalTautan', 'maksTautan'
         ));
     }
 

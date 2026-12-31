@@ -302,11 +302,15 @@ class DeteksiBintangService
                 break;
 
             case 13: // Layanan Terintegrasi
-                if (str_contains($lower, 'antar unit')) {
-                    return ['bintang' => 3, 'status' => 'otomatis', 'pesan' => 'Terintegrasi antar unit organisasi'];
+                // Rumusan IID 2026 (daring dan luring):
+                //  3 = terintegrasi dengan unit organisasi lain / lebih dari satu urusan pemerintahan
+                //  2 = terintegrasi dalam satu portal/unit organisasi bersangkutan / satu urusan
+                //  1 = berjalan terpisah / tersendiri
+                if (str_contains($lower, 'antar unit') || str_contains($lower, 'unit organisasi lain') || str_contains($lower, 'lebih dari satu urusan')) {
+                    return ['bintang' => 3, 'status' => 'otomatis', 'pesan' => 'Terintegrasi dengan unit organisasi lain / lebih dari satu urusan'];
                 }
-                if (str_contains($lower, 'satu unit')) {
-                    return ['bintang' => 2, 'status' => 'otomatis', 'pesan' => 'Terintegrasi dalam satu unit organisasi'];
+                if (str_contains($lower, 'satu unit') || str_contains($lower, 'satu portal') || str_contains($lower, 'satu urusan') || str_contains($lower, 'unit organisasi bersangkutan')) {
+                    return ['bintang' => 2, 'status' => 'otomatis', 'pesan' => 'Terintegrasi dalam satu unit organisasi / satu portal'];
                 }
                 if (str_contains($lower, 'tersendiri') || str_contains($lower, 'mandiri') || str_contains($lower, 'terpisah')) {
                     return ['bintang' => 1, 'status' => 'otomatis', 'pesan' => 'Berjalan secara tersendiri / mandiri'];
@@ -328,6 +332,10 @@ class DeteksiBintangService
 
             case 16: // Kemanfaatan Inovasi (IID 2026 nomor 16)
             // Catatan: label `case 8` ganda dihapus; PHP selalu memakai `case 8` pertama (Jejaring), jadi cabang ini tak pernah tercapai.
+                // Varian persentase (unit, efisiensi belanja, pendapatan) menurut IID 2026.
+                if (($persen = $this->bintangKemanfaatanPersen($lower)) !== null) {
+                    return $persen;
+                }
                 if (str_contains($lower, '501 orang') || str_contains($lower, '201 orang') || (preg_match('/(\d+)\s*orang/i', $lower, $m) && (int)$m[1] >= 201)) {
                     $jml = isset($m[1]) ? (int)$m[1] : 501;
                     return ['bintang' => 3, 'status' => 'otomatis', 'pesan' => "Jumlah penerima {$jml} orang (>= 201 orang)"];
@@ -388,6 +396,36 @@ class DeteksiBintangService
         }
 
         return null;
+    }
+
+    /**
+     * Kemanfaatan varian persentase IID 2026:
+     *  % peningkatan jumlah unit : >50 = 3, 20,1-50 = 2, 5-20 = 1
+     *  efisiensi belanja          : >20 = 3, 10,1-20 = 2, 0,1-10 = 1
+     *  peningkatan pendapatan     : >=100 = 3, 50-99,99 = 2, 0,1-49,99 = 1
+     */
+    protected function bintangKemanfaatanPersen(string $lower): ?array
+    {
+        if (!preg_match('/(>=|≥|>|lebih dari sama dengan|lebih dari)?\s*(\d+(?:[.,]\d+)?)\s*%/u', $lower, $m)) {
+            return null;
+        }
+        $pct = (float) str_replace(',', '.', $m[2]);
+        $lebih = ($m[1] ?? '') !== '';
+
+        if (str_contains($lower, 'unit')) {
+            $b = ($pct > 50 || ($lebih && $pct >= 50)) ? 3 : ($pct > 20 ? 2 : ($pct >= 5 ? 1 : null));
+            $jenis = 'peningkatan jumlah unit';
+        } elseif (str_contains($lower, 'belanja') || str_contains($lower, 'biaya') || str_contains($lower, 'efisiensi')) {
+            $b = $pct > 20 ? 3 : ($pct > 10 ? 2 : ($pct > 0 ? 1 : null));
+            $jenis = 'efisiensi belanja';
+        } elseif (str_contains($lower, 'pendapatan')) {
+            $b = $pct >= 100 ? 3 : ($pct >= 50 ? 2 : ($pct > 0 ? 1 : null));
+            $jenis = 'peningkatan pendapatan';
+        } else {
+            return null;
+        }
+
+        return $b === null ? null : ['bintang' => $b, 'status' => 'otomatis', 'pesan' => "Kemanfaatan {$jenis} {$pct}%"];
     }
 
     protected function normalizeString(string $string): string

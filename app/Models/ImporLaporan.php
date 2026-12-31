@@ -23,6 +23,7 @@ class ImporLaporan extends Model
         'nama_inovasi_laporan',
         'tahapan_laporan',
         'tahun_laporan',
+        'pemda_laporan',
         'pesan_galat',
         'waktu',
     ];

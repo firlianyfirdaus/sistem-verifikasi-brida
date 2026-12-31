@@ -184,6 +184,29 @@ class PenilaianBintangTest extends TestCase
         $this->assertSame(HasilScreening::TIDAK_SESUAI, $this->nilai($klaim->fresh())->status_screening);
     }
 
+    public function test_nama_satu_kata_yang_ditulis_terpisah_tetap_ditemukan(): void
+    {
+        // Kasus SIMAPAN (Prov. Riau): SK penetapan menulis "SI MAPAN" dengan spasi.
+        $this->inovasi->update(['nama_inovasi' => 'SIMAPAN']);
+        $klaim = $this->klaim(6, 3, [$this->fi(['jumlah_unsur_aktor' => '6'], ['nama_inovasi_ditemukan' => false])]);
+        $klaim->dokumenEvidens->first()->ekstraksiTerbaru->update([
+            'halaman_teks' => [['halaman' => 3, 'teks' => '1. Sistem Informasi Manajemen Pajak Air Permukaan (SI MAPAN) - penerapan']],
+        ]);
+
+        $this->assertSame('lulus', collect($this->nilai($klaim->fresh())->aturan)->firstWhere('kode', 'nama_inovasi')['hasil']);
+    }
+
+    public function test_nama_terpisah_tidak_cocok_dengan_gabungan_kata_lain(): void
+    {
+        $this->inovasi->update(['nama_inovasi' => 'SIMAPAN']);
+        $klaim = $this->klaim(6, 3, [$this->fi(['jumlah_unsur_aktor' => '6'], ['nama_inovasi_ditemukan' => false])]);
+        $klaim->dokumenEvidens->first()->ekstraksiTerbaru->update([
+            'halaman_teks' => [['halaman' => 1, 'teks' => 'Kasi Mapanggil dan pemeriksaan pajak air']],
+        ]);
+
+        $this->assertSame(HasilScreening::TIDAK_SESUAI, $this->nilai($klaim->fresh())->status_screening);
+    }
+
     public function test_nama_tidak_terdeteksi_pada_scan_atau_foto_perlu_tinjau_dengan_usulan(): void
     {
         $klaim = $this->klaim(7, 3, [$this->fi(['jenis_penetapan_pelaksana' => 'sk_kepala_perangkat_daerah'], ['nama_inovasi_ditemukan' => false])]);
@@ -530,6 +553,22 @@ class PenilaianBintangTest extends TestCase
 
         $this->assertSame(2, $h->bintang_sistem);
         $this->assertSame(HasilScreening::TIDAK_COCOK, $h->status_screening);
+    }
+
+    public function test_replikasi_memakai_pemda_inovasi_dari_laporan(): void
+    {
+        // Inovasi Provinsi Riau yang diimpor ke aplikasi Makassar: Riau tidak dihitung, Makassar dihitung.
+        config(['screening_aturan.pemda_asal' => 'Kota Makassar']);
+        $klaim = $this->klaim(14, 2, [
+            $this->fi(['pemda_replikasi' => 'Pemerintah Provinsi Riau']),
+            $this->fi(['pemda_replikasi' => 'Kota Makassar']),
+        ]);
+        $klaim->inovasi->update(['pemda' => 'Provinsi Riau']);
+
+        $h = $this->nilai($klaim->fresh());
+
+        $this->assertSame(1, $h->bintang_sistem);
+        $this->assertSame(['makassar'], $h->fakta_gabungan['pemda']);
     }
 
     public function test_jumlah_orang_pdf_teks_pakai_angka_terkecil(): void

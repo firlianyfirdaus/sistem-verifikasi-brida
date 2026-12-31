@@ -8,7 +8,7 @@ Membaca PDF dengan lapisan teks memakai pdfplumber, lalu mencetak JSON ke stdout
   "ok": true,
   "jumlah_halaman": 11,
   "jumlah_url_unik": 44,
-  "header": {"nomor_registrasi": "...", "nama_inovasi": "...", "tahapan": "...", "tahun": 2025},
+  "header": {"pemda": "...", "nomor_registrasi": "...", "nama_inovasi": "...", "tahapan": "...", "tahun": 2025},
   "baris": [
     {"nomor": 1, "nama": "...", "informasi": "...",
      "bukti": [{"label": "...", "url": "https://...", "halaman": 3}],
@@ -147,16 +147,26 @@ def temukan_header(words):
         baris.setdefault(round(w["top"] / 3), []).append(w)
     for _, ws in sorted(baris.items()):
         teks = [w["text"].lower() for w in ws]
-        if "indikator" in teks and "sid" in teks and "informasi" in teks and "bukti" in teks:
+        # "SID" bisa sebaris dengan "Indikator" atau turun ke baris berikutnya bila kolomnya sempit
+        # (format laporan lama), jadi tidak diwajibkan sebaris.
+        if "indikator" in teks and "informasi" in teks and "bukti" in teks:
             def x_dari(kata):
                 return next(w["x0"] for w in ws if w["text"].lower() == kata)
             no = next((w for w in ws if w["text"].lower().startswith("no")), None)
+            bawah = max(w["bottom"] for w in ws)
+            x_ind = x_dari("indikator")
+            sid = [w for w in words if w["text"].lower() == "sid" and abs(w["x0"] - x_ind) < 30
+                   and 0 <= w["top"] - bawah < 15]
+            if "sid" not in teks and not sid:
+                continue
+            if sid:
+                bawah = max(bawah, max(w["bottom"] for w in sid))
             return {
                 "x_no": (no["x0"] if no else min(w["x0"] for w in ws)) - 6,
-                "x_ind": x_dari("indikator") - 3,
+                "x_ind": x_ind - 3,
                 "x_inf": x_dari("informasi") - 3,
                 "x_bukti": x_dari("bukti") - 3,
-                "bawah": max(w["bottom"] for w in ws) + 1,
+                "bawah": bawah + 1,
             }
     return None
 
@@ -180,7 +190,15 @@ def baca_header(halaman_awal):
         mt = re.search(r"-(\d{4})$", nomor)
         tahun = int(mt.group(1)) if mt else None
 
+    # Pemda pemilik inovasi, mis. "Pemerintah Daerah: Kota Makassar" (ada di semua format laporan BSKDN).
+    mp = re.search(r"Pemerintah Daerah\s*:\s*([^\n]+)", teks)
+    pemda = rapikan(mp.group(1)) if mp else None
+    if pemda:
+        # Bila "Nomor Registrasi" terbaca di baris yang sama, buang bagian itu.
+        pemda = re.split(r"\s+Nomor Registrasi", pemda)[0].strip() or None
+
     return {
+        "pemda": pemda,
         "nomor_registrasi": nomor,
         "nama_inovasi": setelah(r"^1\.1\.?\s*Nama Inovasi"),
         "tahapan": setelah(r"^1\.3\.?\s*Tahapan Inovasi"),
