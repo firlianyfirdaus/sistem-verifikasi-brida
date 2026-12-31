@@ -4,11 +4,9 @@ namespace App\Services;
 
 use App\Models\HasilEkstraksi;
 use App\Models\HasilScreening;
-use App\Models\ImporBaris;
 use App\Models\ImporLaporan;
 use App\Models\KlaimIndikator;
 use App\Support\NamaPemda;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
 /**
@@ -48,11 +46,21 @@ class PenilaianBintangService
 
         $tahunUkur = (int) ($klaim->inovasi->tahun_ukur ?: now()->year);
         [$tahunMulai, $catatanMulai] = $this->tahunMulaiInovasi($klaim);
-        $this->jendela = $this->jendelaDuaTahun($klaim);
+        $this->jendela = $this->jendelaDuaTahun($tahunUkur);
+        $this->peringatanSyarat = $this->cekSyaratIid($klaim, $tahunUkur, $tahunMulai);
+        $versiTahun = config('screening_aturan.versi_per_tahun', []);
+        if ($versiTahun && ! isset($versiTahun[$tahunUkur])) {
+            $terakhir = max(array_keys($versiTahun));
+            $this->catat('versi_aturan', 'Aturan tahun ukur', 'peringatan',
+                "Aturan IID {$tahunUkur} belum ditetapkan di sistem; dinilai dengan aturan {$versiTahun[$terakhir]}.");
+        }
 
         $simpan = function (?int $bintang, string $status, string $alasan, array $faktaGabungan = []) use ($klaim, $bintangKlaim, $bobot, $semua, $dokumenGagal, $mulai, $berhasil) {
             if ($dokumenGagal > 0 && $semua->count() > 0) {
                 $alasan .= " {$dokumenGagal} dari {$semua->count()} dokumen tidak dapat diperiksa otomatis.";
+            }
+            if ($this->peringatanSyarat) {
+                $alasan = 'Perhatian: '.$this->peringatanSyarat.' '.$alasan;
             }
 
             return HasilScreening::create([
@@ -68,7 +76,7 @@ class PenilaianBintangService
                 'fakta_gabungan' => $faktaGabungan,
                 'jumlah_dokumen' => $semua->count(),
                 'dokumen_gagal' => $dokumenGagal,
-                'versi_aturan' => config('screening_aturan.versi', 'IID-2026'),
+                'versi_aturan' => config('screening_aturan.versi', 'BSKDN-2026'),
                 'versi_model' => $berhasil->first()?->ekstraksiTerbaru?->versi_model,
                 'waktu_proses_ms' => (int) round((microtime(true) - $mulai) * 1000),
             ]);
@@ -157,11 +165,11 @@ class PenilaianBintangService
         $a = config("screening_aturan.ambang.{$nomor}", []);
 
         switch ($nomor) {
-            case 1: // Regulasi: Perda/Perkada ★3, SK Kepala Daerah ★2, SK Kepala Perangkat Daerah ★1
+            case 1: // Regulasi (BSKDN 2026): Perda ★3, Perkada ★2, SK Kepala Daerah / SK Kepala PD a.n. Kepala Daerah ★1
                 // Hanya regulasi yang MENETAPKAN inovasi ini (menyebut namanya) yang dihitung;
                 // regulasi umum, mis. Perda tentang Inovasi Daerah, tidak menaikkan bintang.
-                $peta = ['perda' => 3, 'perkada' => 3, 'sk_kepala_daerah' => 2, 'sk_kepala_perangkat_daerah' => 1];
-                $label = [3 => 'Perda/Perkada', 2 => 'SK Kepala Daerah', 1 => 'SK Kepala Perangkat Daerah'];
+                $peta = $a['peta'];
+                $label = [3 => 'Peraturan Daerah', 2 => 'Peraturan Kepala Daerah', 1 => 'SK Kepala Daerah atau SK Kepala Perangkat Daerah a.n. Kepala Daerah'];
                 $sah = [];
                 $umum = [];
                 foreach ($fakta as $f) {
@@ -192,6 +200,10 @@ class PenilaianBintangService
                 }
                 $b = max($sah);
                 $this->catat('jenis_regulasi', 'Jenis regulasi', 'lulus', $label[$b]);
+                if ($b === 1 && $fakta->contains(fn ($f) => ($f['fi']['jenis_regulasi'] ?? $f['jenis']) === 'sk_kepala_perangkat_daerah')) {
+                    $this->catat('sk_atas_nama', 'SK Kepala Perangkat Daerah', 'peringatan',
+                        'Mulai 2026 hanya SK Kepala Perangkat Daerah yang ditandatangani atas nama Kepala Daerah yang diterima; mohon dicek.');
+                }
 
                 return $this->hasil($b, true, "Regulasi penetapan inovasi tertinggi: {$label[$b]}."
                     .($umum ? ' Regulasi umum tanpa nama inovasi tidak dihitung.' : ''), ['regulasi_tertinggi' => $label[$b]]);
@@ -207,22 +219,16 @@ class PenilaianBintangService
 
                 return $this->hasil($this->tingkatMin($n['nilai'], $a), true, "Jumlah SDM {$n['nilai']} orang ({$n['sumber']}).", $n);
 
-            case 3: // Anggaran: T-0,T-1,T-2 ★3; T-1 atau T-2 ★2; T-0 saja ★1
+            case 3: // Anggaran (BSKDN 2026): T-2,T-1,T-0 ★3; dua tahun berturut-turut (T-1+T-0 / T-1+T-2) ★2; salah satu ★1
                 $tahun = $this->tahunTercantum($fakta, 'tahun_anggaran', 'kegiatan_inovasi_tercantum');
-                $ada = fn ($t) => in_array($t, $tahun, true);
-                $b = match (true) {
-                    $ada($t0) && $ada($t0 - 1) && $ada($t0 - 2) => 3,
-                    $ada($t0 - 1) || $ada($t0 - 2) => 2,
-                    $ada($t0) => 1,
-                    default => null,
-                };
+                $b = self::bintangAnggaran($tahun, $t0);
                 $this->catat('tahun_anggaran', 'Tahun anggaran yang memuat kegiatan inovasi', $b ? 'lulus' : 'gagal', $tahun ? implode(', ', $tahun) : 'tidak ada');
 
                 return $this->hasil($b, true, $b
                     ? 'Anggaran kegiatan inovasi ditemukan untuk tahun '.implode(', ', $tahun).'.'
                     : 'Tidak ada dokumen anggaran yang mencantumkan kegiatan inovasi pada T-0, T-1, atau T-2.', ['tahun_anggaran' => $tahun]);
 
-            case 4: // Bimtek (2 tahun terakhir): >2 bimtek ★3, 2 bimtek ★2, 1 transfer pengetahuan ★1
+            case 4: // Bimtek (BSKDN 2026): dalam 3 tahun (T-2..T-0) 3+ ★3, 2 ★2, 1 ★1 bimtek/training/TOT
                 $kegiatan = [];
                 $diLuar = [];
                 foreach ($fakta as $f) {
@@ -230,9 +236,9 @@ class PenilaianBintangService
                     if ($jenis === '') {
                         continue;
                     }
-                    // Hanya kegiatan dalam "2 tahun terakhir" yang dihitung; tahun tak terbaca tetap dihitung.
+                    // Hanya kegiatan T-2..T-0 yang dihitung; tahun tak terbaca tetap dihitung (diberi peringatan).
                     $th = $this->tahunKegiatan($f);
-                    if ($th !== null && $this->jendela['min'] !== null && ($th < $this->jendela['min'] || $th > $this->jendela['max'])) {
+                    if ($th !== null && ($th < $t0 - 2 || $th > $t0)) {
                         $diLuar[] = $th;
 
                         continue;
@@ -243,20 +249,24 @@ class PenilaianBintangService
                 $bimtek = count(array_filter($kegiatan));
                 $transfer = count($kegiatan);
                 $b = match (true) {
-                    $bimtek >= $a['bimtek3'] => 3,
-                    $bimtek >= $a['bimtek2'] => 2,
-                    $transfer >= $a['transfer1'] => 1,
+                    $bimtek >= $a['min3'] => 3,
+                    $bimtek >= $a['min2'] => 2,
+                    $bimtek >= $a['min1'] => 1,
                     default => null,
                 };
+                if ($transfer > $bimtek) {
+                    $this->catat('bukan_bimtek', 'Kegiatan selain bimtek/training/TOT', 'peringatan',
+                        ($transfer - $bimtek).' kegiatan (mis. sharing/FGD) tidak dihitung; parameter BSKDN 2026 menyebut bimtek/training/TOT.');
+                }
                 if ($diLuar) {
-                    $this->catat('kegiatan_luar_rentang', 'Kegiatan di luar 2 tahun terakhir', 'peringatan',
+                    $this->catat('kegiatan_luar_rentang', 'Kegiatan di luar '.($t0 - 2).'–'.$t0, 'peringatan',
                         count($diLuar).' kegiatan (tahun '.implode(', ', array_unique($diLuar)).') tidak dihitung.');
                 }
                 if ($fakta->contains(fn ($f) => ! empty($f['fi']['jenis_kegiatan']) && empty($f['fi']['tanggal_kegiatan']))) {
                     $this->catat('tanggal_kegiatan', 'Tanggal kegiatan', 'peringatan', 'Ada bukti tanpa tanggal; dihitung sebagai kegiatan terpisah, mohon dicek.');
                 }
 
-                return $this->hasil($b, true, "Ditemukan {$transfer} kegiatan transfer pengetahuan, {$bimtek} di antaranya bimtek/training/TOT.", ['kegiatan' => $transfer, 'bimtek' => $bimtek]);
+                return $this->hasil($b, true, "Ditemukan {$bimtek} bimtek/training/TOT pada ".($t0 - 2).'–'.$t0.($transfer > $bimtek ? " (ditambah ".($transfer - $bimtek).' kegiatan lain yang tidak dihitung).' : '.'), ['kegiatan' => $transfer, 'bimtek' => $bimtek]);
 
             case 5: // RKPD: T-1,T-2,T0 ★3; T-1 dan T-2 ★2; T-1 atau T-2 ★1
                 $tahun = $this->tahunTercantum($fakta, 'tahun_rkpd', 'inovasi_tercantum_di_rkpd');
@@ -273,22 +283,14 @@ class PenilaianBintangService
                     ? 'Inovasi tercantum di RKPD tahun '.implode(', ', $tahun).'.'
                     : 'Inovasi tidak ditemukan di RKPD T-1 atau T-2.', ['tahun_rkpd' => $tahun]);
 
-            case 6: // Aktor: >5 ★3, 4 ★2, 3 ★1 (tepat 5 tidak diatur dokumen)
+            case 6: // Aktor (BSKDN 2026): 5 atau lebih ★3, 4 ★2, 3 ★1
                 $n = $this->angkaMaks($fakta, ['jumlah_aktor', 'jumlah_unsur_aktor']);
                 $unsur = $this->daftarUnik($fakta, 'unsur_aktor');
                 $n ??= count($unsur) ?: null;
                 if ($n === null) {
                     return $this->hasil(null, false, 'Jumlah aktor tidak dapat dibaca.', ['unsur' => $unsur]);
                 }
-                if ($n === 5) {
-                    $this->catat('aktor_lima', 'Tepat 5 aktor', 'peringatan', 'Dokumen IID hanya mengatur 3, 4, dan lebih dari 5 aktor; dianggap 2 bintang, mohon dicek.');
-                }
-                $b = match (true) {
-                    $n > $a['lebih3'] => 3,
-                    $n >= $a['tepat2'] => 2,
-                    $n >= $a['tepat1'] => 1,
-                    default => null,
-                };
+                $b = $this->tingkatMin($n, $a);
 
                 return $this->hasil($b, true, "Melibatkan {$n} aktor".($unsur ? ' (unsur: '.implode(', ', $unsur).').' : '.'), ['jumlah_aktor' => $n, 'unsur' => $unsur]);
 
@@ -312,14 +314,16 @@ class PenilaianBintangService
                     ? $this->hasil(null, true, 'Tidak ditemukan pelaksana inovasi di bukti.')
                     : $this->hasil($nilai->max(), true, 'Pelaksana ditetapkan dengan '.[3 => 'SK Kepala Daerah', 2 => 'SK Kepala Perangkat Daerah', 1 => 'tanpa SK Kepala Perangkat Daerah'][$nilai->max()].'.');
 
-            case 8: // Jejaring: >=5 ★3, 3-4 ★2, 1-2 ★1 perangkat daerah
+            case 8: // Jejaring (BSKDN 2026): >=5 ★3, 3-4 ★2, 2 ★1 perangkat daerah (1 PD tidak dapat bintang)
                 $pd = $this->daftarUnik($fakta, 'perangkat_daerah_terlibat');
                 $n = max(count($pd), (int) $this->angkaMaks($fakta, ['jumlah_perangkat_daerah']));
                 if ($n === 0) {
                     return $this->hasil(null, false, 'Daftar perangkat daerah yang terlibat tidak dapat dibaca.');
                 }
 
-                return $this->hasil($this->tingkatMin($n, $a), true, "Melibatkan {$n} perangkat daerah.", ['jumlah' => $n, 'perangkat_daerah' => $pd]);
+                $b = $this->tingkatMin($n, $a);
+
+                return $this->hasil($b, true, "Melibatkan {$n} perangkat daerah.".($b === null ? ' BSKDN 2026 mensyaratkan minimal 2 perangkat daerah.' : ''), ['jumlah' => $n, 'perangkat_daerah' => $pd]);
 
             case 9: // Sosialisasi: media berita ★3, media sosial ★2, foto berlatar spanduk ★1
                 $peta = ['media_berita' => 3, 'media_sosial' => 2, 'foto_spanduk' => 1];
@@ -390,7 +394,7 @@ class PenilaianBintangService
 
                 return $this->hasil($b, true, "Inovasi diciptakan dalam {$bulan} bulan.", ['bulan' => $bulan]);
 
-            case 18: // Pengaduan: >=86% ★3, 51-85% ★2, <=50% atau tidak ada ★1
+            case 18: // Pengaduan (BSKDN 2026): >=91% ★3, 51-90% ★2, <=50% atau tidak ada ★1
                 $persen = $this->angkaMaks($fakta, ['persen_selesai']);
                 $jumlah = $this->angkaMaks($fakta, ['jumlah_pengaduan']);
                 $selesai = $this->angkaMaks($fakta, ['jumlah_selesai']);
@@ -452,12 +456,12 @@ class PenilaianBintangService
         $b = match ($definisi) {
             'unit' => $x > $t['lebih3'] ? 3 : ($x > $t['lebih2'] ? 2 : ($x >= $t['min1'] ? 1 : null)),
             'efisiensi' => $x > $t['lebih3'] ? 3 : ($x > $t['lebih2'] ? 2 : ($x > $t['lebih1'] ? 1 : null)),
-            'pendapatan' => $x > $t['lebih3'] ? 3 : ($x >= $t['min2'] ? 2 : ($x > $t['lebih1'] ? 1 : null)),
+            'pendapatan' => $x >= $t['min3'] ? 3 : ($x >= $t['min2'] ? 2 : ($x > $t['lebih1'] ? 1 : null)),
             'produk' => $x > $t['lebih3'] ? 3 : ($x >= $t['min2'] ? 2 : ($x >= $t['min1'] ? 1 : null)),
             default => null,
         };
-        if (($definisi === 'pendapatan' && $x == 100) || ($definisi === 'produk' && $x == 201)) {
-            $this->catat('batas_kemanfaatan', 'Nilai tepat di batas', 'peringatan', 'Nilai ini tidak tercakup jelas di dokumen IID; mohon dicek.');
+        if ($definisi === 'efisiensi' && $x > $t['maks3']) {
+            $this->catat('batas_kemanfaatan', 'Efisiensi di atas 30%', 'peringatan', 'Parameter BSKDN 2026 menulis 20,01–30%; nilai di atasnya dianggap 3 bintang, mohon dicek.');
         }
         $satuan = $definisi === 'produk' ? ' produk' : '%';
 
@@ -585,10 +589,12 @@ class PenilaianBintangService
             return;
         }
 
+        // Dokumen boleh terbit T-0 bila pedoman mengizinkan (mis. SK peran SDM, dokumen aktor), maka batas atas T-0.
         [$min, $max] = match ($jenis) {
             'sejak_mulai' => [$tahunMulai ?? $t0 - 2, $t0],
             'tahun_terakhir' => [$t0 - 1, $t0],
             'dua_tahun_terakhir' => [$this->jendela['min'], $this->jendela['max']],
+            'tiga_tahun' => [$t0 - 2, $t0],
             default => [null, null],
         };
         if ($min === null) {
@@ -596,6 +602,9 @@ class PenilaianBintangService
         }
         if ($jenis === 'dua_tahun_terakhir') {
             $this->catat('patokan_tahun', 'Patokan "2 tahun terakhir"', 'lulus', $this->jendela['keterangan']);
+        }
+        if ($jenis === 'tiga_tahun') {
+            [$min, $max] = [$t0 - 2, $t0];
         }
 
         $label = "Tahun bukti {$min}".($min === $max ? '' : "–{$max}");
@@ -609,38 +618,65 @@ class PenilaianBintangService
         $this->catat('rentang_tahun', $label, $luar->isEmpty() ? 'lulus' : 'peringatan',
             $luar->isEmpty() ? 'Tahun dokumen: '.$tahun->implode(', ') : 'Di luar rentang: '.$luar->implode(', ').'; mohon dicek.');
 
-        // Paruh kedua tahun: kegiatan tahun berjalan tidak wajib, hanya informasi.
-        if ($jenis === 'dua_tahun_terakhir' && $this->jendela['paruh_kedua'] && ! $tahun->contains($max)) {
-            $this->catat('tahun_berjalan', "Kegiatan tahun {$max}", 'peringatan', "Belum ada bukti tahun {$max}; tidak mengurangi bintang (informasi saja).");
-        }
     }
 
     /** Rentang tahun yang sedang dipakai untuk "2 tahun terakhir". */
-    protected array $jendela = ['min' => null, 'max' => null, 'paruh_kedua' => false, 'keterangan' => ''];
+    protected array $jendela = ['min' => null, 'max' => null, 'keterangan' => ''];
+
+    /** Peringatan syarat masuk IID (inovasi terlalu baru atau belum tahap Implementasi). */
+    protected ?string $peringatanSyarat = null;
 
     /**
-     * "Dua tahun terakhir" mengikuti tanggal laporan diimpor:
-     * Juli-Desember -> tahun impor dan tahun sebelumnya; Januari-Juni -> dua tahun sebelumnya.
+     * "Dua tahun terakhir" (BSKDN 2026) = T-2 dan T-1 dari tahun ukur, pola yang sama dengan
+     * indikator SPD ("dua tahun terakhir (2024 dan 2025)" untuk IID 2026). Dokumen terbitan T-0
+     * tetap diterima bila pedoman mengizinkan, sehingga batas atas pemeriksaan tahun dokumen = T-0.
      */
-    public function jendelaDuaTahun(KlaimIndikator $klaim): array
+    public function jendelaDuaTahun(int $tahunUkur): array
     {
-        $tanggal = ImporBaris::where('id_klaim', $klaim->id)
-            ->join('impor_laporans', 'impor_laporans.id', '=', 'impor_barises.id_impor')
-            ->max('impor_laporans.created_at');
-        $tanggal ??= ImporLaporan::where('id_inovasi', $klaim->id_inovasi)->max('created_at');
-        $dariImpor = $tanggal !== null;
-        $tanggal = $tanggal ? Carbon::parse($tanggal) : now();
-
-        $paruhKedua = $tanggal->month >= (int) config('screening_aturan.dua_tahun_terakhir.bulan_batas', 7);
-        $max = $paruhKedua ? $tanggal->year : $tanggal->year - 1;
-
         return [
-            'min' => $max - 1,
-            'max' => $max,
-            'paruh_kedua' => $paruhKedua,
-            'keterangan' => ($dariImpor ? 'Laporan diimpor ' : 'Tanpa impor laporan; patokan hari ini, ').$tanggal->translatedFormat('j F Y')
-                .' ('.($paruhKedua ? 'paruh kedua tahun' : 'paruh pertama tahun').'), jadi yang dilihat tahun '.($max - 1).'–'.$max.'.',
+            'min' => $tahunUkur - 2,
+            'max' => $tahunUkur,
+            'keterangan' => "Tahun ukur {$tahunUkur}: kegiatan ".($tahunUkur - 2).'–'.($tahunUkur - 1).", dokumen boleh terbit {$tahunUkur}.",
         ];
+    }
+
+    /**
+     * Syarat masuk IID (Lampiran I BSKDN 2026): inovasi diterapkan pada T-2..T-1 (atau dikembangkan pada kurun itu)
+     * dan berada pada tahap penerapan. Tidak mengubah bintang; diserahkan ke verifikator sebagai peringatan.
+     */
+    public function cekSyaratIid(KlaimIndikator $klaim, int $tahunUkur, ?int $tahunMulai): ?string
+    {
+        $pesan = [];
+        $tahapan = (string) $klaim->inovasi->tahapan;
+        if ($tahapan !== '' && $tahapan !== 'Implementasi') {
+            $pesan[] = "inovasi masih tahap {$tahapan}; hanya tahap penerapan yang dinilai IID {$tahunUkur}.";
+        }
+        if ($tahunMulai !== null && $tahunMulai > $tahunUkur - 1) {
+            $pesan[] = "inovasi diterapkan tahun {$tahunMulai}, di luar kurun penerapan IID {$tahunUkur} (".($tahunUkur - 2).'–'.($tahunUkur - 1).').';
+        }
+        if (! $pesan) {
+            return null;
+        }
+        $teks = 'Belum memenuhi syarat IID tahun ini: '.implode(' ', $pesan);
+        $this->catat('syarat_iid', 'Syarat masuk IID', 'peringatan', $teks);
+
+        return $teks;
+    }
+
+    /**
+     * Indikator 3 (BSKDN 2026): T-2, T-1, T-0 semua ★3; dua tahun berturut-turut (T-1 dan T-0, atau T-1 dan T-2) ★2;
+     * salah satu tahun T-2/T-1/T-0 ★1. T-0 dan T-2 tanpa T-1 bukan berturut-turut, jadi ★1.
+     */
+    public static function bintangAnggaran(array $tahun, int $t0): ?int
+    {
+        $ada = fn ($t) => in_array($t, $tahun, true);
+
+        return match (true) {
+            $ada($t0) && $ada($t0 - 1) && $ada($t0 - 2) => 3,
+            ($ada($t0 - 1) && $ada($t0)) || ($ada($t0 - 1) && $ada($t0 - 2)) => 2,
+            $ada($t0) || $ada($t0 - 1) || $ada($t0 - 2) => 1,
+            default => null,
+        };
     }
 
     /** Tahun suatu kegiatan: dari tanggal kegiatan, atau tahun dokumen. */

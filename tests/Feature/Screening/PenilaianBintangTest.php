@@ -109,13 +109,13 @@ class PenilaianBintangTest extends TestCase
 
     public function test_cocok_dan_poin_dihitung_dari_bobot(): void
     {
-        $h = $this->nilai($this->klaim(1, 2, [$this->fi(['jenis_regulasi' => 'sk_kepala_daerah'], ['tahun_dokumen' => 2025])]));
+        $h = $this->nilai($this->klaim(1, 2, [$this->fi(['jenis_regulasi' => 'perkada'], ['tahun_dokumen' => 2025])]));
 
         $this->assertSame(HasilScreening::COCOK, $h->status_screening);
         $this->assertSame(2, $h->bintang_sistem);
         $this->assertSame(6.0, $h->poin_sistem);
         $this->assertSame(6.0, $h->poin_klaim);
-        $this->assertSame('IID-2026', $h->versi_aturan);
+        $this->assertSame('BSKDN-2026', $h->versi_aturan);
     }
 
     public function test_tidak_cocok_mengusulkan_bintang(): void
@@ -235,50 +235,44 @@ class PenilaianBintangTest extends TestCase
         $this->assertStringContainsString('tidak mensyaratkan nama inovasi', $nama['catatan']);
     }
 
-    public function test_impor_paruh_kedua_melihat_tahun_berjalan_dan_sebelumnya(): void
+    public function test_bimtek_dihitung_tiga_tahun_dari_tahun_ukur_tanpa_peduli_tanggal_impor(): void
     {
+        // BSKDN 2026 hal. 40: "Dalam 3 tahun (T-2,T-1,T-0)"; tahun ukur 2026 -> 2024-2026.
         $klaim = $this->klaim(4, 3, [
             $this->fi(['jenis_kegiatan' => 'bimtek', 'tanggal_kegiatan' => '2024-12-05']),
             $this->fi(['jenis_kegiatan' => 'training', 'tanggal_kegiatan' => '2025-09-10']),
-            $this->fi(['jenis_kegiatan' => 'bimtek', 'tanggal_kegiatan' => '2026-07-20']),
+            $this->fi(['jenis_kegiatan' => 'tot', 'tanggal_kegiatan' => '2026-03-02']),
         ]);
-        $this->imporPada($klaim, '2026-08-28 09:00:00');
-
-        $h = $this->nilai($klaim->fresh());
-
-        $this->assertSame(2, $h->bintang_sistem, 'Bimtek 2024 di luar rentang 2025-2026');
-        $this->assertSame('peringatan', collect($h->aturan)->firstWhere('kode', 'kegiatan_luar_rentang')['hasil']);
-        $this->assertStringContainsString('2025–2026', collect($h->aturan)->firstWhere('kode', 'patokan_tahun')['catatan']);
+        foreach (['2026-04-15 09:00:00', '2026-08-28 09:00:00'] as $tanggal) {
+            $this->imporPada($klaim, $tanggal);
+            $h = $this->nilai($klaim->fresh());
+            $this->assertSame(3, $h->bintang_sistem, "Impor {$tanggal}");
+            $this->assertSame(HasilScreening::COCOK, $h->status_screening);
+        }
     }
 
-    public function test_impor_paruh_pertama_melihat_dua_tahun_sebelumnya(): void
+    public function test_bimtek_di_luar_tiga_tahun_tidak_dihitung(): void
     {
-        $klaim = $this->klaim(4, 3, [
-            $this->fi(['jenis_kegiatan' => 'bimtek', 'tanggal_kegiatan' => '2024-12-05']),
-            $this->fi(['jenis_kegiatan' => 'bimtek', 'tanggal_kegiatan' => '2025-09-10']),
-            $this->fi(['jenis_kegiatan' => 'bimtek', 'tanggal_kegiatan' => '2026-03-02']),
-        ]);
-        $this->imporPada($klaim, '2026-04-15 09:00:00');
-
-        $h = $this->nilai($klaim->fresh());
-
-        $this->assertSame(2, $h->bintang_sistem, 'Rentang 2024-2025; kegiatan 2026 tidak dihitung');
-        $this->assertStringContainsString('2024–2025', collect($h->aturan)->firstWhere('kode', 'patokan_tahun')['catatan']);
-    }
-
-    public function test_paruh_kedua_tanpa_kegiatan_tahun_berjalan_hanya_informasi(): void
-    {
-        $klaim = $this->klaim(4, 2, [
-            $this->fi(['jenis_kegiatan' => 'bimtek', 'tanggal_kegiatan' => '2025-03-10'], ['tahun_dokumen' => 2025]),
-            $this->fi(['jenis_kegiatan' => 'bimtek', 'tanggal_kegiatan' => '2025-10-01'], ['tahun_dokumen' => 2025]),
-        ]);
-        $this->imporPada($klaim, '2026-08-28 09:00:00');
-
-        $h = $this->nilai($klaim->fresh());
+        $h = $this->nilai($this->klaim(4, 3, [
+            $this->fi(['jenis_kegiatan' => 'bimtek', 'tanggal_kegiatan' => '2023-11-20']),
+            $this->fi(['jenis_kegiatan' => 'bimtek', 'tanggal_kegiatan' => '2024-02-01']),
+            $this->fi(['jenis_kegiatan' => 'bimtek', 'tanggal_kegiatan' => '2025-05-05']),
+        ]));
 
         $this->assertSame(2, $h->bintang_sistem);
-        $this->assertSame(HasilScreening::COCOK, $h->status_screening);
-        $this->assertSame('peringatan', collect($h->aturan)->firstWhere('kode', 'tahun_berjalan')['hasil']);
+        $luar = collect($h->aturan)->firstWhere('kode', 'kegiatan_luar_rentang');
+        $this->assertSame('peringatan', $luar['hasil']);
+        $this->assertStringContainsString('2023', $luar['catatan']);
+    }
+
+    public function test_dua_tahun_terakhir_mengikuti_tahun_ukur(): void
+    {
+        // Aktor (hal. 41) "(T-1 dan/atau T-2)", dokumen boleh terbit T-0: tahun ukur 2026 -> kegiatan 2024-2025.
+        $h = $this->nilai($this->klaim(6, 3, [$this->fi(['jumlah_unsur_aktor' => '5'], ['tahun_dokumen' => 2026])]));
+
+        $this->assertSame(3, $h->bintang_sistem);
+        $this->assertStringContainsString('kegiatan 2024–2025', collect($h->aturan)->firstWhere('kode', 'patokan_tahun')['catatan']);
+        $this->assertSame('lulus', collect($h->aturan)->firstWhere('kode', 'rentang_tahun')['hasil']);
     }
 
     public function test_pedoman_elektronik_dengan_tautan_akses_dianggap_daring(): void
@@ -381,9 +375,10 @@ class PenilaianBintangTest extends TestCase
             'SDM 11 -> 2' => [2, ['jumlah_orang_tertulis' => '11'], 2],
             'Aktor 3 -> 1' => [6, ['jumlah_unsur_aktor' => '3'], 1],
             'Aktor 4 -> 2' => [6, ['jumlah_unsur_aktor' => '4'], 2],
-            'Aktor 5 -> 2 (celah)' => [6, ['jumlah_unsur_aktor' => '5'], 2],
+            'Aktor 5 -> 3' => [6, ['jumlah_unsur_aktor' => '5'], 3],
             'Aktor 6 -> 3' => [6, ['jumlah_unsur_aktor' => '6'], 3],
             'Aktor 2 -> gagal' => [6, ['jumlah_unsur_aktor' => '2'], null],
+            'Jejaring 1 -> gagal' => [8, ['jumlah_perangkat_daerah' => '1'], null],
             'Jejaring 2 -> 1' => [8, ['jumlah_perangkat_daerah' => '2'], 1],
             'Jejaring 3 -> 2' => [8, ['jumlah_perangkat_daerah' => '3'], 2],
             'Jejaring 4 -> 2' => [8, ['jumlah_perangkat_daerah' => '4'], 2],
@@ -397,8 +392,9 @@ class PenilaianBintangTest extends TestCase
             'Kecepatan 8 bln -> 2' => [17, ['durasi_penciptaan_bulan' => '8'], 2],
             'Kecepatan 9 bln -> 1' => [17, ['durasi_penciptaan_bulan' => '9'], 1],
             'Kecepatan dari tanggal' => [17, ['tanggal_mulai_inisiatif' => '2025-01-01', 'tanggal_penerapan' => '2025-03-15'], 3],
-            'Pengaduan 86% -> 3' => [18, ['persen_selesai' => '86%'], 3],
-            'Pengaduan 85% -> 2' => [18, ['persen_selesai' => '85'], 2],
+            'Pengaduan 91% -> 3' => [18, ['persen_selesai' => '91%'], 3],
+            'Pengaduan 90% -> 2' => [18, ['persen_selesai' => '90'], 2],
+            'Pengaduan 86% -> 2' => [18, ['persen_selesai' => '86'], 2],
             'Pengaduan 51% -> 2' => [18, ['persen_selesai' => '51'], 2],
             'Pengaduan 50% -> 1' => [18, ['persen_selesai' => '50'], 1],
             'Pengaduan dari jumlah' => [18, ['jumlah_pengaduan' => '5', 'jumlah_selesai' => '5'], 3],
@@ -416,10 +412,10 @@ class PenilaianBintangTest extends TestCase
     public static function kemanfaatan(): array
     {
         return [
-            'orang 100 -> 1' => ['Jumlah Penerima Manfaat', ['jumlah_orang_tertulis' => '100'], 1],
-            'orang 101 -> 2' => ['Jumlah Penerima Manfaat', ['jumlah_orang_tertulis' => '101'], 2],
-            'orang 200 -> 2' => ['Jumlah Penerima Manfaat', ['jumlah_orang_tertulis' => '200'], 2],
-            'orang 201 -> 3' => ['Jumlah Penerima Manfaat', ['jumlah_orang_tertulis' => '201'], 3],
+            'orang 200 -> 1' => ['Jumlah Penerima Manfaat', ['jumlah_orang_tertulis' => '200'], 1],
+            'orang 201 -> 2' => ['Jumlah Penerima Manfaat', ['jumlah_orang_tertulis' => '201'], 2],
+            'orang 500 -> 2' => ['Jumlah Penerima Manfaat', ['jumlah_orang_tertulis' => '500'], 2],
+            'orang 501 -> 3' => ['Jumlah Penerima Manfaat', ['jumlah_orang_tertulis' => '501'], 3],
             'orang ribuan bertitik' => ['Jumlah Penerima Manfaat', ['jumlah_orang_tertulis' => '1.250 orang'], 3],
             'unit 4.9% -> gagal' => ['% Peningkatan Jumlah Unit', ['persen_tertulis' => '4,9%'], null],
             'unit 5% -> 1' => ['% Peningkatan Jumlah Unit', ['persen_tertulis' => '5%'], 1],
@@ -429,10 +425,12 @@ class PenilaianBintangTest extends TestCase
             'unit 51% -> 3' => ['% Peningkatan Jumlah Unit', ['persen_tertulis' => '51'], 3],
             'efisiensi 10 -> 1' => ['Efisiensi Belanja', ['persen_tertulis' => '10'], 1],
             'efisiensi 10.1 -> 2' => ['Efisiensi Belanja', ['persen_tertulis' => '10.1'], 2],
+            'efisiensi 20 -> 2' => ['Efisiensi Belanja', ['persen_tertulis' => '20'], 2],
             'efisiensi 21 -> 3' => ['Efisiensi Belanja', ['persen_tertulis' => '21'], 3],
-            'pendapatan 49.99 -> 1' => ['Peningkatan Pendapatan', ['persen_tertulis' => '49,99'], 1],
-            'pendapatan 50 -> 2' => ['Peningkatan Pendapatan', ['persen_tertulis' => '50'], 2],
-            'pendapatan 101 -> 3' => ['Peningkatan Pendapatan', ['persen_tertulis' => '101'], 3],
+            'pendapatan 9.99 -> 1' => ['Peningkatan Pendapatan', ['persen_tertulis' => '9,99'], 1],
+            'pendapatan 10 -> 2' => ['Peningkatan Pendapatan', ['persen_tertulis' => '10'], 2],
+            'pendapatan 19.99 -> 2' => ['Peningkatan Pendapatan', ['persen_tertulis' => '19,99'], 2],
+            'pendapatan 20 -> 3' => ['Peningkatan Pendapatan', ['persen_tertulis' => '20'], 3],
             'produk 100 -> 1' => ['Jumlah Produk', ['jumlah_produk' => '100'], 1],
             'produk 200 -> 2' => ['Jumlah Produk', ['jumlah_produk' => '200'], 2],
             'produk 201 -> 3' => ['Jumlah Produk', ['jumlah_produk' => '201'], 3],
@@ -452,7 +450,8 @@ class PenilaianBintangTest extends TestCase
     {
         return [
             'regulasi perda' => [1, [['jenis_regulasi' => 'perda']], 3],
-            'regulasi perkada mengalahkan SK PD' => [1, [['jenis_regulasi' => 'sk_kepala_perangkat_daerah'], ['jenis_regulasi' => 'perkada']], 3],
+            'regulasi perkada mengalahkan SK' => [1, [['jenis_regulasi' => 'sk_kepala_daerah'], ['jenis_regulasi' => 'perkada']], 2],
+            'regulasi SK kepala daerah' => [1, [['jenis_regulasi' => 'sk_kepala_daerah']], 1],
             'pelaksana SK kepala daerah' => [7, [['jenis_penetapan_pelaksana' => 'sk_kepala_daerah']], 3],
             'pelaksana tanpa SK' => [7, [['ada_pelaksana' => 'ya', 'jenis_penetapan_pelaksana' => 'tanpa_sk']], 1],
             'sosialisasi berita' => [9, [['jenis_media_sosialisasi' => 'media_berita', 'nama_inovasi_terlihat' => 'ya']], 3],
@@ -481,11 +480,15 @@ class PenilaianBintangTest extends TestCase
     public static function tahunAnggaran(): array
     {
         return [
+            // Lampiran II hal. 38: dua tahun berturut-turut = T-1 dan T-0, atau T-1 dan T-2.
             'T0,T1,T2 -> 3' => [[2026, 2025, 2024], 3],
-            'T1 saja -> 2' => [[2025], 2],
-            'T2 saja -> 2' => [[2024], 2],
+            'T1,T0 -> 2' => [[2025, 2026], 2],
+            'T1,T2 -> 2' => [[2024, 2025], 2],
+            'T0,T2 tanpa T1 -> 1' => [[2024, 2026], 1],
+            'T1 saja -> 1' => [[2025], 1],
+            'T2 saja -> 1' => [[2024], 1],
             'T0 saja -> 1' => [[2026], 1],
-            'lama saja -> gagal' => [[2020], null],
+            'lama saja -> gagal' => [[2023], null],
         ];
     }
 
@@ -535,10 +538,51 @@ class PenilaianBintangTest extends TestCase
         $this->assertSame(2, $dua->bintang_sistem);
     }
 
-    public function test_bimtek_satu_transfer_pengetahuan_bintang_satu(): void
+    public function test_bimtek_fgd_atau_sharing_tidak_dihitung(): void
     {
-        $satu = $this->nilai($this->klaim(4, 1, [$this->fi(['jenis_kegiatan' => 'sosialisasi', 'tanggal_kegiatan' => '2025-08-01'])]));
+        $h = $this->nilai($this->klaim(4, 1, [
+            $this->fi(['jenis_kegiatan' => 'fgd', 'tanggal_kegiatan' => '2025-08-01']),
+            $this->fi(['jenis_kegiatan' => 'sharing', 'tanggal_kegiatan' => '2025-09-01']),
+        ]));
+        $this->assertNull($h->bintang_sistem);
+        $this->assertSame('peringatan', collect($h->aturan)->firstWhere('kode', 'bukan_bimtek')['hasil']);
+    }
+
+    public function test_bimtek_satu_kali_bersama_fgd_bintang_satu(): void
+    {
+        $satu = $this->nilai($this->klaim(4, 1, [
+            $this->fi(['jenis_kegiatan' => 'fgd', 'tanggal_kegiatan' => '2025-08-01']),
+            $this->fi(['jenis_kegiatan' => 'bimtek', 'tanggal_kegiatan' => '2025-10-01']),
+        ]));
         $this->assertSame(1, $satu->bintang_sistem);
+    }
+
+    public function test_inovasi_terlalu_baru_atau_belum_implementasi_diberi_peringatan_syarat(): void
+    {
+        // Lampiran I: IID 2026 menilai inovasi yang diterapkan 2024-2025 pada tahap penerapan.
+        $klaim = $this->klaim(4, 1, [$this->fi(['jenis_kegiatan' => 'bimtek', 'tanggal_kegiatan' => '2026-02-01'])]);
+        $klaim->inovasi->update(['nomor_registrasi_bskdn' => '73.71-111111-2027', 'tahapan' => 'Uji Coba']);
+
+        $h = $this->nilai($klaim->fresh());
+
+        $syarat = collect($h->aturan)->firstWhere('kode', 'syarat_iid');
+        $this->assertSame('peringatan', $syarat['hasil']);
+        $this->assertStringContainsString('tahap Uji Coba', $syarat['catatan']);
+        $this->assertStringContainsString('2027', $syarat['catatan']);
+        $this->assertStringStartsWith('Perhatian: Belum memenuhi syarat IID', $h->alasan);
+        $this->assertSame(1, $h->bintang_sistem, 'Bintang tidak diubah; keputusan di verifikator.');
+    }
+
+    public function test_tahun_ukur_tanpa_aturan_dinilai_dengan_aturan_terakhir_dan_diberi_peringatan(): void
+    {
+        $klaim = $this->klaim(6, 3, [$this->fi(['jumlah_unsur_aktor' => '5'], ['tahun_dokumen' => 2027])]);
+        $klaim->inovasi->update(['tahun_ukur' => 2028]);
+
+        $h = $this->nilai($klaim->fresh());
+
+        $this->assertSame(3, $h->bintang_sistem);
+        $this->assertStringContainsString('IID 2028 belum ditetapkan', collect($h->aturan)->firstWhere('kode', 'versi_aturan')['catatan']);
+        $this->assertNull(collect($h->aturan)->firstWhere('kode', 'syarat_iid'));
     }
 
     public function test_replikasi_mengabaikan_pemda_asal_dan_duplikat(): void
@@ -594,7 +638,7 @@ class PenilaianBintangTest extends TestCase
 
     public function test_scan_tertulis_dan_daftar_satu_tingkat_memakai_angka_tertulis(): void
     {
-        $h = $this->nilai($this->klaim(16, 3, [$this->fi(['jumlah_orang_tertulis' => '250'], ['sistem' => ['baris_daftar_nama' => 230, 'sumber_hitung_baris' => 'garis_tabel_scan']])], 'Jumlah Penerima Manfaat'));
+        $h = $this->nilai($this->klaim(16, 3, [$this->fi(['jumlah_orang_tertulis' => '600'], ['sistem' => ['baris_daftar_nama' => 560, 'sumber_hitung_baris' => 'garis_tabel_scan']])], 'Jumlah Penerima Manfaat'));
 
         $this->assertSame(3, $h->bintang_sistem);
         $this->assertSame(HasilScreening::COCOK, $h->status_screening);

@@ -172,22 +172,19 @@ class DeteksiBintangServiceTest extends TestCase
         $this->assertEquals('perlu_konfirmasi', $res['status']);
     }
 
-    public function test_bimtek_laporan_3_tahun_jangan_otomatis_bintang_3()
+    public function test_bimtek_rumusan_tiga_tahun_bskdn_2026()
     {
-        // Laporan Genting memakai 3 tahun (T 2, T-1, T-0); 2026 hanya menghitung 2 tahun terakhir
-        $res = $this->service->deteksi('Dalam 3 tahun (T 2,T-1,T-0) terakhir pernah 3 kali bimtek', 4, 2026);
-        $this->assertNull($res['bintang']);
-        $this->assertEquals('perlu_konfirmasi', $res['status']);
-        $this->assertStringContainsString('kriteria laporan berbeda', $res['pesan']);
+        // BSKDN 2026 (Lampiran II hal. 40): "Dalam 3 tahun (T-2,T-1,T-0) terakhir pernah 3 kali atau lebih bimtek".
+        $this->assertEquals(3, $this->service->deteksi('Dalam 3 tahun (T 2,T-1,T-0) terakhir pernah 3 kali bimtek', 4, 2026)['bintang']);
+        $this->assertEquals(2, $this->service->deteksi('Dalam 3 tahun (T-2,T-1,T-0) terakhir pernah 2 kali bimtek', 4, 2026)['bintang']);
+        $this->assertEquals(1, $this->service->deteksi('Dalam 3 tahun (T-2,T-1,T-0) terakhir pernah 1 kali bimtek', 4, 2026)['bintang']);
     }
 
-    public function test_aktor_5_aktor_jatuh_di_celah_kriteria_ambigu_kosongkan()
+    public function test_aktor_lima_atau_lebih_bintang_3()
     {
-        // 2026 bintang 3 = LEBIH DARI 5, bintang 2 = 4 aktor; "5 aktor" jatuh di celah -> kosongkan
-        $res = $this->service->deteksi('Inovasi melibatkan 5 Aktor atau lebih', 6, 2026);
-        $this->assertNull($res['bintang']);
-        $this->assertEquals('perlu_konfirmasi', $res['status']);
-        $this->assertStringContainsString('kriteria ambigu', $res['pesan']);
+        // BSKDN 2026 (hal. 41): bintang 3 = 5 aktor atau lebih.
+        $this->assertEquals(3, $this->service->deteksi('Inovasi melibatkan 5 Aktor atau lebih', 6, 2026)['bintang']);
+        $this->assertEquals(2, $this->service->deteksi('Inovasi melibatkan 4 Aktor', 6, 2026)['bintang']);
     }
 
     public function test_pelaksana_sk_kepala_perangkat_daerah_bukan_bintang_3()

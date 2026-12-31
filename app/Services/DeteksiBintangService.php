@@ -113,15 +113,19 @@ class DeteksiBintangService
     protected function deteksiAturanSpesifik(string $lower, string $clean, int $nomorUrut, int $tahunUkur = 2026): ?array
     {
         switch ($nomorUrut) {
-            case 1: // Regulasi Inovasi Daerah
-                if (str_contains($lower, 'peraturan daerah') || str_contains($lower, 'perda') || str_contains($lower, 'peraturan kepala daerah') || str_contains($lower, 'perkada')) {
-                    return ['bintang' => 3, 'status' => 'otomatis', 'pesan' => 'Memuat Peraturan Daerah / Kepala Daerah'];
+            case 1: // Regulasi Inovasi Daerah (BSKDN 2026: Perda ★3, Perkada ★2, SK Kepala Daerah / SK PD a.n. KDH ★1)
+                if (str_contains($lower, 'peraturan kepala daerah') || str_contains($lower, 'perkada')) {
+                    return ['bintang' => 2, 'status' => 'otomatis', 'pesan' => 'Memuat Peraturan Kepala Daerah'];
                 }
-                if (str_contains($lower, 'sk kepala daerah')) {
-                    return ['bintang' => 2, 'status' => 'otomatis', 'pesan' => 'Memuat SK Kepala Daerah'];
+                if (str_contains($lower, 'peraturan daerah') || preg_match('/\bperda\b/', $lower)) {
+                    return ['bintang' => 3, 'status' => 'otomatis', 'pesan' => 'Memuat Peraturan Daerah'];
+                }
+                if (str_contains($lower, 'sk kepala daerah') || str_contains($lower, 'keputusan kepala daerah')
+                    || str_contains($lower, 'atas nama kepala daerah') || str_contains($lower, 'a.n kepala daerah') || str_contains($lower, 'a.n. kepala daerah')) {
+                    return ['bintang' => 1, 'status' => 'otomatis', 'pesan' => 'Memuat SK Kepala Daerah atau keputusan a.n. Kepala Daerah'];
                 }
                 if (str_contains($lower, 'sk kepala perangkat daerah') || str_contains($lower, 'sk kepala opd')) {
-                    return ['bintang' => 1, 'status' => 'otomatis', 'pesan' => 'Memuat SK Kepala Perangkat Daerah'];
+                    return ['bintang' => 1, 'status' => 'perlu_konfirmasi', 'pesan' => 'SK Kepala Perangkat Daerah hanya diterima bila ditandatangani a.n. Kepala Daerah (BSKDN 2026)'];
                 }
                 break;
 
@@ -137,15 +141,15 @@ class DeteksiBintangService
                 }
                 break;
 
-            case 3: // Dukungan Anggaran
+            case 3: // Dukungan Anggaran (BSKDN 2026: T-0,T-1,T-2 ★3; dua tahun berturut-turut ★2; salah satu tahun ★1)
                 if (str_contains($lower, 't-0, t-1 dan t-2') || str_contains($lower, 't-1, t-2 dan t-0') || (str_contains($lower, 't-0') && str_contains($lower, 't-1') && str_contains($lower, 't-2'))) {
                     return ['bintang' => 3, 'status' => 'otomatis', 'pesan' => 'Dialokasikan di T-0, T-1 dan T-2'];
                 }
-                if (str_contains($lower, 't-1 atau t-2') || str_contains($lower, 't-1 dan t-2')) {
-                    return ['bintang' => 2, 'status' => 'otomatis', 'pesan' => 'Dialokasikan di T-1 atau T-2'];
+                if (str_contains($lower, 'berturut') || str_contains($lower, 't-1 dan t-0') || str_contains($lower, 't-1 dan t-2')) {
+                    return ['bintang' => 2, 'status' => 'otomatis', 'pesan' => 'Dialokasikan dua tahun berturut-turut'];
                 }
-                if (str_contains($lower, 't-0')) {
-                    return ['bintang' => 1, 'status' => 'otomatis', 'pesan' => 'Dialokasikan di T-0 saja'];
+                if (str_contains($lower, 'salah satu tahun') || str_contains($lower, 't-1 atau t-2') || str_contains($lower, 't-0')) {
+                    return ['bintang' => 1, 'status' => 'otomatis', 'pesan' => 'Dialokasikan pada salah satu tahun anggaran'];
                 }
                 break;
 
@@ -153,23 +157,15 @@ class DeteksiBintangService
             case 5: // di 2026 RKPD; di mock test lama nomor 5 pernah dipakai untuk Bimtek
                 // Jika teks memuat kata bimtek / transfer pengetahuan -> Bimtek
                 if (str_contains($lower, 'bimtek') || str_contains($lower, 'transfer pengetahuan')) {
-                    // Kriteria 2026: hanya memperhitungkan 2 tahun terakhir (T-0 dan T-1).
-                    // Jika laporan menggunakan acuan 3 tahun atau T-2 -> jangan otomatis Bintang 3.
-                    if (str_contains($lower, '3 tahun') || str_contains($lower, 't 2') || str_contains($lower, 't-2')) {
-                        return [
-                            'bintang' => null,
-                            'status' => 'perlu_konfirmasi',
-                            'pesan' => "kriteria laporan berbeda dari $tahunUkur: laporan memakai 3 tahun, kriteria 2026 hanya menghitung 2 tahun terakhir (T-0 dan T-1)",
-                        ];
-                    }
+                    // BSKDN 2026: dihitung dalam 3 tahun (T-2,T-1,T-0). Rumusan lama "2 tahun terakhir" tetap dibaca.
                     if (str_contains($lower, 'lebih dari 2 kali') || str_contains($lower, '3 kali atau lebih') || (preg_match('/\b(\d+)\s*kali\b/i', $lower, $m) && (int)$m[1] >= 3)) {
-                        return ['bintang' => 3, 'status' => 'otomatis', 'pesan' => 'Pernah lebih dari 2 kali bimtek dalam 2 tahun terakhir'];
+                        return ['bintang' => 3, 'status' => 'otomatis', 'pesan' => 'Pernah 3 kali atau lebih bimtek'];
                     }
                     if (str_contains($lower, '2 kali')) {
-                        return ['bintang' => 2, 'status' => 'otomatis', 'pesan' => 'Pernah 2 kali bimtek dalam 2 tahun terakhir'];
+                        return ['bintang' => 2, 'status' => 'otomatis', 'pesan' => 'Pernah 2 kali bimtek'];
                     }
                     if (str_contains($lower, '1 kali')) {
-                        return ['bintang' => 1, 'status' => 'otomatis', 'pesan' => 'Pernah 1 kali bimtek dalam 2 tahun terakhir'];
+                        return ['bintang' => 1, 'status' => 'otomatis', 'pesan' => 'Pernah 1 kali bimtek'];
                     }
                 }
 
@@ -187,26 +183,14 @@ class DeteksiBintangService
                 }
                 break;
 
-            case 6: // Keterlibatan Aktor
-                // Kriteria 2026:
-                // Bintang 3 = Inovasi melibatkan lebih dari 5 aktor (> 5)
-                // Bintang 2 = Inovasi melibatkan 4 aktor (= 4)
-                // Bintang 1 = Inovasi melibatkan 3 aktor (= 3)
-                // "5 aktor" atau "5 aktor atau lebih" jatuh di celah kriteria -> kosongkan dan beri peringatan
-                if (preg_match('/\b5\s*aktor/i', $lower) || str_contains($lower, '5 aktor')) {
-                    return [
-                        'bintang' => null,
-                        'status' => 'perlu_konfirmasi',
-                        'pesan' => 'kriteria ambigu, pilih manual (kriteria 2026: Bintang 2 = 4 aktor, Bintang 3 = lebih dari 5 aktor)',
-                    ];
+            case 6: // Keterlibatan Aktor (BSKDN 2026: 5 atau lebih ★3, 4 ★2, 3 ★1)
+                if (str_contains($lower, 'lebih dari 5') || str_contains($lower, '5 aktor atau lebih') || (preg_match('/\b(\d+)\s*aktor\b/i', $lower, $m) && (int)$m[1] >= 5)) {
+                    return ['bintang' => 3, 'status' => 'otomatis', 'pesan' => 'Melibatkan 5 aktor atau lebih'];
                 }
-                if (str_contains($lower, 'lebih dari 5') || (preg_match('/\b(\d+)\s*aktor\b/i', $lower, $m) && (int)$m[1] > 5)) {
-                    return ['bintang' => 3, 'status' => 'otomatis', 'pesan' => 'Melibatkan lebih dari 5 aktor'];
-                }
-                if (str_contains($lower, '4 aktor') || (preg_match('/\b(\d+)\s*aktor\b/i', $lower, $m) && (int)$m[1] == 4)) {
+                if (preg_match('/\b(\d+)\s*aktor\b/i', $lower, $m) && (int)$m[1] == 4) {
                     return ['bintang' => 2, 'status' => 'otomatis', 'pesan' => 'Melibatkan 4 aktor'];
                 }
-                if (str_contains($lower, '3 aktor') || (preg_match('/\b(\d+)\s*aktor\b/i', $lower, $m) && (int)$m[1] == 3)) {
+                if (preg_match('/\b(\d+)\s*aktor\b/i', $lower, $m) && (int)$m[1] == 3) {
                     return ['bintang' => 1, 'status' => 'otomatis', 'pesan' => 'Melibatkan 3 aktor'];
                 }
                 break;
@@ -248,8 +232,12 @@ class DeteksiBintangService
                 if (str_contains($lower, '3-4') || str_contains($lower, '3 atau 4') || (preg_match('/\b(\d+)\s*(?:perangkat daerah|pd)\b/i', $lower, $m) && ((int)$m[1] == 3 || (int)$m[1] == 4))) {
                     return ['bintang' => 2, 'status' => 'otomatis', 'pesan' => 'Melibatkan 3-4 Perangkat Daerah'];
                 }
-                if (str_contains($lower, '1-2') || str_contains($lower, '1 atau 2') || (preg_match('/\b(\d+)\s*(?:perangkat daerah|pd)\b/i', $lower, $m) && ((int)$m[1] == 1 || (int)$m[1] == 2))) {
-                    return ['bintang' => 1, 'status' => 'otomatis', 'pesan' => 'Melibatkan 1-2 Perangkat Daerah'];
+                if (preg_match('/\b(\d+)\s*(?:perangkat daerah|pd)\b/i', $lower, $m) && (int)$m[1] == 2) {
+                    return ['bintang' => 1, 'status' => 'otomatis', 'pesan' => 'Melibatkan 2 Perangkat Daerah'];
+                }
+                if (str_contains($lower, '1-2') || str_contains($lower, '1 atau 2')) {
+                    // Rumusan lama (sebelum 2026); BSKDN 2026 mensyaratkan minimal 2 perangkat daerah.
+                    return ['bintang' => 1, 'status' => 'perlu_konfirmasi', 'pesan' => 'Rumusan lama 1-2 Perangkat Daerah; BSKDN 2026 mensyaratkan minimal 2'];
                 }
                 break;
 
@@ -336,15 +324,18 @@ class DeteksiBintangService
                 if (($persen = $this->bintangKemanfaatanPersen($lower)) !== null) {
                     return $persen;
                 }
-                if (str_contains($lower, '501 orang') || str_contains($lower, '201 orang') || (preg_match('/(\d+)\s*orang/i', $lower, $m) && (int)$m[1] >= 201)) {
-                    $jml = isset($m[1]) ? (int)$m[1] : 501;
-                    return ['bintang' => 3, 'status' => 'otomatis', 'pesan' => "Jumlah penerima {$jml} orang (>= 201 orang)"];
-                }
-                if (preg_match('/(\d+)\s*orang/i', $lower, $m) && (int)$m[1] >= 101 && (int)$m[1] <= 200) {
-                    return ['bintang' => 2, 'status' => 'otomatis', 'pesan' => "Jumlah penerima {$m[1]} orang (101-200 orang)"];
-                }
-                if (preg_match('/(\d+)\s*orang/i', $lower, $m) && (int)$m[1] >= 1 && (int)$m[1] <= 100) {
-                    return ['bintang' => 1, 'status' => 'otomatis', 'pesan' => "Jumlah penerima {$m[1]} orang (1-100 orang)"];
+                // BSKDN 2026: 501+ ★3, 201-500 ★2, 1-200 ★1. Rentang "201-500 orang" dibaca dari angka terbesar.
+                if (preg_match_all('/(\d+)\s*(?:-\s*(\d+)\s*)?orang/i', $lower, $mm, PREG_SET_ORDER)) {
+                    $jml = max(array_map(fn ($x) => (int) (($x[2] ?? '') !== '' ? $x[2] : $x[1]), $mm));
+                    if ($jml >= 501) {
+                        return ['bintang' => 3, 'status' => 'otomatis', 'pesan' => "Jumlah penerima {$jml} orang (501 orang atau lebih)"];
+                    }
+                    if ($jml >= 201) {
+                        return ['bintang' => 2, 'status' => 'otomatis', 'pesan' => "Jumlah penerima {$jml} orang (201-500 orang)"];
+                    }
+                    if ($jml >= 1) {
+                        return ['bintang' => 1, 'status' => 'otomatis', 'pesan' => "Jumlah penerima {$jml} orang (1-200 orang)"];
+                    }
                 }
                 break;
 
@@ -364,8 +355,8 @@ class DeteksiBintangService
             case 18: // Penyelesaian Layanan Pengaduan (IID 2026 nomor 18, mock test 17)
                 if (preg_match('/(?:lebih dari sama dengan|>=|≥)?\s*(\d+(?:[.,]\d+)?)\s*%/i', $lower, $m)) {
                     $pct = (float)str_replace(',', '.', $m[1]);
-                    if ($pct >= 86) return ['bintang' => 3, 'status' => 'otomatis', 'pesan' => "Penyelesaian {$pct}% (>= 86%)"];
-                    if ($pct >= 51) return ['bintang' => 2, 'status' => 'otomatis', 'pesan' => "Penyelesaian {$pct}% (51-85%)"];
+                    if ($pct >= 91) return ['bintang' => 3, 'status' => 'otomatis', 'pesan' => "Penyelesaian {$pct}% (>= 91%)"];
+                    if ($pct >= 51) return ['bintang' => 2, 'status' => 'otomatis', 'pesan' => "Penyelesaian {$pct}% (51-90%)"];
                     return ['bintang' => 1, 'status' => 'otomatis', 'pesan' => "Penyelesaian {$pct}% (<= 50%)"];
                 }
                 break;
@@ -411,6 +402,7 @@ class DeteksiBintangService
         }
         $pct = (float) str_replace(',', '.', $m[2]);
         $lebih = ($m[1] ?? '') !== '';
+        // Rentang "10,00% - 19,99%": tingkat ditentukan angka terkecil (batas bawah rentang).
 
         if (str_contains($lower, 'unit')) {
             $b = ($pct > 50 || ($lebih && $pct >= 50)) ? 3 : ($pct > 20 ? 2 : ($pct >= 5 ? 1 : null));
@@ -419,7 +411,7 @@ class DeteksiBintangService
             $b = $pct > 20 ? 3 : ($pct > 10 ? 2 : ($pct > 0 ? 1 : null));
             $jenis = 'efisiensi belanja';
         } elseif (str_contains($lower, 'pendapatan')) {
-            $b = $pct >= 100 ? 3 : ($pct >= 50 ? 2 : ($pct > 0 ? 1 : null));
+            $b = $pct >= 20 ? 3 : ($pct >= 10 ? 2 : ($pct > 0 ? 1 : null));
             $jenis = 'peningkatan pendapatan';
         } else {
             return null;
