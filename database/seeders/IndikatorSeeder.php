@@ -9,10 +9,61 @@ use Illuminate\Support\Facades\DB;
 
 class IndikatorSeeder extends Seeder
 {
+    public const TAHUN = 2026;
+
     public function run(): void
     {
-        $tahun = 2026;
-        $data = array (
+        $tahun = self::TAHUN;
+        $data = self::data();
+        foreach ($data as $ind) {
+            // updateOrCreate: menjalankan ulang seeder menyamakan master dengan pedoman BSKDN 2026.
+            // Untuk DB yang sudah dipakai, gunakan `php artisan master:sinkron-aturan-2026` (melewati ubahan admin).
+            $indikator = Indikator::updateOrCreate([
+                'nomor_urut' => $ind['nomor_urut'],
+                'tahun_berlaku' => $tahun
+            ], [
+                'nama' => $ind['nama'],
+                'kode_indikator' => 'ind_' . $ind['nomor_urut'],
+                'definisi_operasional' => $ind['definisi_operasional'],
+                'bobot' => $ind['bobot'],
+                'wajib' => $ind['wajib'],
+                'arketipe_verifikasi' => $ind['arketipe'],
+            ]);
+
+            foreach ([1, 2, 3] as $bintang) {
+                $kriteriaTeks = $ind['kriteria'][$bintang] ?? 'Kriteria belum ditentukan';
+                $slots = $ind['slots'][$bintang] ?? [];
+                $aturanKeras = [
+                    'format_diizinkan' => ['pdf', 'jpg', 'jpeg', 'png', 'mp4', 'mov'],
+                    'ukuran_maks_mb' => ($ind['arketipe'] === 'video') ? 200 : 25,
+                    'terima_tautan' => ($ind['arketipe'] === 'video')
+                ];
+                $varian = isset($ind['varians']) ? json_encode($ind['varians']) : null;
+                $slotEviden = json_encode($slots);
+                $minEviden = $ind['min_eviden'][$bintang] ?? 1;
+                Parameter::updateOrCreate([
+                    'id_indikator' => $indikator->id,
+                    'level_bintang' => $bintang,
+                    'tahun_berlaku' => $tahun
+                ], [
+                    'kriteria_teks' => $kriteriaTeks,
+                    'jenis_eviden' => '-',
+                    'jumlah_eviden_minimum' => $minEviden,
+                    'aturan_keras' => $aturanKeras,
+                    'slot_eviden' => $slotEviden,
+                    'varian' => $varian
+                ]);
+            }
+        }
+    }
+
+    /**
+     * Master 20 indikator IID 2026 menurut Lampiran II Surat Kemendagri
+     * 400.10.11/1887/BSKDN (29 April 2026). Dipakai juga oleh master:sinkron-aturan-2026.
+     */
+    public static function data(): array
+    {
+        return array (
   0 => 
   array (
     'nomor_urut' => 1,
@@ -23,9 +74,9 @@ class IndikatorSeeder extends Seeder
     'arketipe' => 'teks',
     'kriteria' => 
     array (
-      1 => 'SK Kepala Perangkat Daerah',
-      2 => 'SK Kepala Daerah',
-      3 => 'Peraturan Kepala Daerah / Peraturan Daerah',
+      1 => 'SK Kepala Daerah atau Keputusan yang ditandatangani oleh Kepala Perangkat Daerah atas nama Kepala Daerah',
+      2 => 'Peraturan Kepala Daerah',
+      3 => 'Peraturan Daerah',
     ),
     'slots' => 
     array (
@@ -77,15 +128,15 @@ class IndikatorSeeder extends Seeder
   array (
     'nomor_urut' => 2,
     'nama' => 'Ketersediaan SDM Terhadap Inovasi Daerah',
-    'definisi_operasional' => 'Jumlah SDM yang mengelola inovasi (tahun terakhir).',
+    'definisi_operasional' => 'Jumlah SDM yang mengelola suatu inovasi daerah (dalam dua tahun terakhir) dan peran masing-masing dalam inovasi.',
     'bobot' => 2,
-    'wajib' => false,
+    'wajib' => true,
     'arketipe' => 'teks',
     'kriteria' => 
     array (
-      1 => '1 - 10',
-      2 => '11 - 30',
-      3 => 'Lebih dari 30',
+      1 => '1-10 SDM',
+      2 => '11-30 SDM',
+      3 => 'Lebih dari 30 SDM',
     ),
     'slots' => 
     array (
@@ -94,7 +145,7 @@ class IndikatorSeeder extends Seeder
         0 => 
         array (
           'kode' => 'sk_sdm',
-          'label' => 'SK/ST Pengelola',
+          'label' => 'SK/ST Pengelola (memuat peran masing-masing SDM)',
           'format' => 
           array (
             0 => 'pdf',
@@ -108,7 +159,7 @@ class IndikatorSeeder extends Seeder
         0 => 
         array (
           'kode' => 'sk_sdm',
-          'label' => 'SK/ST Pengelola',
+          'label' => 'SK/ST Pengelola (memuat peran masing-masing SDM)',
           'format' => 
           array (
             0 => 'pdf',
@@ -122,7 +173,7 @@ class IndikatorSeeder extends Seeder
         0 => 
         array (
           'kode' => 'sk_sdm',
-          'label' => 'SK/ST Pengelola',
+          'label' => 'SK/ST Pengelola (memuat peran masing-masing SDM)',
           'format' => 
           array (
             0 => 'pdf',
@@ -139,13 +190,13 @@ class IndikatorSeeder extends Seeder
     'nama' => 'Dukungan Anggaran',
     'definisi_operasional' => 'Anggaran inovasi daerah dalam APBD dengan tahapan penerapan.',
     'bobot' => 2,
-    'wajib' => true,
+    'wajib' => false,
     'arketipe' => 'tabel',
     'kriteria' => 
     array (
-      1 => 'Anggaran dialokasikan pada kegiatan penerapan inovasi di T-0 (Tahun berjalan)',
-      2 => 'Anggaran dialokasikan pada kegiatan penerapan inovasi di T-1 atau T-2',
-      3 => 'Anggaran dialokasikan pada kegiatan penerapan inovasi di T-0, T-1 dan T-2',
+      1 => 'Anggaran dialokasikan pada inovasi pada salah satu tahun anggaran (T-2/T-1/T-0)',
+      2 => 'Anggaran dialokasikan pada inovasi pada dua tahun berturut-turut (T-1 dan T-0 atau T-1 dan T-2)',
+      3 => 'Anggaran dialokasikan pada inovasi di T-0, T-1 dan T-2',
     ),
     'min_eviden' => 
     array (
@@ -212,9 +263,9 @@ class IndikatorSeeder extends Seeder
     'arketipe' => 'teks',
     'kriteria' => 
     array (
-      1 => 'Dalam 2 tahun terakhir pernah 1 kali kegiatan transfer pengetahuan (Bimtek, sharing, FGD, atau kegiatan transfer pengetahuan yang lain)',
-      2 => 'Dalam 2 tahun terakhir pernah 2 kali bimtek (Bimtek, training dan TOT)',
-      3 => 'Dalam 2 tahun terakhir pernah lebih dari 2 kali bimtek (Bimtek, training dan TOT)',
+      1 => 'Dalam 3 tahun (T-2, T-1, T-0) terakhir pernah 1 kali bimtek (bimtek/training/TOT)',
+      2 => 'Dalam 3 tahun (T-2, T-1, T-0) terakhir pernah 2 kali bimtek (bimtek/training/TOT)',
+      3 => 'Dalam 3 tahun (T-2, T-1, T-0) terakhir pernah 3 kali atau lebih bimtek (bimtek/training/TOT)',
     ),
     'slots' => 
     array (
@@ -223,7 +274,7 @@ class IndikatorSeeder extends Seeder
         0 => 
         array (
           'kode' => 'bimtek_1_sk',
-          'label' => 'SK/ST Kegiatan 1',
+          'label' => 'SK Kegiatan/Surat Tugas Kegiatan 1',
           'format' => 
           array (
             0 => 'pdf',
@@ -253,13 +304,27 @@ class IndikatorSeeder extends Seeder
           'min' => 1,
           'per_tahun' => false,
         ),
+        3 => 
+        array (
+          'kode' => 'bimtek_sertifikat',
+          'label' => 'Sertifikat bimtek (minimal satu untuk seluruh kegiatan)',
+          'format' => 
+          array (
+            0 => 'pdf',
+            1 => 'jpg',
+            2 => 'jpeg',
+            3 => 'png',
+          ),
+          'min' => 0,
+          'per_tahun' => false,
+        ),
       ),
       2 => 
       array (
         0 => 
         array (
           'kode' => 'bimtek_1_sk',
-          'label' => 'SK/ST Kegiatan 1',
+          'label' => 'SK Kegiatan/Surat Tugas Kegiatan 1',
           'format' => 
           array (
             0 => 'pdf',
@@ -292,7 +357,7 @@ class IndikatorSeeder extends Seeder
         3 => 
         array (
           'kode' => 'bimtek_2_sk',
-          'label' => 'SK/ST Kegiatan 2',
+          'label' => 'SK Kegiatan/Surat Tugas Kegiatan 2',
           'format' => 
           array (
             0 => 'pdf',
@@ -322,13 +387,27 @@ class IndikatorSeeder extends Seeder
           'min' => 1,
           'per_tahun' => false,
         ),
+        6 => 
+        array (
+          'kode' => 'bimtek_sertifikat',
+          'label' => 'Sertifikat bimtek (minimal satu untuk seluruh kegiatan)',
+          'format' => 
+          array (
+            0 => 'pdf',
+            1 => 'jpg',
+            2 => 'jpeg',
+            3 => 'png',
+          ),
+          'min' => 0,
+          'per_tahun' => false,
+        ),
       ),
       3 => 
       array (
         0 => 
         array (
           'kode' => 'bimtek_1_sk',
-          'label' => 'SK/ST Kegiatan 1',
+          'label' => 'SK Kegiatan/Surat Tugas Kegiatan 1',
           'format' => 
           array (
             0 => 'pdf',
@@ -361,7 +440,7 @@ class IndikatorSeeder extends Seeder
         3 => 
         array (
           'kode' => 'bimtek_2_sk',
-          'label' => 'SK/ST Kegiatan 2',
+          'label' => 'SK Kegiatan/Surat Tugas Kegiatan 2',
           'format' => 
           array (
             0 => 'pdf',
@@ -394,7 +473,7 @@ class IndikatorSeeder extends Seeder
         6 => 
         array (
           'kode' => 'bimtek_3_sk',
-          'label' => 'SK/ST Kegiatan 3',
+          'label' => 'SK Kegiatan/Surat Tugas Kegiatan 3',
           'format' => 
           array (
             0 => 'pdf',
@@ -422,6 +501,20 @@ class IndikatorSeeder extends Seeder
             0 => 'pdf',
           ),
           'min' => 1,
+          'per_tahun' => false,
+        ),
+        9 => 
+        array (
+          'kode' => 'bimtek_sertifikat',
+          'label' => 'Sertifikat bimtek (minimal satu untuk seluruh kegiatan)',
+          'format' => 
+          array (
+            0 => 'pdf',
+            1 => 'jpg',
+            2 => 'jpeg',
+            3 => 'png',
+          ),
+          'min' => 0,
           'per_tahun' => false,
         ),
       ),
@@ -506,9 +599,9 @@ class IndikatorSeeder extends Seeder
     'arketipe' => 'teks',
     'kriteria' => 
     array (
-      1 => 'Inovasi melibatkan 3 aktor',
-      2 => 'Inovasi melibatkan 4 aktor',
-      3 => 'Inovasi melibatkan lebih dari 5 aktor',
+      1 => 'Inovasi melibatkan 3 Aktor (termasuk pelaksana)',
+      2 => 'Inovasi melibatkan 4 Aktor',
+      3 => 'Inovasi melibatkan 5 Aktor atau lebih',
     ),
     'slots' => 
     array (
@@ -566,9 +659,9 @@ class IndikatorSeeder extends Seeder
     'arketipe' => 'teks',
     'kriteria' => 
     array (
-      1 => 'Ada pelaksana namun tidak ditetapkan dengan SK Kepala Perangkat Daerah',
-      2 => 'Ada pelaksana dan ditetapkan dengan SK Kepala Perangkat Daerah',
-      3 => 'Ada pelaksana dan ditetapkan dengan SK Kepala Daerah',
+      1 => 'Ada pelaksana namun tidak ditetapkan dengan Surat Penugasan Kepala Perangkat Daerah atau SK Kepala Daerah',
+      2 => 'Ada pelaksana dan ditetapkan dengan Surat Penugasan atau Surat Perintah Kepala Perangkat Daerah atau yang setara',
+      3 => 'Ada pelaksana dan ditetapkan dengan SK/Surat Penugasan/Surat Perintah Kepala Daerah dan/atau SK Kepala Perangkat Daerah atas nama Kepala Daerah',
     ),
     'slots' => 
     array (
@@ -620,15 +713,15 @@ class IndikatorSeeder extends Seeder
   array (
     'nomor_urut' => 8,
     'nama' => 'Jejaring Inovasi Daerah',
-    'definisi_operasional' => 'Jumlah perangkat daerah yang terlibat dalam penerapan inovasi.',
+    'definisi_operasional' => 'Jumlah Perangkat Daerah yang terlibat dalam penerapan inovasi (dalam 2 tahun terakhir).',
     'bobot' => 1,
-    'wajib' => true,
+    'wajib' => false,
     'arketipe' => 'teks',
     'kriteria' => 
     array (
-      1 => 'Inovasi melibatkan 1-2 Perangkat Daerah atau lebih',
+      1 => 'Inovasi melibatkan 2 Perangkat Daerah',
       2 => 'Inovasi melibatkan 3-4 Perangkat Daerah',
-      3 => 'Inovasi melibatkan 5 atau lebih Perangkat Daerah',
+      3 => 'Inovasi melibatkan 5 Perangkat Daerah atau lebih',
     ),
     'slots' => 
     array (
@@ -686,9 +779,9 @@ class IndikatorSeeder extends Seeder
     'arketipe' => 'teks',
     'kriteria' => 
     array (
-      1 => 'Foto kegiatan yang berlatar belakang spanduk kegiatan inovasi yang diterapkan',
-      2 => 'Konten melalui media sosial',
-      3 => 'Media berita',
+      1 => 'Foto kegiatan yang berlatar belakang spanduk kegiatan inovasi',
+      2 => 'Konten melalui Media Sosial atau pemberitaan yang dikeluarkan oleh pemda',
+      3 => 'Media Berita (Bukan milik pemerintah daerah)',
     ),
     'slots' => 
     array (
@@ -1422,9 +1515,9 @@ class IndikatorSeeder extends Seeder
     'arketipe' => 'tabel',
     'kriteria' => 
     array (
-      1 => '1-100 Orang / 5-20% Unit / 0,1-10% Efisiensi / 0,1-49,99% Pendapatan / 1-100 Produk',
-      2 => '101-200 Orang / 20,1-50% Unit / 10,1-20% Efisiensi / 50-99,99% Pendapatan / 101-200 Produk',
-      3 => '201 Orang Keatas / >50% Unit / >20,1% Efisiensi / >100% Pendapatan / >201 Produk',
+      1 => '1-200 Orang / 5,00-20,00% Unit / 0,01-10,00% Efisiensi / 0,01-9,99% Pendapatan / 1-100 Produk / Tren positif 1 periode',
+      2 => '201-500 Orang / 20,01-50,00% Unit / 10,01-20,00% Efisiensi / 10,00-19,99% Pendapatan / 101-200 Produk / Tren positif 2 periode',
+      3 => '501 Orang atau lebih / >50,00% Unit / 20,01-30% Efisiensi / >=20% Pendapatan / >200 Produk / Tren positif 3 periode',
     ),
     'varians' => 
     array (
@@ -1528,6 +1621,23 @@ class IndikatorSeeder extends Seeder
           ),
         ),
       ),
+      'Dampak' => 
+      array (
+        'slots' => 
+        array (
+          0 => 
+          array (
+            'kode' => 'kemanfaatan_dampak',
+            'label' => 'Hasil Analisis/Kajian/Laporan tren capaian unit penerima manfaat',
+            'format' => 
+            array (
+              0 => 'pdf',
+            ),
+            'min' => 1,
+            'per_tahun' => false,
+          ),
+        ),
+      ),
     ),
     'min_eviden' => 
     array (
@@ -1542,7 +1652,7 @@ class IndikatorSeeder extends Seeder
         0 => 
         array (
           'kode' => 'kemanfaatan_bukti',
-          'label' => 'Daftar penerima manfaat / laporan belanja / rekapitulasi / laporan keuangan',
+          'label' => 'Daftar penerima manfaat / laporan belanja / rekapitulasi / laporan keuangan / kajian dampak',
           'format' => 
           array (
             0 => 'pdf',
@@ -1559,7 +1669,7 @@ class IndikatorSeeder extends Seeder
         0 => 
         array (
           'kode' => 'kemanfaatan_bukti',
-          'label' => 'Daftar penerima manfaat / laporan belanja / rekapitulasi / laporan keuangan',
+          'label' => 'Daftar penerima manfaat / laporan belanja / rekapitulasi / laporan keuangan / kajian dampak',
           'format' => 
           array (
             0 => 'pdf',
@@ -1576,7 +1686,7 @@ class IndikatorSeeder extends Seeder
         0 => 
         array (
           'kode' => 'kemanfaatan_bukti',
-          'label' => 'Daftar penerima manfaat / laporan belanja / rekapitulasi / laporan keuangan',
+          'label' => 'Daftar penerima manfaat / laporan belanja / rekapitulasi / laporan keuangan / kajian dampak',
           'format' => 
           array (
             0 => 'pdf',
@@ -1596,7 +1706,7 @@ class IndikatorSeeder extends Seeder
     'nama' => 'Kecepatan Penciptaan Inovasi Daerah',
     'definisi_operasional' => 'Rentang waktu yang digunakan untuk menciptakan inovasi daerah.',
     'bobot' => 2,
-    'wajib' => false,
+    'wajib' => true,
     'arketipe' => 'teks',
     'kriteria' => 
     array (
@@ -1661,8 +1771,8 @@ class IndikatorSeeder extends Seeder
     'kriteria' => 
     array (
       1 => '<= 50% atau tidak ada pengaduan',
-      2 => '51% s.d. 85%',
-      3 => '≥ 86%',
+      2 => '51% s.d. 90%',
+      3 => '≥ 91%',
     ),
     'slots' => 
     array (
@@ -1894,43 +2004,5 @@ class IndikatorSeeder extends Seeder
     ),
   ),
 );
-        foreach ($data as $ind) {
-            $indikator = Indikator::firstOrCreate([
-                'nomor_urut' => $ind['nomor_urut'],
-                'tahun_berlaku' => $tahun
-            ], [
-                'nama' => $ind['nama'],
-                'kode_indikator' => 'ind_' . $ind['nomor_urut'],
-                'definisi_operasional' => $ind['definisi_operasional'],
-                'bobot' => $ind['bobot'],
-                'wajib' => $ind['wajib'],
-                'arketipe_verifikasi' => $ind['arketipe'],
-            ]);
-
-            foreach ([1, 2, 3] as $bintang) {
-                $kriteriaTeks = $ind['kriteria'][$bintang] ?? 'Kriteria belum ditentukan';
-                $slots = $ind['slots'][$bintang] ?? [];
-                $aturanKeras = [
-                    'format_diizinkan' => ['pdf', 'jpg', 'jpeg', 'png', 'mp4', 'mov'],
-                    'ukuran_maks_mb' => ($ind['arketipe'] === 'video') ? 200 : 25,
-                    'terima_tautan' => ($ind['arketipe'] === 'video')
-                ];
-                $varian = isset($ind['varians']) ? json_encode($ind['varians']) : null;
-                $slotEviden = json_encode($slots);
-                $minEviden = $ind['min_eviden'][$bintang] ?? 1;
-                Parameter::updateOrCreate([
-                    'id_indikator' => $indikator->id,
-                    'level_bintang' => $bintang,
-                    'tahun_berlaku' => $tahun
-                ], [
-                    'kriteria_teks' => $kriteriaTeks,
-                    'jenis_eviden' => '-',
-                    'jumlah_eviden_minimum' => $minEviden,
-                    'aturan_keras' => $aturanKeras,
-                    'slot_eviden' => $slotEviden,
-                    'varian' => $varian
-                ]);
-            }
-        }
     }
 }

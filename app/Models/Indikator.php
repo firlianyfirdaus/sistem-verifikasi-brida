@@ -45,6 +45,7 @@ class Indikator extends Model
             'efisiensi_belanja'         => 'Efisiensi Belanja',
             'peningkatan_pendapatan'    => 'Peningkatan Pendapatan',
             'jumlah_produk'             => 'Jumlah Produk',
+            'dampak'                    => 'Dampak',
         ];
     }
 }

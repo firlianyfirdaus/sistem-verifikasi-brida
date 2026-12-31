@@ -48,7 +48,9 @@ class Inovasi extends Model
     }
 
     /**
-     * Cek apakah semua 5 indikator wajib sudah memiliki klaim berstatus Sesuai.
+     * Cek apakah semua indikator wajib sudah memiliki klaim berstatus Sesuai.
+     * Pedoman BSKDN 2026: Regulasi (1), SDM (2), Kemanfaatan (16), Kecepatan (17), Video (20);
+     * daftar dibaca dari kolom indikators.wajib.
      */
     public function semuaWajibSelesai(): bool
     {

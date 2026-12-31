@@ -320,6 +320,11 @@ class DeteksiBintangService
 
             case 16: // Kemanfaatan Inovasi (IID 2026 nomor 16)
             // Catatan: label `case 8` ganda dihapus; PHP selalu memakai `case 8` pertama (Jejaring), jadi cabang ini tak pernah tercapai.
+                // Varian f Dampak (BSKDN 2026): tren kinerja positif dalam 1/2/3 periode pengukuran.
+                if (str_contains($lower, 'tren') && preg_match('/dalam\s*(\d)\s*(?:\([a-z]+\)\s*)?periode/i', $lower, $m) && (int) $m[1] >= 1) {
+                    $p = min(3, (int) $m[1]);
+                    return ['bintang' => $p, 'status' => 'otomatis', 'pesan' => "Dampak: tren kinerja positif dalam {$m[1]} periode"];
+                }
                 // Varian persentase (unit, efisiensi belanja, pendapatan) menurut IID 2026.
                 if (($persen = $this->bintangKemanfaatanPersen($lower)) !== null) {
                     return $persen;

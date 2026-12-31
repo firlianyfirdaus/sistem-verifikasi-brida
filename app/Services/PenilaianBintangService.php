@@ -432,6 +432,12 @@ class PenilaianBintangService
             ?? $fakta->pluck('fi.definisi_operasional')->filter()->first()
             ?? 'orang';
 
+        if ($definisi === 'dampak') {
+            return $this->hasil(null, false,
+                'Varian Dampak (tren kinerja positif per periode) dinilai verifikator: hitung periode dengan tren positif pada unit penerima manfaat, bukan data makro daerah.',
+                ['definisi' => 'dampak']);
+        }
+
         if ($definisi === 'orang') {
             $n = $this->jumlahOrang($fakta, 'jumlah_orang_tertulis');
             if ($n['nilai'] === null) {

@@ -86,5 +86,6 @@ return [
         'efisiensi belanja' => 'efisiensi',
         'peningkatan pendapatan' => 'pendapatan',
         'jumlah produk' => 'produk',
+        'dampak' => 'dampak',          // varian f (tren positif 1/2/3 periode); aturan otomatis menyusul di Tahap 7E
     ],
 ];

@@ -60,6 +60,8 @@ class DeteksiBintangUmumTest extends TestCase
 
     public function test_rumusan_bskdn_2026_aktor_dan_bimtek_terdeteksi(): void
     {
+        $this->assertSame(1, $this->bintang('Dampak Inovasi telah menunjukkan tren kinerja positif dalam 1 (satu) periode waktu pengukuran', 16));
+        $this->assertSame(3, $this->bintang('Dampak Inovasi telah menunjukkan tren kinerja positif dalam 3 (tiga) periode waktu pengukuran', 16));
         $this->assertSame(3, $this->bintang('Inovasi melibatkan 5 Aktor atau lebih', 6));
         $this->assertSame(1, $this->bintang('Dalam 3 tahun (T 2,T-1,T-0) terakhir pernah 1 kali bimtek (bimtek/training/TOT)', 4));
     }

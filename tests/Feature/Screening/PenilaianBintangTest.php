@@ -437,6 +437,15 @@ class PenilaianBintangTest extends TestCase
         ];
     }
 
+    public function test_kemanfaatan_varian_dampak_dinilai_verifikator(): void
+    {
+        $h = $this->nilai($this->klaim(16, 1, [$this->fi(['persen_tertulis' => '2,64%'])], 'Dampak'));
+
+        $this->assertSame(HasilScreening::PERLU_TINJAU_MANUAL, $h->status_screening);
+        $this->assertNull($h->bintang_sistem, 'Angka persen tidak boleh dibaca sebagai varian lain');
+        $this->assertStringContainsString('Varian Dampak', $h->alasan);
+    }
+
     #[DataProvider('kemanfaatan')]
     public function test_kemanfaatan_per_varian(string $varian, array $fakta, ?int $harapan): void
     {

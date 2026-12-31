@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Models\Indikator;
 use App\Models\Parameter;
+use Database\Seeders\IndikatorSeeder;
 use Illuminate\Console\Command;
 
 class SinkronAturan2026Command extends Command
@@ -20,7 +21,64 @@ class SinkronAturan2026Command extends Command
      *
      * @var string
      */
-    protected $description = 'Sinkronkan data master parameter dan slot eviden dengan aturan 20 Indikator IID 2026 secara idempoten';
+    protected $description = 'Sinkronkan data master (slot eviden, status wajib, teks kriteria, slot bimtek, varian Dampak) dengan pedoman BSKDN 2026 secara idempoten';
+
+    /**
+     * Nilai bawaan seeder sebelum pedoman BSKDN 2026 (commit Tahap 7C).
+     * Nilai di DB hanya diganti bila masih sama dengan nilai lama ini; nilai lain dianggap ubahan admin.
+     */
+    protected const WAJIB_LAMA = [1 => true, 2 => false, 3 => true, 8 => true, 16 => true, 17 => false, 20 => true];
+
+    protected const DEFINISI_LAMA = [
+        2 => 'Jumlah SDM yang mengelola inovasi (tahun terakhir).',
+        8 => 'Jumlah perangkat daerah yang terlibat dalam penerapan inovasi.',
+    ];
+
+    protected const KRITERIA_LAMA = [
+        1 => [1 => 'SK Kepala Perangkat Daerah', 2 => 'SK Kepala Daerah', 3 => 'Peraturan Kepala Daerah / Peraturan Daerah'],
+        2 => [1 => '1 - 10', 2 => '11 - 30', 3 => 'Lebih dari 30'],
+        3 => [
+            1 => 'Anggaran dialokasikan pada kegiatan penerapan inovasi di T-0 (Tahun berjalan)',
+            2 => 'Anggaran dialokasikan pada kegiatan penerapan inovasi di T-1 atau T-2',
+            3 => 'Anggaran dialokasikan pada kegiatan penerapan inovasi di T-0, T-1 dan T-2',
+        ],
+        4 => [
+            1 => 'Dalam 2 tahun terakhir pernah 1 kali kegiatan transfer pengetahuan (Bimtek, sharing, FGD, atau kegiatan transfer pengetahuan yang lain)',
+            2 => 'Dalam 2 tahun terakhir pernah 2 kali bimtek (Bimtek, training dan TOT)',
+            3 => 'Dalam 2 tahun terakhir pernah lebih dari 2 kali bimtek (Bimtek, training dan TOT)',
+        ],
+        6 => [1 => 'Inovasi melibatkan 3 aktor', 2 => 'Inovasi melibatkan 4 aktor', 3 => 'Inovasi melibatkan lebih dari 5 aktor'],
+        7 => [
+            1 => 'Ada pelaksana namun tidak ditetapkan dengan SK Kepala Perangkat Daerah',
+            2 => 'Ada pelaksana dan ditetapkan dengan SK Kepala Perangkat Daerah',
+            3 => 'Ada pelaksana dan ditetapkan dengan SK Kepala Daerah',
+        ],
+        8 => [1 => 'Inovasi melibatkan 1-2 Perangkat Daerah atau lebih', 3 => 'Inovasi melibatkan 5 atau lebih Perangkat Daerah'],
+        9 => [
+            1 => 'Foto kegiatan yang berlatar belakang spanduk kegiatan inovasi yang diterapkan',
+            2 => 'Konten melalui media sosial',
+            3 => 'Media berita',
+        ],
+        16 => [
+            1 => '1-100 Orang / 5-20% Unit / 0,1-10% Efisiensi / 0,1-49,99% Pendapatan / 1-100 Produk',
+            2 => '101-200 Orang / 20,1-50% Unit / 10,1-20% Efisiensi / 50-99,99% Pendapatan / 101-200 Produk',
+            3 => '201 Orang Keatas / >50% Unit / >20,1% Efisiensi / >100% Pendapatan / >201 Produk',
+        ],
+        18 => [2 => '51% s.d. 85%', 3 => '≥ 86%'],
+    ];
+
+    /** Kode slot bimtek bawaan lama per bintang (tanpa slot sertifikat). */
+    protected const SLOT_BIMTEK_LAMA = [
+        1 => ['bimtek_1_sk', 'bimtek_1_hadir', 'bimtek_1_undang'],
+        2 => ['bimtek_1_sk', 'bimtek_1_hadir', 'bimtek_1_undang', 'bimtek_2_sk', 'bimtek_2_hadir', 'bimtek_2_undang'],
+        3 => ['bimtek_1_sk', 'bimtek_1_hadir', 'bimtek_1_undang', 'bimtek_2_sk', 'bimtek_2_hadir', 'bimtek_2_undang', 'bimtek_3_sk', 'bimtek_3_hadir', 'bimtek_3_undang'],
+    ];
+
+    protected const VARIAN_KEMANFAATAN_LAMA = ['Jumlah Penerima Manfaat', '% Peningkatan Jumlah Unit', 'Efisiensi Belanja', 'Peningkatan Pendapatan', 'Jumlah Produk'];
+
+    protected int $masterDiubah = 0;
+    protected int $masterSesuai = 0;
+    protected int $masterDilewati = 0;
 
     /**
      * Execute the console command.
@@ -108,12 +166,17 @@ class SinkronAturan2026Command extends Command
             }
         }
 
+        $this->sinkronMasterBskdn2026($isDryRun);
+
         $modeLabel = $isDryRun ? " (DRY-RUN)" : "";
         $this->info(str_repeat('-', 80));
         $this->info("Sinkronisasi master parameter selesai{$modeLabel}:");
         $this->info(" - Parameter perlu diperbarui : {$totalDiperbarui}");
         $this->info(" - Parameter sudah sesuai     : {$totalSudahSesuai}");
         $this->info(" - Parameter dilewati (admin) : {$totalDilewati}");
+        $this->info(" - Master BSKDN 2026 diperbarui: {$this->masterDiubah}");
+        $this->info(" - Master BSKDN 2026 sesuai    : {$this->masterSesuai}");
+        $this->info(" - Master BSKDN 2026 dilewati  : {$this->masterDilewati}");
         if ($isDryRun) {
             $this->comment("Mode DRY-RUN aktif: tidak ada perubahan yang disimpan ke database.");
         }
@@ -398,7 +461,7 @@ class SinkronAturan2026Command extends Command
                     'min_eviden' => 1,
                     'allowed_old_mins' => [1],
                     'slots' => [
-                        ['kode' => 'kemanfaatan_bukti', 'label' => 'Daftar penerima manfaat / laporan belanja / rekapitulasi / laporan keuangan', 'format' => ['pdf', 'jpg', 'jpeg', 'png'], 'min' => 1, 'per_tahun' => false],
+                        ['kode' => 'kemanfaatan_bukti', 'label' => 'Daftar penerima manfaat / laporan belanja / rekapitulasi / laporan keuangan / kajian dampak', 'format' => ['pdf', 'jpg', 'jpeg', 'png'], 'min' => 1, 'per_tahun' => false],
                     ],
                     'cek_admin_slots' => function (array $current, array $target) {
                         if (empty($current)) return true;
@@ -413,7 +476,7 @@ class SinkronAturan2026Command extends Command
                     'min_eviden' => 1,
                     'allowed_old_mins' => [1],
                     'slots' => [
-                        ['kode' => 'kemanfaatan_bukti', 'label' => 'Daftar penerima manfaat / laporan belanja / rekapitulasi / laporan keuangan', 'format' => ['pdf', 'jpg', 'jpeg', 'png'], 'min' => 1, 'per_tahun' => false],
+                        ['kode' => 'kemanfaatan_bukti', 'label' => 'Daftar penerima manfaat / laporan belanja / rekapitulasi / laporan keuangan / kajian dampak', 'format' => ['pdf', 'jpg', 'jpeg', 'png'], 'min' => 1, 'per_tahun' => false],
                     ],
                     'cek_admin_slots' => function (array $current, array $target) {
                         if (empty($current)) return true;
@@ -428,7 +491,7 @@ class SinkronAturan2026Command extends Command
                     'min_eviden' => 1,
                     'allowed_old_mins' => [1],
                     'slots' => [
-                        ['kode' => 'kemanfaatan_bukti', 'label' => 'Daftar penerima manfaat / laporan belanja / rekapitulasi / laporan keuangan', 'format' => ['pdf', 'jpg', 'jpeg', 'png'], 'min' => 1, 'per_tahun' => false],
+                        ['kode' => 'kemanfaatan_bukti', 'label' => 'Daftar penerima manfaat / laporan belanja / rekapitulasi / laporan keuangan / kajian dampak', 'format' => ['pdf', 'jpg', 'jpeg', 'png'], 'min' => 1, 'per_tahun' => false],
                     ],
                     'cek_admin_slots' => function (array $current, array $target) {
                         if (empty($current)) return true;
@@ -496,5 +559,141 @@ class SinkronAturan2026Command extends Command
                 ],
             ],
         ];
+    }
+
+    /**
+     * Bagian 2: status wajib, definisi, teks kriteria, slot bimtek dan varian Dampak
+     * menurut Lampiran II Surat 400.10.11/1887/BSKDN. Target dibaca dari IndikatorSeeder::data().
+     */
+    protected function sinkronMasterBskdn2026(bool $isDryRun): void
+    {
+        $this->masterDiubah = $this->masterSesuai = $this->masterDilewati = 0;
+        $target = collect(IndikatorSeeder::data())->keyBy('nomor_urut');
+
+        $this->line(str_repeat('=', 80));
+        $this->line('Master indikator menurut pedoman BSKDN 2026');
+        $this->line(str_repeat('=', 80));
+
+        $indikators = Indikator::where('tahun_berlaku', IndikatorSeeder::TAHUN)
+            ->with('parameters')->orderBy('nomor_urut')->get();
+
+        foreach ($indikators as $indikator) {
+            $nomor = (int) $indikator->nomor_urut;
+            $t = $target->get($nomor);
+            if (! $t) {
+                continue;
+            }
+
+            if (array_key_exists($nomor, self::WAJIB_LAMA)) {
+                $this->terapkan($isDryRun, "Indikator {$nomor} wajib",
+                    (bool) $indikator->wajib, self::WAJIB_LAMA[$nomor], (bool) $t['wajib'],
+                    fn ($v) => $indikator->forceFill(['wajib' => $v])->save(),
+                    fn ($v) => $v ? 'ya' : 'tidak');
+            }
+
+            if (isset(self::DEFINISI_LAMA[$nomor])) {
+                $this->terapkan($isDryRun, "Indikator {$nomor} definisi operasional",
+                    (string) $indikator->definisi_operasional, self::DEFINISI_LAMA[$nomor], $t['definisi_operasional'],
+                    fn ($v) => $indikator->forceFill(['definisi_operasional' => $v])->save());
+            }
+
+            foreach ($indikator->parameters->where('tahun_berlaku', IndikatorSeeder::TAHUN) as $param) {
+                $b = (int) $param->level_bintang;
+
+                if (isset(self::KRITERIA_LAMA[$nomor][$b]) && isset($t['kriteria'][$b])) {
+                    $this->terapkan($isDryRun, "Indikator {$nomor} bintang {$b} kriteria",
+                        (string) $param->kriteria_teks, self::KRITERIA_LAMA[$nomor][$b], $t['kriteria'][$b],
+                        fn ($v) => $param->forceFill(['kriteria_teks' => $v])->save());
+                }
+
+                if ($nomor === 4 && isset($t['slots'][$b])) {
+                    $this->sinkronSlotBimtek($isDryRun, $param, $b, array_values($t['slots'][$b]));
+                }
+
+                if ($nomor === 16 && isset($t['varians']['Dampak'])) {
+                    $this->sinkronVarianDampak($isDryRun, $param, $b, $t['varians']['Dampak']);
+                }
+            }
+        }
+        $this->line('');
+    }
+
+    /**
+     * Ganti satu nilai bila masih sama dengan nilai lama; lewati bila sudah diubah admin.
+     */
+    protected function terapkan(bool $isDryRun, string $nama, mixed $sekarang, mixed $lama, mixed $baru, callable $simpan, ?callable $format = null): void
+    {
+        $format ??= fn ($v) => "'{$v}'";
+
+        if ($sekarang === $baru) {
+            $this->masterSesuai++;
+
+            return;
+        }
+        if ($sekarang !== $lama) {
+            $this->masterDilewati++;
+            $this->warn(" [DILEWATI - DIUBAH ADMIN] {$nama}: {$format($sekarang)}");
+
+            return;
+        }
+
+        $this->masterDiubah++;
+        $this->line(' '.($isDryRun ? '[PERLU DISINKRONKAN]' : '[DISINKRONKAN]')." {$nama}: {$format($lama)} -> {$format($baru)}");
+        if (! $isDryRun) {
+            $simpan($baru);
+        }
+    }
+
+    protected function sinkronSlotBimtek(bool $isDryRun, Parameter $param, int $b, array $targetSlots): void
+    {
+        $sekarang = is_string($param->slot_eviden) ? (json_decode($param->slot_eviden, true) ?: []) : ($param->slot_eviden ?? []);
+        $kode = array_column($sekarang, 'kode');
+        $kodeTarget = array_column($targetSlots, 'kode');
+
+        if ($this->areSlotsIdentical($sekarang, $targetSlots)) {
+            $this->masterSesuai++;
+
+            return;
+        }
+        if ($kode !== self::SLOT_BIMTEK_LAMA[$b] && $kode !== $kodeTarget) {
+            $this->masterDilewati++;
+            $this->warn(" [DILEWATI - DIUBAH ADMIN] Indikator 4 bintang {$b} slot: ".implode(', ', $kode));
+
+            return;
+        }
+
+        $this->masterDiubah++;
+        $this->line(' '.($isDryRun ? '[PERLU DISINKRONKAN]' : '[DISINKRONKAN]')." Indikator 4 bintang {$b} slot: + sertifikat, label SK Kegiatan/Surat Tugas");
+        if (! $isDryRun) {
+            $param->slot_eviden = $targetSlots;
+            $param->save();
+        }
+    }
+
+    protected function sinkronVarianDampak(bool $isDryRun, Parameter $param, int $b, array $dampak): void
+    {
+        $varian = is_string($param->varian) ? json_decode($param->varian, true) : $param->varian;
+        $varian = is_array($varian) ? $varian : [];
+        $kunci = array_keys($varian);
+
+        if (array_key_exists('Dampak', $varian)) {
+            $this->masterSesuai++;
+
+            return;
+        }
+        if ($kunci !== self::VARIAN_KEMANFAATAN_LAMA) {
+            $this->masterDilewati++;
+            $this->warn(" [DILEWATI - DIUBAH ADMIN] Indikator 16 bintang {$b} varian: ".($kunci ? implode(', ', $kunci) : '(kosong)'));
+
+            return;
+        }
+
+        $this->masterDiubah++;
+        $this->line(' '.($isDryRun ? '[PERLU DISINKRONKAN]' : '[DISINKRONKAN]')." Indikator 16 bintang {$b} varian: + Dampak");
+        if (! $isDryRun) {
+            $varian['Dampak'] = $dampak;
+            $param->varian = json_encode($varian);
+            $param->save();
+        }
     }
 }
