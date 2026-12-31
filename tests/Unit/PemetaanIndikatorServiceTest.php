@@ -43,6 +43,16 @@ class PemetaanIndikatorServiceTest extends TestCase
         ];
     }
 
+    public function test_baris_dampak_laporan_dipetakan_ke_kemanfaatan_varian_dampak(): void
+    {
+        // Baris 26 laporan SIMAPAN (format BSKDN 2026).
+        $hasil = $this->service->petakan('Dampak atau perubahan yang terukur melalui tren capaian yang positif dalam rentang waktu tertentu, sesuai dengan proses dan tahapan implementasi inovasi daerah yang dilaporkan', 2026);
+
+        $this->assertEquals(16, $hasil['nomor_urut']);
+        $this->assertSame('Dampak', $hasil['varian']);
+        $this->assertSame('otomatis', $hasil['status']);
+    }
+
     #[DataProvider('indikatorDataProvider')]
     public function test_pemetaan($namaLaporan, $expectedNomorUrut, $expectedStatus)
     {

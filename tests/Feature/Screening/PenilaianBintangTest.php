@@ -8,6 +8,7 @@ use App\Models\ImporBaris;
 use App\Models\ImporLaporan;
 use App\Models\Inovasi;
 use App\Models\KlaimIndikator;
+use App\Services\GeminiService;
 use App\Services\PenilaianBintangService;
 use App\Services\ScreeningDokumenService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -443,7 +444,89 @@ class PenilaianBintangTest extends TestCase
 
         $this->assertSame(HasilScreening::PERLU_TINJAU_MANUAL, $h->status_screening);
         $this->assertNull($h->bintang_sistem, 'Angka persen tidak boleh dibaca sebagai varian lain');
-        $this->assertStringContainsString('Varian Dampak', $h->alasan);
+        $this->assertStringContainsString('periode dengan tren kinerja positif', $h->alasan);
+    }
+
+    public static function dampak(): array
+    {
+        return [
+            '1 periode -> 1' => [['jumlah_periode_tren_positif' => '1', 'cakupan_data_dampak' => 'unit_penerima'], 1],
+            '2 periode -> 2' => [['jumlah_periode_tren_positif' => '2 semester'], 2],
+            '4 periode -> 3' => [['jumlah_periode_tren_positif' => '4', 'cakupan_data_dampak' => 'unit_penerima'], 3],
+        ];
+    }
+
+    #[DataProvider('dampak')]
+    public function test_kemanfaatan_dampak_per_periode(array $fakta, int $harapan): void
+    {
+        $h = $this->nilai($this->klaim(16, 1, [$this->fi($fakta)], 'Dampak'));
+        $this->assertSame($harapan, $h->bintang_sistem, $h->alasan);
+        $this->assertStringContainsString('tren kinerja positif', $h->alasan);
+    }
+
+    public function test_kemanfaatan_dampak_data_makro_daerah_ditinjau_manual(): void
+    {
+        $h = $this->nilai($this->klaim(16, 1, [$this->fi(['jumlah_periode_tren_positif' => '3', 'cakupan_data_dampak' => 'makro_daerah'])], 'Dampak'));
+
+        $this->assertSame(HasilScreening::PERLU_TINJAU_MANUAL, $h->status_screening);
+        $this->assertStringContainsString('data makro daerah', $h->alasan);
+    }
+
+    public function test_sosialisasi_berita_di_situs_pemerintah_dihitung_pemberitaan_pemda(): void
+    {
+        $h = $this->nilai($this->klaim(9, 3, [$this->fi(['jenis_media_sosialisasi' => 'media_berita_non_pemda', 'nama_media' => 'makassarkota.go.id', 'nama_inovasi_terlihat' => 'ya'])]));
+
+        $this->assertSame(2, $h->bintang_sistem);
+        $this->assertSame('peringatan', collect($h->aturan)->firstWhere('kode', 'media_milik_pemda')['hasil']);
+    }
+
+    public function test_sosialisasi_ekstraksi_lama_media_berita_diberi_peringatan(): void
+    {
+        $h = $this->nilai($this->klaim(9, 3, [$this->fi(['jenis_media_sosialisasi' => 'media_berita', 'nama_inovasi_terlihat' => 'ya'])]));
+
+        $this->assertSame(3, $h->bintang_sistem);
+        $this->assertStringContainsString('bukan milik pemerintah daerah', collect($h->aturan)->firstWhere('kode', 'media_milik_pemda')['catatan']);
+    }
+
+    public function test_bimtek_tanpa_sertifikat_diberi_peringatan(): void
+    {
+        $tanpa = $this->nilai($this->klaim(4, 1, [$this->fi(['jenis_kegiatan' => 'bimtek', 'tanggal_kegiatan' => '2025-05-05', 'jenis_bukti' => 'undangan'])]));
+        $this->assertSame(1, $tanpa->bintang_sistem);
+        $this->assertSame('peringatan', collect($tanpa->aturan)->firstWhere('kode', 'sertifikat_bimtek')['hasil']);
+    }
+
+    public function test_bimtek_dengan_sertifikat_lulus(): void
+    {
+        $ada = $this->nilai($this->klaim(4, 1, [
+            $this->fi(['jenis_kegiatan' => 'bimtek', 'tanggal_kegiatan' => '2025-05-05', 'jenis_bukti' => 'undangan']),
+            $this->fi(['jenis_kegiatan' => 'bimtek', 'tanggal_kegiatan' => '2025-05-05', 'jenis_bukti' => 'sertifikat']),
+        ]));
+        $this->assertSame('lulus', collect($ada->aturan)->firstWhere('kode', 'sertifikat_bimtek')['hasil']);
+    }
+
+    public function test_versi_prompt_per_indikator_hanya_mengulang_indikator_yang_faktanya_berubah(): void
+    {
+        config(['screening.gemini.versi_prompt' => 'v3']);
+        $this->assertSame('v3+f2', GeminiService::versiPrompt(7));
+        $this->assertSame('v3', GeminiService::versiPrompt(6));
+
+        $pelaksana = $this->klaim(7, 2, [$this->fi(['jenis_penetapan_pelaksana' => 'sk_kepala_perangkat_daerah'])]);
+        $pelaksana->dokumenEvidens->first()->ekstraksiTerbaru->update(['versi_prompt' => 'v3']);
+        $aktor = $this->klaim(6, 2, [$this->fi(['jumlah_unsur_aktor' => '4'])]);
+        $aktor->dokumenEvidens->first()->ekstraksiTerbaru->update(['versi_prompt' => 'v3']);
+
+        $diproses = [];
+        $this->mock(ScreeningDokumenService::class, function ($m) use (&$diproses) {
+            $m->shouldReceive('proses')->andReturnUsing(function ($d) use (&$diproses) {
+                $diproses[] = $d->id;
+
+                return new HasilEkstraksi;
+            });
+        });
+
+        $this->artisan('screening:nilai', ['--inovasi' => $this->inovasi->id, '--ulang' => true])->assertSuccessful();
+
+        $this->assertSame([$pelaksana->dokumenEvidens->first()->id], $diproses);
     }
 
     #[DataProvider('kemanfaatan')]
@@ -463,6 +546,14 @@ class PenilaianBintangTest extends TestCase
             'regulasi SK kepala daerah' => [1, [['jenis_regulasi' => 'sk_kepala_daerah']], 1],
             'pelaksana SK kepala daerah' => [7, [['jenis_penetapan_pelaksana' => 'sk_kepala_daerah']], 3],
             'pelaksana tanpa SK' => [7, [['ada_pelaksana' => 'ya', 'jenis_penetapan_pelaksana' => 'tanpa_sk']], 1],
+            'pelaksana kepala daerah (f2)' => [7, [['jenis_penetapan_pelaksana' => 'kepala_daerah']], 3],
+            'pelaksana SK Kepala PD a.n. Kepala Daerah' => [7, [['jenis_penetapan_pelaksana' => 'kepala_pd_atas_nama_kepala_daerah']], 3],
+            'pelaksana surat penugasan Kepala PD' => [7, [['jenis_penetapan_pelaksana' => 'kepala_perangkat_daerah']], 2],
+            'pelaksana surat tugas kepala puskesmas' => [7, [['jenis_penetapan_pelaksana' => 'pimpinan_unit']], 2],
+            'pelaksana tanpa penetapan' => [7, [['ada_pelaksana' => 'ya', 'jenis_penetapan_pelaksana' => 'tanpa_penetapan']], 1],
+            'sosialisasi berita non pemda' => [9, [['jenis_media_sosialisasi' => 'media_berita_non_pemda', 'nama_media' => 'Tribun Timur', 'nama_inovasi_terlihat' => 'ya']], 3],
+            'sosialisasi pemberitaan pemda' => [9, [['jenis_media_sosialisasi' => 'pemberitaan_pemda', 'nama_inovasi_terlihat' => 'ya']], 2],
+            'sosialisasi media sosial' => [9, [['jenis_media_sosialisasi' => 'media_sosial', 'nama_inovasi_terlihat' => 'ya']], 2],
             'sosialisasi berita' => [9, [['jenis_media_sosialisasi' => 'media_berita', 'nama_inovasi_terlihat' => 'ya']], 3],
             'sosialisasi spanduk' => [9, [['jenis_media_sosialisasi' => 'foto_spanduk', 'nama_inovasi_terlihat' => 'ya']], 1],
             'pedoman daring' => [10, [['bentuk_pedoman' => 'daring']], 3],
@@ -727,7 +818,7 @@ class PenilaianBintangTest extends TestCase
         config(['screening.gemini.versi_prompt' => 'v2']);
         $lama = $this->klaim(18, 3, [$this->fi(['persen_selesai' => '100'])]);
         $lama->dokumenEvidens->first()->ekstraksiTerbaru->update(['versi_prompt' => 'v1']);
-        $baru = $this->klaim(7, 2, [$this->fi(['jenis_penetapan_pelaksana' => 'sk_kepala_perangkat_daerah'])]);
+        $baru = $this->klaim(6, 2, [$this->fi(['jumlah_unsur_aktor' => '4'])]);
         $baru->dokumenEvidens->first()->ekstraksiTerbaru->update(['versi_prompt' => 'v2']);
         $belum = $this->buatDokumenScreening($baru, 'eviden/belum.pdf');
 

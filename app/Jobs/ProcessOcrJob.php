@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Exceptions\GeminiSementaraException;
 use App\Models\KlaimIndikator;
+use App\Services\GeminiService;
 use App\Services\PenilaianBintangService;
 use App\Services\ScreeningDokumenService;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -34,12 +35,12 @@ class ProcessOcrJob implements ShouldQueue
             return;
         }
 
-        $klaim = KlaimIndikator::with('dokumenEvidens.ekstraksiTerbaru')->find($this->klaim->id);
+        $klaim = KlaimIndikator::with('dokumenEvidens.ekstraksiTerbaru', 'indikator')->find($this->klaim->id);
         if (! $klaim) {
             return;
         }
 
-        $versi = config('screening.gemini.versi_prompt');
+        $versi = GeminiService::versiPrompt((int) $klaim->indikator?->nomor_urut);
         foreach ($klaim->dokumenEvidens as $dokumen) {
             $terakhir = $dokumen->ekstraksiTerbaru;
             if ($terakhir?->berhasil() && $terakhir->versi_prompt === $versi) {

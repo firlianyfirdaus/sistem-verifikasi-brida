@@ -265,6 +265,14 @@ class PenilaianBintangService
                 if ($fakta->contains(fn ($f) => ! empty($f['fi']['jenis_kegiatan']) && empty($f['fi']['tanggal_kegiatan']))) {
                     $this->catat('tanggal_kegiatan', 'Tanggal kegiatan', 'peringatan', 'Ada bukti tanpa tanggal; dihitung sebagai kegiatan terpisah, mohon dicek.');
                 }
+                // Lampiran II hal. 40: bukti bimtek disertai sertifikat (minimal satu).
+                if ($b !== null) {
+                    $adaSertifikat = $fakta->contains(fn ($f) => ($f['slot'] ?? null) === 'bimtek_sertifikat'
+                        || $f['jenis'] === 'sertifikat'
+                        || strtolower((string) ($f['fi']['jenis_bukti'] ?? '')) === 'sertifikat');
+                    $this->catat('sertifikat_bimtek', 'Sertifikat bimtek (minimal satu)', $adaSertifikat ? 'lulus' : 'peringatan',
+                        $adaSertifikat ? null : 'Tidak ditemukan sertifikat bimtek di bukti; pedoman BSKDN 2026 mensyaratkan minimal satu sertifikat.');
+                }
 
                 return $this->hasil($b, true, "Ditemukan {$bimtek} bimtek/training/TOT pada ".($t0 - 2).'–'.$t0.($transfer > $bimtek ? " (ditambah ".($transfer - $bimtek).' kegiatan lain yang tidak dihitung).' : '.'), ['kegiatan' => $transfer, 'bimtek' => $bimtek]);
 
@@ -294,16 +302,22 @@ class PenilaianBintangService
 
                 return $this->hasil($b, true, "Melibatkan {$n} aktor".($unsur ? ' (unsur: '.implode(', ', $unsur).').' : '.'), ['jumlah_aktor' => $n, 'unsur' => $unsur]);
 
-            case 7: // Pelaksana: SK Kepala Daerah ★3, SK Kepala Perangkat Daerah ★2, tanpa SK ★1
-                $peta = ['sk_kepala_daerah' => 3, 'sk_kepala_perangkat_daerah' => 2, 'tanpa_sk' => 1];
+            case 7: // Pelaksana (BSKDN 2026 hal. 42): KDH / Kepala PD a.n. KDH ★3; Kepala PD atau setara ★2; tanpa penetapan ★1
+                $peta = [
+                    'kepala_daerah' => 3, 'kepala_pd_atas_nama_kepala_daerah' => 3,
+                    'kepala_perangkat_daerah' => 2, 'pimpinan_unit' => 2,
+                    'tanpa_penetapan' => 1,
+                    // Nilai fakta versi lama (sebelum versi_fakta f2).
+                    'sk_kepala_daerah' => 3, 'sk_kepala_perangkat_daerah' => 2, 'tanpa_sk' => 1,
+                ];
                 $nilai = $fakta->map(function ($f) use ($peta) {
-                    $jenis = $f['fi']['jenis_penetapan_pelaksana'] ?? null;
-                    if ($jenis === null && $f['tingkat'] === 'kepala_daerah') {
-                        $jenis = 'sk_kepala_daerah';
-                    } elseif ($jenis === null && $f['tingkat'] === 'kepala_perangkat_daerah') {
-                        $jenis = 'sk_kepala_perangkat_daerah';
+                    $jenis = strtolower((string) ($f['fi']['jenis_penetapan_pelaksana'] ?? ''));
+                    if ($jenis === '' && $f['tingkat'] === 'kepala_daerah') {
+                        $jenis = 'kepala_daerah';
+                    } elseif ($jenis === '' && $f['tingkat'] === 'kepala_perangkat_daerah') {
+                        $jenis = 'kepala_perangkat_daerah';
                     }
-                    if ($jenis === 'tanpa_sk' && strtolower((string) ($f['fi']['ada_pelaksana'] ?? '')) !== 'ya') {
+                    if (in_array($jenis, ['tanpa_penetapan', 'tanpa_sk'], true) && strtolower((string) ($f['fi']['ada_pelaksana'] ?? '')) !== 'ya') {
                         return null;
                     }
 
@@ -312,7 +326,11 @@ class PenilaianBintangService
 
                 return $nilai->isEmpty()
                     ? $this->hasil(null, true, 'Tidak ditemukan pelaksana inovasi di bukti.')
-                    : $this->hasil($nilai->max(), true, 'Pelaksana ditetapkan dengan '.[3 => 'SK Kepala Daerah', 2 => 'SK Kepala Perangkat Daerah', 1 => 'tanpa SK Kepala Perangkat Daerah'][$nilai->max()].'.');
+                    : $this->hasil($nilai->max(), true, 'Pelaksana ditetapkan '.[
+                        3 => 'oleh Kepala Daerah (atau Kepala Perangkat Daerah atas nama Kepala Daerah)',
+                        2 => 'dengan Surat Penugasan/Surat Perintah Kepala Perangkat Daerah atau yang setara',
+                        1 => 'tanpa surat penetapan',
+                    ][$nilai->max()].'.');
 
             case 8: // Jejaring (BSKDN 2026): >=5 ★3, 3-4 ★2, 2 ★1 perangkat daerah (1 PD tidak dapat bintang)
                 $pd = $this->daftarUnik($fakta, 'perangkat_daerah_terlibat');
@@ -325,17 +343,41 @@ class PenilaianBintangService
 
                 return $this->hasil($b, true, "Melibatkan {$n} perangkat daerah.".($b === null ? ' BSKDN 2026 mensyaratkan minimal 2 perangkat daerah.' : ''), ['jumlah' => $n, 'perangkat_daerah' => $pd]);
 
-            case 9: // Sosialisasi: media berita ★3, media sosial ★2, foto berlatar spanduk ★1
-                $peta = ['media_berita' => 3, 'media_sosial' => 2, 'foto_spanduk' => 1];
-                $nilai = $fakta->map(function ($f) use ($peta) {
+            case 9: // Sosialisasi (BSKDN 2026 hal. 42): media berita bukan milik pemda ★3; media sosial / pemberitaan pemda ★2; foto berlatar spanduk ★1
+                $peta = ['media_berita_non_pemda' => 3, 'pemberitaan_pemda' => 2, 'media_sosial' => 2, 'foto_spanduk' => 1, 'media_berita' => 3];
+                $beritaLama = false;
+                $milikPemda = [];
+                $nilai = $fakta->map(function ($f) use ($peta, &$beritaLama, &$milikPemda) {
                     $terlihat = strtolower((string) ($f['fi']['nama_inovasi_terlihat'] ?? '')) === 'ya' || $f['nama_ditemukan'] === true;
+                    if (! $terlihat) {
+                        return null;
+                    }
+                    $jenis = strtolower((string) ($f['fi']['jenis_media_sosialisasi'] ?? ''));
+                    $media = strtolower((string) ($f['fi']['nama_media'] ?? ''));
+                    // Situs .go.id adalah kanal pemerintah: dihitung pemberitaan pemda (★2).
+                    if (in_array($jenis, ['media_berita_non_pemda', 'media_berita'], true) && str_contains($media, '.go.id')) {
+                        $milikPemda[] = $f['fi']['nama_media'];
 
-                    return $terlihat ? ($peta[$f['fi']['jenis_media_sosialisasi'] ?? ''] ?? null) : null;
+                        return 2;
+                    }
+                    if ($jenis === 'media_berita') {
+                        $beritaLama = true;
+                    }
+
+                    return $peta[$jenis] ?? null;
                 })->filter();
+                if ($milikPemda) {
+                    $this->catat('media_milik_pemda', 'Media berita bukan milik pemda', 'peringatan',
+                        'Berita terbit di kanal pemerintah ('.implode(', ', array_unique($milikPemda)).'); dihitung sebagai pemberitaan pemda (bintang 2).');
+                }
+                if ($beritaLama && $nilai->max() === 3) {
+                    $this->catat('media_milik_pemda', 'Media berita bukan milik pemda', 'peringatan',
+                        'Hasil ekstraksi versi lama tidak membedakan pemilik media; pastikan media berita bukan milik pemerintah daerah.');
+                }
 
                 return $nilai->isEmpty()
                     ? $this->hasil(null, true, 'Tidak ada bukti sosialisasi yang menampilkan nama inovasi.')
-                    : $this->hasil($nilai->max(), true, 'Sosialisasi tertinggi melalui '.[3 => 'media berita', 2 => 'media sosial', 1 => 'foto berlatar spanduk'][$nilai->max()].'.');
+                    : $this->hasil($nilai->max(), true, 'Sosialisasi tertinggi melalui '.[3 => 'media berita bukan milik pemda', 2 => 'media sosial atau pemberitaan pemda', 1 => 'foto berlatar spanduk'][$nilai->max()].'.');
 
             case 10: // Pedoman: buku dapat diakses online ★3, elektronik ★2, cetak ★1
                 $hasil = $this->petaTertinggi($fakta, 'bentuk_pedoman', ['daring' => 3, 'elektronik' => 2, 'cetak' => 1], 'Pedoman teknis berbentuk');
@@ -433,9 +475,22 @@ class PenilaianBintangService
             ?? 'orang';
 
         if ($definisi === 'dampak') {
-            return $this->hasil(null, false,
-                'Varian Dampak (tren kinerja positif per periode) dinilai verifikator: hitung periode dengan tren positif pada unit penerima manfaat, bukan data makro daerah.',
-                ['definisi' => 'dampak']);
+            // Lampiran II hal. 49: tren kinerja positif dalam 1/2/3 periode; hanya unit penerima manfaat, bukan data makro daerah.
+            $makro = $fakta->contains(fn ($f) => strtolower((string) ($f['fi']['cakupan_data_dampak'] ?? '')) === 'makro_daerah');
+            if ($makro) {
+                return $this->hasil(null, false,
+                    'Varian Dampak memakai data makro daerah; pedoman membatasi pada unit penerima manfaat inovasi. Mohon dinilai verifikator.',
+                    ['definisi' => 'dampak', 'cakupan' => 'makro_daerah']);
+            }
+            $p = $this->angkaMaks($fakta, ['jumlah_periode_tren_positif']);
+            if ($p === null || $p < 1) {
+                return $this->hasil(null, false,
+                    'Jumlah periode dengan tren kinerja positif tidak dapat dibaca dari bukti. Mohon dinilai verifikator.',
+                    ['definisi' => 'dampak']);
+            }
+            $p = (int) floor($p);
+
+            return $this->hasil(min(3, $p), true, "Dampak: tren kinerja positif dalam {$p} periode pengukuran.", ['definisi' => 'dampak', 'periode' => $p]);
         }
 
         if ($definisi === 'orang') {
@@ -704,6 +759,7 @@ class PenilaianBintangService
         return [
             'id_dokumen' => $dokumen->id,
             'nama_berkas' => $dokumen->nama_berkas,
+            'slot' => $dokumen->slot,
             'jalur' => $e->jalur,
             'jenis' => $f['jenis_dokumen'] ?? null,
             'tahun' => isset($f['tahun_dokumen']) ? (int) $f['tahun_dokumen'] ?: null : null,

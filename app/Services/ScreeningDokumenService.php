@@ -108,7 +108,7 @@ class ScreeningDokumenService
 
         $isi = $dasar + [
             'versi_model' => $jawab['model'],
-            'versi_prompt' => config('screening.gemini.versi_prompt'),
+            'versi_prompt' => GeminiService::versiPrompt((int) $indikator->nomor_urut),
             'dikirim_tanpa_samaran' => $tanpaSamaran,
             'token_masuk' => $jawab['token_masuk'],
             'token_keluar' => $jawab['token_keluar'],

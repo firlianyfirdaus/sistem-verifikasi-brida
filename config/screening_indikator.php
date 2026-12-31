@@ -8,6 +8,8 @@
 | 'fakta'      : kunci => penjelasan untuk model. Model HANYA mengekstrak fakta;
 |                bintang dihitung oleh aturan sistem (Tahap 4).
 | Nilai daftar ditulis dipisah titik koma, contoh "pemerintah; akademisi".
+| 'versi_fakta': naikkan bila daftar fakta indikator ini berubah. Hanya dokumen indikator
+|                itu yang diekstrak ulang (versi_prompt tersimpan "v3+f2"); indikator lain tetap "v3".
 */
 
 return [
@@ -38,8 +40,9 @@ return [
         'fakta' => [
             'jenis_kegiatan' => 'bimtek | training | tot | sharing | fgd | lainnya',
             'tanggal_kegiatan' => 'YYYY-MM-DD bila ada',
-            'jenis_bukti' => 'sk_atau_st | daftar_hadir | undangan | laporan | foto | lainnya',
+            'jenis_bukti' => 'sk_atau_st | daftar_hadir | undangan | sertifikat (sertifikat/piagam peserta atau narasumber bimtek) | laporan | foto | lainnya',
         ],
+        'versi_fakta' => 'f2',
     ],
     5 => [
         'kata_kunci' => ['rencana kerja pemerintah daerah', 'rkpd', 'program', 'kegiatan'],
@@ -59,8 +62,9 @@ return [
         'kata_kunci' => ['pelaksana', 'tim', 'keputusan'],
         'fakta' => [
             'ada_pelaksana' => 'ya | tidak',
-            'jenis_penetapan_pelaksana' => 'sk_kepala_daerah | sk_kepala_perangkat_daerah | tanpa_sk',
+            'jenis_penetapan_pelaksana' => 'kepala_daerah (SK/Surat Penugasan/Surat Perintah ditandatangani Kepala Daerah) | kepala_pd_atas_nama_kepala_daerah (SK Kepala Perangkat Daerah atas nama Kepala Daerah) | kepala_perangkat_daerah (Surat Penugasan/Surat Perintah/SK Kepala Perangkat Daerah, tidak atas nama Kepala Daerah) | pimpinan_unit (Surat Penugasan/Surat Perintah pimpinan unit setara, mis. Kepala Puskesmas, Kepala Sekolah) | tanpa_penetapan (ada pelaksana tetapi tanpa surat penetapan)',
         ],
+        'versi_fakta' => 'f2',
     ],
     8 => [
         'kata_kunci' => ['dinas', 'badan', 'perangkat daerah', 'kerja sama', 'jejaring'],
@@ -72,9 +76,11 @@ return [
     9 => [
         'kata_kunci' => ['sosialisasi', 'berita', 'media'],
         'fakta' => [
-            'jenis_media_sosialisasi' => 'media_berita | media_sosial | foto_spanduk | lainnya',
+            'jenis_media_sosialisasi' => 'media_berita_non_pemda (portal berita/media massa yang bukan milik pemerintah daerah) | pemberitaan_pemda (berita di situs/kanal milik pemerintah daerah) | media_sosial (konten akun media sosial) | foto_spanduk (foto kegiatan berlatar spanduk inovasi) | lainnya',
+            'nama_media' => 'nama media atau alamat situs/akun tempat konten terbit, bila terlihat',
             'nama_inovasi_terlihat' => 'ya | tidak (nama inovasi terbaca di berita/konten/spanduk)',
         ],
+        'versi_fakta' => 'f2',
     ],
     10 => [
         'kata_kunci' => ['pedoman', 'panduan', 'manual', 'petunjuk teknis', 'juknis'],
@@ -116,13 +122,16 @@ return [
         ],
     ],
     16 => [
-        'kata_kunci' => ['penerima manfaat', 'peserta', 'jumlah', 'efisiensi', 'pendapatan'],
+        'kata_kunci' => ['penerima manfaat', 'peserta', 'jumlah', 'efisiensi', 'pendapatan', 'tren', 'capaian', 'periode'],
         'fakta' => [
-            'definisi_operasional' => 'orang | unit | efisiensi | pendapatan | produk',
+            'definisi_operasional' => 'orang | unit | efisiensi | pendapatan | produk | dampak (tren capaian kinerja per periode)',
             'jumlah_orang_tertulis' => 'angka penerima manfaat yang ditulis di dokumen, bila ada',
             'persen_tertulis' => 'angka persen bila definisi unit/efisiensi/pendapatan',
             'jumlah_produk' => 'angka bila definisi produk',
+            'jumlah_periode_tren_positif' => 'untuk dampak: berapa periode pengukuran (bulan/triwulan/semester/tahun) yang capaiannya naik dibanding periode sebelumnya, angka',
+            'cakupan_data_dampak' => 'untuk dampak: unit_penerima (data unit/kelompok penerima manfaat inovasi) | makro_daerah (statistik seluruh daerah, bukan khusus penerima manfaat)',
         ],
+        'versi_fakta' => 'f2',
     ],
     17 => [
         'kata_kunci' => ['tahapan', 'inisiatif', 'uji coba', 'penerapan', 'jadwal'],

@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Exceptions\GeminiSementaraException;
 use App\Models\KlaimIndikator;
+use App\Services\GeminiService;
 use App\Services\PenilaianBintangService;
 use App\Services\ScreeningDokumenService;
 use Illuminate\Console\Command;
@@ -46,7 +47,7 @@ class ScreeningNilaiCommand extends Command
         foreach ($klaims as $klaim) {
             if ($this->option('ekstrak') || $this->option('ulang')) {
                 foreach ($klaim->dokumenEvidens as $dokumen) {
-                    if (! $this->perluDiproses($dokumen)) {
+                    if (! $this->perluDiproses($dokumen, (int) $klaim->indikator?->nomor_urut)) {
                         continue;
                     }
                     $this->line("  memproses dokumen {$dokumen->id} (indikator {$klaim->indikator->nomor_urut})");
@@ -95,13 +96,13 @@ class ScreeningNilaiCommand extends Command
         return self::SUCCESS;
     }
 
-    protected function perluDiproses($dokumen): bool
+    protected function perluDiproses($dokumen, int $nomor): bool
     {
         $e = $dokumen->ekstraksiTerbaru;
         if (! $e?->berhasil()) {
             return true;
         }
 
-        return $this->option('ulang') && $e->versi_prompt !== config('screening.gemini.versi_prompt');
+        return $this->option('ulang') && $e->versi_prompt !== GeminiService::versiPrompt($nomor ?: null);
     }
 }

@@ -28,8 +28,21 @@ class GeminiService
         'perda', 'perkada', 'sk_kepala_daerah', 'sk_kepala_perangkat_daerah', 'surat_tugas',
         'dokumen_anggaran', 'rkpd', 'sop', 'mou_pks', 'surat_pernyataan_replikasi', 'laporan_monev',
         'laporan_skm', 'buku_pedoman', 'daftar_hadir', 'undangan', 'daftar_penerima_manfaat',
-        'tangkapan_layar', 'foto', 'berita', 'laporan_kegiatan', 'lainnya',
+        'tangkapan_layar', 'foto', 'berita', 'laporan_kegiatan', 'sertifikat', 'lainnya',
     ];
+
+    /**
+     * Versi prompt yang dicatat per indikator: versi template (config screening.gemini.versi_prompt)
+     * ditambah versi daftar fakta indikator bila ada, mis. "v3+f2". Dokumen yang tersimpan dengan
+     * versi lain dianggap perlu diekstrak ulang.
+     */
+    public static function versiPrompt(?int $nomorIndikator): string
+    {
+        $dasar = (string) config('screening.gemini.versi_prompt', 'v1');
+        $fakta = $nomorIndikator ? config("screening_indikator.{$nomorIndikator}.versi_fakta") : null;
+
+        return $fakta ? "{$dasar}+{$fakta}" : $dasar;
+    }
 
     public function aktif(): bool
     {

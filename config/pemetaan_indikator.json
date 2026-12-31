@@ -30,9 +30,10 @@
       { "varian": "% Peningkatan Jumlah Unit", "kata_kunci": ["jumlah unit", "rekapitulasi jumlah unit"] },
       { "varian": "Efisiensi Belanja",         "kata_kunci": ["laporan belanja", "biaya pengeluaran"] },
       { "varian": "Peningkatan Pendapatan",    "kata_kunci": ["laporan keuangan", "pendapatan"] },
-      { "varian": "Jumlah Produk",             "kata_kunci": ["jumlah produk", "produk yang dihasilkan"] }
+      { "varian": "Jumlah Produk",             "kata_kunci": ["jumlah produk", "produk yang dihasilkan"] },
+      { "varian": "Dampak",                    "kata_kunci": ["dampak atau perubahan", "tren capaian"] }
     ],
-    "abaikan_kata_kunci": ["tren capaian"]
+    "abaikan_kata_kunci": []
   },
-  "tidak_dapat_dipetakan": ["tren capaian"]
+  "tidak_dapat_dipetakan": []
 }
