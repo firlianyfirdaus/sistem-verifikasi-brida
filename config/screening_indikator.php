@@ -19,8 +19,11 @@ return [
             'jenis_regulasi' => 'perda | perkada | sk_kepala_daerah | sk_kepala_perangkat_daerah | lainnya',
             'nama_inovasi_disebut_dalam_regulasi' => 'ya | tidak (apakah nama inovasi ini tertulis di regulasi)',
             'perda_tentang_inovasi_daerah' => 'ya | tidak (untuk perda: apakah perda ini mengatur inovasi daerah secara umum)',
+            'ditandatangani_atas_nama_kepala_daerah' => 'ya (di atas jabatan penanda tangan tertulis "a.n." atau "atas nama" Wali Kota/Bupati/Gubernur) | tidak (penanda tangan menandatangani atas jabatannya sendiri)',
+            'tanggal_penetapan' => 'YYYY-MM-DD, tanggal "ditetapkan di" pada regulasi, bila ada',
+            'merujuk_perda' => 'nomor dan tahun Peraturan Daerah tentang inovasi daerah yang disebut di bagian "Mengingat" atau diktum, contoh "9/2023"; kosong bila tidak ada',
         ],
-        'versi_fakta' => 'f2',
+        'versi_fakta' => 'f3',
     ],
     2 => [
         'kata_kunci' => ['keputusan', 'surat tugas', 'tim', 'lampiran'],
@@ -30,12 +33,15 @@ return [
         ],
     ],
     3 => [
-        'kata_kunci' => ['anggaran', 'dpa', 'apbd', 'kegiatan', 'pagu', 'rka'],
+        'kata_kunci' => ['anggaran', 'dpa', 'apbd', 'kegiatan', 'pagu', 'rka', 'rkas', 'arkas', 'bos', 'bosp', 'kertas kerja', 'rba', 'bok', 'jkn'],
         'fakta' => [
             'tahun_anggaran' => 'tahun anggaran dokumen ini, contoh 2025',
-            'kegiatan_inovasi_tercantum' => 'ya | tidak (apakah kegiatan/inovasi ini tercantum)',
+            'kegiatan_inovasi_tercantum' => 'ya (nama atau kegiatan inovasi tertulis di baris item belanja/kegiatan dokumen anggaran itu sendiri) | tidak (tidak tertulis, atau hanya ada di judul tambahan penyusun berkas)',
             'nilai_anggaran' => 'nilai rupiah untuk kegiatan inovasi bila tertulis, angka saja',
+            'uraian_item' => 'uraian item belanja yang memuat nama atau kegiatan inovasi, paling banyak 3, dipisah titik koma',
+            'item_inovasi_distabilo' => 'ya (item belanja inovasi diberi stabilo/warna/tanda) | tidak (item terlihat tanpa tanda) | tidak_terlihat (warna tidak dapat dilihat dari dokumen yang diterima)',
         ],
+        'versi_fakta' => 'f2',
     ],
     4 => [
         'kata_kunci' => ['bimbingan teknis', 'bimtek', 'pelatihan', 'training', 'sosialisasi', 'daftar hadir', 'undangan'],
@@ -47,11 +53,15 @@ return [
         'versi_fakta' => 'f2',
     ],
     5 => [
-        'kata_kunci' => ['rencana kerja pemerintah daerah', 'rkpd', 'program', 'kegiatan'],
+        'kata_kunci' => ['rencana kerja pemerintah daerah', 'rkpd', 'program', 'kegiatan', 'rkas', 'rencana kegiatan dan anggaran sekolah', 'ruk', 'rpk', 'rba', 'rka', 'rkpdes', 'rencana kerja pemerintah desa'],
         'fakta' => [
-            'tahun_rkpd' => 'tahun RKPD dokumen ini',
-            'inovasi_tercantum_di_rkpd' => 'ya | tidak',
+            'tahun_rkpd' => 'tahun dokumen perencanaan ini, contoh 2025',
+            'jenis_dokumen_perencanaan' => 'rkpd (Rencana Kerja Pemerintah Daerah) | rkas (Rencana Kegiatan dan Anggaran Sekolah) | ruk_rpk (Rencana Usulan/Pelaksanaan Kegiatan puskesmas) | rba (Rencana Bisnis dan Anggaran BLUD/BUMD) | rka (Rencana Kerja dan Anggaran BUMD/BUMDes) | rkpdes (Rencana Kerja Pemerintah Desa) | lainnya (selain pilihan di atas)',
+            'inovasi_tercantum_di_rkpd' => 'ya (program/kegiatan inovasi tertulis di tabel program/kegiatan dokumen perencanaan itu sendiri) | tidak (tidak tertulis, atau hanya ada di judul tambahan penyusun berkas)',
+            'bagian_tercantum' => 'bab, bagian, atau halaman dokumen yang memuat program/kegiatan inovasi, bila ada',
+            'program_distabilo' => 'ya (bagian yang memuat program/kegiatan inovasi diberi stabilo/warna/tanda) | tidak (terlihat tanpa tanda) | tidak_terlihat (warna tidak dapat dilihat dari dokumen yang diterima)',
         ],
+        'versi_fakta' => 'f2',
     ],
     6 => [
         'kata_kunci' => ['akademisi', 'universitas', 'swasta', 'komunitas', 'media', 'kerja sama'],
@@ -106,16 +116,21 @@ return [
     13 => [
         'kata_kunci' => ['integrasi', 'terintegrasi', 'layanan', 'unit'],
         'fakta' => [
-            'mode_layanan' => 'daring | luring | keduanya',
-            'cakupan_integrasi' => 'antar_unit | satu_unit | mandiri',
+            'mode_layanan' => 'daring (layanan lewat web, aplikasi, atau platform digital) | luring (layanan tatap muka/manual) | keduanya (daring dan luring)',
+            'cakupan_integrasi' => 'antar_unit (layanan terintegrasi atau terkoordinasi dengan program/layanan perangkat daerah atau unit organisasi lain, atau lebih dari satu urusan pemerintahan; contoh: tergabung dalam mal pelayanan publik atau superApps, kolaborasi dinas kesehatan, dinas PMD, dan dinas sosial) | satu_unit (terintegrasi dengan program/layanan lain di unit organisasi atau urusan yang sama; contoh: satu portal di unit sendiri, memakai aplikasi kementerian dalam salah satu tahapan) | mandiri (layanan berjalan sendiri; website/media sosial/aplikasi terpisah)',
+            'bukti_integrasi' => 'dokumen_kerja_sama (PKS, MoU, SK tim lintas unit) | foto_kegiatan_bersama (foto kegiatan bersama unit lain) | tangkapan_layar_aplikasi (tangkapan layar aplikasi/portal yang terintegrasi) | infografis_atau_pernyataan (hanya gambar, bagan, atau pernyataan tanpa bukti pelaksanaan) | lainnya (selain pilihan di atas)',
         ],
+        'versi_fakta' => 'f2',
     ],
     14 => [
         'kata_kunci' => ['replikasi', 'mereplikasi', 'surat pernyataan', 'kerja sama'],
         'fakta' => [
             'pemda_replikasi' => 'nama pemerintah daerah yang mereplikasi (bukan pemda asal inovasi)',
-            'jenis_dokumen_replikasi' => 'surat_pernyataan | mou_pks | laporan | lainnya',
+            'jenis_dokumen_replikasi' => 'surat_pernyataan (surat pernyataan/keterangan) | mou_pks (perjanjian kerja sama atau MoU) | laporan (laporan/dokumen replikasi) | lainnya (selain pilihan di atas)',
+            'status_replikasi' => 'sudah (surat menyatakan telah melaksanakan/menerapkan replikasi) | rencana (surat hanya menyatakan minat, rencana, atau permohonan untuk mereplikasi) | tidak_jelas (isi surat tidak menyebut dengan jelas sudah atau belum mereplikasi)',
+            'pemilik_inovasi_disebut' => 'nama pemerintah daerah atau unit pemilik inovasi yang ditulis di surat, bila ada',
         ],
+        'versi_fakta' => 'f2',
     ],
     15 => [
         'kata_kunci' => ['aplikasi', 'sistem informasi', 'perangkat', 'alat'],
@@ -132,8 +147,10 @@ return [
             'jumlah_produk' => 'angka bila definisi produk',
             'jumlah_periode_tren_positif' => 'untuk dampak: berapa periode pengukuran (bulan/triwulan/semester/tahun) yang capaiannya naik dibanding periode sebelumnya, angka',
             'cakupan_data_dampak' => 'untuk dampak: unit_penerima (data unit/kelompok penerima manfaat inovasi) | makro_daerah (statistik seluruh daerah, bukan khusus penerima manfaat)',
+            'bentuk_bukti_penerima' => 'daftar_penerima (daftar nama penerima manfaat layanan luring) | rekap_angka (hanya angka rekapitulasi per kelas/kelompok/bulan) | tangkapan_layar_pengguna (tangkapan layar jumlah pengguna layanan daring) | lainnya (selain pilihan di atas)',
+            'ada_tanda_tangan_penerima' => 'ya (daftar memuat kolom tanda tangan penerima yang terisi) | sebagian (sebagian baris belum bertanda tangan) | tidak (tidak ada tanda tangan penerima)',
         ],
-        'versi_fakta' => 'f2',
+        'versi_fakta' => 'f3',
     ],
     17 => [
         'kata_kunci' => ['tahapan', 'inisiatif', 'uji coba', 'penerapan', 'jadwal'],
@@ -155,10 +172,12 @@ return [
         'kata_kunci' => ['monitoring', 'evaluasi', 'survei kepuasan', 'kajian', 'penelitian'],
         'fakta' => [
             'jenis_monev' => 'eksternal (laporan monev berdasarkan hasil penelitian/kajian/analisis) | skm (hasil Survei Kepuasan Masyarakat/pengguna) | internal (laporan monev internal perangkat daerah)',
-            'berbasis_penelitian' => 'ya | tidak (dokumen adalah laporan hasil penelitian, kajian, atau analisis tentang inovasi)',
+            'berbasis_penelitian' => 'ya (dokumen adalah kajian/penelitian/analisis tentang keberhasilan inovasi: ada tujuan atau rumusan masalah, metode, temuan, dan rekomendasi) | tidak (termasuk laporan yang isinya hanya perhitungan IKM/SKM, walaupun dibuat lembaga luar)',
+            'isi_utama' => 'perhitungan_ikm (isi utamanya perhitungan Indeks/Survei Kepuasan Masyarakat) | kajian_analisis (kajian/penelitian tentang keberhasilan inovasi) | laporan_internal (laporan monev internal) | testimoni (testimoni pengguna)',
             'survei_kepuasan' => 'ya | tidak (dokumen memuat hasil survei kepuasan masyarakat/pengguna)',
             'pelaksana_monev' => 'nama lembaga pelaksana bila tertulis',
         ],
+        'versi_fakta' => 'f2',
     ],
     20 => [
         'kata_kunci' => [],

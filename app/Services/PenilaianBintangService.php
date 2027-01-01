@@ -102,6 +102,12 @@ class PenilaianBintangService
             }
         }
 
+        $hanyaTambahan = $fakta->filter(fn ($f) => $f['nama_hanya_tambahan'])->pluck('nama_berkas')->all();
+        if ($hanyaTambahan) {
+            $this->catat('nama_tambahan_penyusun', 'Nama inovasi di tulisan tambahan penyusun', 'peringatan',
+                'Nama inovasi hanya tertulis di judul/label tambahan penyusun berkas, bukan di isi dokumen resmi; tidak dihitung: '.implode(', ', $hanyaTambahan).'.');
+        }
+
         // 2. Aturan umum: nama inovasi.
         $namaPerluCek = false;
         $namaAda = $fakta->contains(fn ($f) => $f['nama_ditemukan'] === true);
@@ -172,19 +178,35 @@ class PenilaianBintangService
                 $peta = $a['peta'];
                 $label = [3 => 'Peraturan Daerah', 2 => 'Peraturan Kepala Daerah', 1 => 'SK Kepala Daerah atau SK Kepala Perangkat Daerah a.n. Kepala Daerah'];
                 $sah = [];
+                $sahDok = [];
                 $umum = [];
+                $tanpaAn = [];
                 foreach ($fakta as $f) {
-                    $b = $peta[$f['fi']['jenis_regulasi'] ?? $f['jenis']] ?? null;
+                    $jenis = $f['fi']['jenis_regulasi'] ?? $f['jenis'];
+                    $b = $peta[$jenis] ?? null;
                     if ($b === null) {
+                        continue;
+                    }
+                    // Lampiran II parameter 1: SK Kepala Perangkat Daerah hanya diakui bila ditandatangani atas nama
+                    // Kepala Daerah (Kick Off hlm 10: mulai 2026 Permendagri 1/2023 diterapkan penuh).
+                    $an = strtolower((string) ($f['fi']['ditandatangani_atas_nama_kepala_daerah'] ?? ''));
+                    if ($jenis === 'sk_kepala_perangkat_daerah' && $an === 'tidak') {
+                        $tanpaAn[] = $f['nama_berkas'];
+
                         continue;
                     }
                     $menyebut = $f['nama_ditemukan'] === true
                         || strtolower((string) ($f['fi']['nama_inovasi_disebut_dalam_regulasi'] ?? '')) === 'ya';
                     if ($menyebut) {
                         $sah[] = $b;
+                        $sahDok[] = $f;
                     } else {
                         $umum[] = ['bintang' => $b, 'jalur' => $f['jalur'], 'berkas' => $f['nama_berkas'], 'fakta' => $f];
                     }
+                }
+                if ($tanpaAn) {
+                    $this->catat('sk_tanpa_atas_nama', 'SK Kepala Perangkat Daerah tanpa a.n. Kepala Daerah', 'peringatan',
+                        'Tidak dihitung: parameter 1 Lampiran II hanya mengakui SK Kepala Daerah atau Keputusan Kepala Perangkat Daerah atas nama Kepala Daerah ('.implode(', ', $tanpaAn).').');
                 }
                 $perdaLandasan = null;
                 if ($sah) {
@@ -202,10 +224,20 @@ class PenilaianBintangService
                     $this->catat('regulasi_umum', 'Regulasi tanpa nama inovasi', 'peringatan',
                         "{$label[$u['bintang']]} ({$u['berkas']}) tidak menyebut nama inovasi; dianggap regulasi umum dan tidak dihitung.");
                 }
+                // Catatan b: Perkada/SK yang memuat nama inovasi harus juncto Perda tersebut. Ekstraksi v4 menanyakan
+                // rujukan Perda; bila sudah ditanyakan dan tidak ada satu pun yang merujuk, Perda tidak dihitung.
+                $faktaBaru = collect($sahDok)->contains(fn ($f) => array_key_exists('ditandatangani_atas_nama_kepala_daerah', $f['fi']));
+                $merujuk = collect($sahDok)->contains(fn ($f) => trim((string) ($f['fi']['merujuk_perda'] ?? '')) !== '');
+                if ($perdaLandasan && $faktaBaru && ! $merujuk) {
+                    $this->catat('perda_landasan', 'Perda landasan inovasi daerah', 'peringatan',
+                        'Perda ('.$perdaLandasan['berkas'].') tidak dihitung: Perkada/SK yang memuat nama inovasi tidak merujuk Perda tersebut (Lampiran II catatan b).');
+                    $perdaLandasan = null;
+                }
                 if ($perdaLandasan) {
                     $sah[] = 3;
                     $f = $perdaLandasan['fakta'];
-                    $cek = 'Perda ('.$perdaLandasan['berkas'].') dihitung sebagai landasan inovasi daerah karena ada Perkada/SK yang memuat nama inovasi (Lampiran II catatan b). Pastikan SK tersebut juncto Perda ini';
+                    $cek = 'Perda ('.$perdaLandasan['berkas'].') dihitung sebagai landasan inovasi daerah karena ada Perkada/SK yang memuat nama inovasi (Lampiran II catatan b). '
+                        .($merujuk ? 'Perkada/SK merujuk Perda '.collect($sahDok)->pluck('fi.merujuk_perda')->filter()->first().'; pastikan nomornya sama' : 'Pastikan SK tersebut juncto Perda ini');
                     if (strtolower((string) ($f['fi']['perda_tentang_inovasi_daerah'] ?? '')) !== 'ya') {
                         $cek .= ' dan Perda ini memang tentang inovasi daerah';
                     }
@@ -213,6 +245,9 @@ class PenilaianBintangService
                         $cek .= "; Perda harus diatur sebelum {$t0}, dokumen bertahun {$f['tahun']}";
                     }
                     $this->catat('perda_landasan', 'Perda landasan inovasi daerah', 'peringatan', $cek.'.');
+                }
+                if (! $sah && $tanpaAn && ! $umum) {
+                    return $this->hasil(null, true, 'SK penetapan inovasi ditandatangani Kepala Perangkat Daerah tanpa a.n. Kepala Daerah, sehingga tidak diakui parameter Lampiran II.');
                 }
                 if (! $sah) {
                     if ($umum && collect($umum)->contains(fn ($u) => $u['jalur'] !== HasilEkstraksi::JALUR_TEKS)) {
@@ -225,7 +260,17 @@ class PenilaianBintangService
                 }
                 $b = max($sah);
                 $this->catat('jenis_regulasi', 'Jenis regulasi', 'lulus', $label[$b]);
-                if ($b === 1 && $fakta->contains(fn ($f) => ($f['fi']['jenis_regulasi'] ?? $f['jenis']) === 'sk_kepala_perangkat_daerah')) {
+                // Catatan d: SK ditetapkan sesuai tahun penerapan inovasi. Tafsirnya belum pasti, jadi hanya peringatan.
+                foreach ($sahDok as $f) {
+                    $th = $this->tahunDari($f['fi']['tanggal_penetapan'] ?? null);
+                    $jenisSk = in_array($f['fi']['jenis_regulasi'] ?? $f['jenis'], ['sk_kepala_daerah', 'sk_kepala_perangkat_daerah'], true);
+                    if ($jenisSk && $th && $tahunMulai && $th !== $tahunMulai) {
+                        $this->catat('catatan_d', 'SK sesuai tahun penerapan (catatan d)', 'peringatan',
+                            "SK ({$f['nama_berkas']}) ditetapkan tahun {$th}, sedangkan inovasi mulai diterapkan tahun {$tahunMulai}; mohon dicek.");
+                    }
+                }
+                if ($b === 1 && collect($sahDok)->contains(fn ($f) => ($f['fi']['jenis_regulasi'] ?? $f['jenis']) === 'sk_kepala_perangkat_daerah'
+                    && ! array_key_exists('ditandatangani_atas_nama_kepala_daerah', $f['fi']))) {
                     $this->catat('sk_atas_nama', 'SK Kepala Perangkat Daerah', 'peringatan',
                         'Mulai 2026 hanya SK Kepala Perangkat Daerah yang ditandatangani atas nama Kepala Daerah yang diterima; mohon dicek.');
                 }
@@ -248,6 +293,7 @@ class PenilaianBintangService
             case 3: // Anggaran (BSKDN 2026): T-2,T-1,T-0 ★3; dua tahun berturut-turut (T-1+T-0 / T-1+T-2) ★2; salah satu ★1
                 $tahun = $this->tahunTercantum($fakta, 'tahun_anggaran', 'kegiatan_inovasi_tercantum');
                 $b = self::bintangAnggaran($tahun, $t0);
+                $this->cekStabilo($fakta, 'item_inovasi_distabilo', 'kegiatan_inovasi_tercantum', 'item belanja');
                 $this->catat('tahun_anggaran', 'Tahun anggaran yang memuat kegiatan inovasi', $b ? 'lulus' : 'gagal', $tahun ? implode(', ', $tahun) : 'tidak ada');
 
                 return $this->hasil($b, true, $b
@@ -305,6 +351,7 @@ class PenilaianBintangService
             case 5: // RKPD: T-1,T-2,T0 ★3; T-1 dan T-2 ★2; T-1 atau T-2 ★1
                 $tahun = $this->tahunTercantum($fakta, 'tahun_rkpd', 'inovasi_tercantum_di_rkpd');
                 $ada = fn ($t) => in_array($t, $tahun, true);
+                $this->cekStabilo($fakta, 'program_distabilo', 'inovasi_tercantum_di_rkpd', 'program/kegiatan');
                 $b = match (true) {
                     $ada($t0 - 1) && $ada($t0 - 2) && $ada($t0) => 3,
                     $ada($t0 - 1) && $ada($t0 - 2) => 2,
@@ -315,7 +362,7 @@ class PenilaianBintangService
 
                 return $this->hasil($b, true, $b
                     ? 'Inovasi tercantum di RKPD tahun '.implode(', ', $tahun).'.'
-                    : 'Inovasi tidak ditemukan di RKPD T-1 atau T-2.', ['tahun_rkpd' => $tahun]);
+                    : 'Inovasi tidak ditemukan di RKPD T-1 atau T-2.', ['tahun_rkpd' => $tahun, 'jenis_dokumen' => $this->daftarUnik($fakta, 'jenis_dokumen_perencanaan')]);
 
             case 6: // Aktor (BSKDN 2026): 5 atau lebih ★3, 4 ★2, 3 ★1
                 $n = $this->angkaMaks($fakta, ['jumlah_aktor', 'jumlah_unsur_aktor']);
@@ -433,11 +480,35 @@ class PenilaianBintangService
 
                 return $this->hasil($b, true, "Proses layanan {$hari} hari.", ['hari' => $hari]);
 
-            case 13: // Integrasi: antar unit ★3, satu unit ★2, mandiri ★1
-                return $this->petaTertinggi($fakta, 'cakupan_integrasi', ['antar_unit' => 3, 'satu_unit' => 2, 'mandiri' => 1], 'Layanan');
+            case 13: // Integrasi: antar unit ★3, satu unit ★2, mandiri ★1 (sub-indikator digital dan nondigital, Lampiran II hal. 45-46)
+                $hasil = $this->petaTertinggi($fakta, 'cakupan_integrasi', ['antar_unit' => 3, 'satu_unit' => 2, 'mandiri' => 1], 'Layanan');
+                $berbukti = $fakta->filter(fn ($f) => ($f['fi']['cakupan_integrasi'] ?? '') !== '');
+                $bukti = $berbukti->map(fn ($f) => strtolower((string) ($f['fi']['bukti_integrasi'] ?? '')))->filter();
+                if ($bukti->isNotEmpty() && $bukti->every(fn ($b) => $b === 'infografis_atau_pernyataan') && ($hasil['bintang'] ?? 0) >= 2) {
+                    $this->catat('bukti_integrasi', 'Bukti integrasi layanan', 'peringatan',
+                        'Bukti hanya berupa infografis/pernyataan tanpa dokumen kerja sama, foto kegiatan bersama, atau tangkapan layar layanan terintegrasi; mohon dicek.');
+                }
+
+                return $hasil;
 
             case 14: // Replikasi: 3 ★3, 2 ★2, 1 ★1 daerah berbeda (di luar pemda asal)
                 $asal = $this->normalPemda(NamaPemda::asal($klaim->inovasi->pemda));
+                // Lampiran II: surat pernyataan TELAH mereplikasi. Surat minat/rencana tidak dihitung.
+                $bukanSudah = $fakta->filter(fn ($f) => in_array(strtolower((string) ($f['fi']['status_replikasi'] ?? '')), ['rencana', 'tidak_jelas'], true));
+                if ($bukanSudah->isNotEmpty()) {
+                    $this->catat('replikasi_belum', 'Surat belum menyatakan telah mereplikasi', 'peringatan',
+                        'Tidak dihitung (minat/rencana atau tidak jelas): '.$bukanSudah->pluck('nama_berkas')->implode(', ').'.');
+                }
+                $pemilikLain = $fakta->filter(function ($f) use ($asal) {
+                    $pemilik = $this->normalPemda((string) ($f['fi']['pemilik_inovasi_disebut'] ?? ''));
+
+                    return $pemilik !== '' && $asal !== '' && ! str_contains($pemilik, $asal) && ! str_contains($asal, $pemilik);
+                });
+                if ($pemilikLain->isNotEmpty()) {
+                    $this->catat('pemilik_inovasi', 'Pemilik inovasi di surat replikasi', 'peringatan',
+                        'Surat menyebut pemilik inovasi selain pemda asal; mohon dicek: '.$pemilikLain->pluck('nama_berkas')->implode(', ').'.');
+                }
+                $fakta = $fakta->reject(fn ($f) => in_array(strtolower((string) ($f['fi']['status_replikasi'] ?? '')), ['rencana', 'tidak_jelas'], true));
                 $pemda = collect($this->daftarUnik($fakta, 'pemda_replikasi'))
                     ->map(fn ($p) => $this->normalPemda($p))->filter(fn ($p) => $p !== '' && $p !== $asal)->unique()->values()->all();
                 if (! $pemda) {
@@ -480,17 +551,41 @@ class PenilaianBintangService
                 return $this->hasil($b, true, "Pengaduan selesai {$persen}%.", ['persen' => $persen, 'jumlah' => $jumlah, 'selesai' => $selesai]);
 
             case 19: // Monev: hasil penelitian/kajian/analisis ★3, survei kepuasan ★2, monev internal ★1
-                $ya = fn ($k) => $fakta->contains(fn ($f) => strtolower((string) ($f['fi'][$k] ?? '')) === 'ya');
-                if ($ya('berbasis_penelitian')) {
-                    return $this->hasil(3, true, 'Monitoring dan evaluasi berupa laporan hasil penelitian/kajian/analisis.');
-                }
-                if ($ya('survei_kepuasan')) {
-                    $hasil = $this->petaTertinggi($fakta, 'jenis_monev', ['eksternal' => 3, 'skm' => 2, 'internal' => 1], 'Monitoring dan evaluasi');
+                // Laporan yang isinya hanya perhitungan IKM/SKM tetap bintang 2 walaupun dibuat lembaga luar.
+                $peta = ['eksternal' => 3, 'skm' => 2, 'internal' => 1];
+                $ikmLuar = false;
+                $nilai = $fakta->map(function ($f) use ($peta, &$ikmLuar) {
+                    $isi = strtolower((string) ($f['fi']['isi_utama'] ?? ''));
+                    $penelitian = strtolower((string) ($f['fi']['berbasis_penelitian'] ?? '')) === 'ya';
+                    $survei = strtolower((string) ($f['fi']['survei_kepuasan'] ?? '')) === 'ya';
+                    $jenis = $peta[strtolower((string) ($f['fi']['jenis_monev'] ?? ''))] ?? null;
+                    if ($isi === 'perhitungan_ikm') {
+                        $ikmLuar = $ikmLuar || $penelitian || $jenis === 3;
 
-                    return ($hasil['bintang'] ?? 0) >= 2 ? $hasil : $this->hasil(2, true, 'Monitoring dan evaluasi berupa hasil survei kepuasan masyarakat.');
+                        return 2;
+                    }
+                    if ($penelitian && in_array($isi, ['', 'kajian_analisis'], true)) {
+                        return 3;
+                    }
+                    if ($survei) {
+                        return max(2, $jenis ?? 0);
+                    }
+
+                    return $jenis;
+                })->filter();
+                if ($ikmLuar) {
+                    $this->catat('monev_ikm', 'Laporan survei kepuasan', 'peringatan',
+                        'Laporan berisi perhitungan IKM/SKM; dihitung sebagai Survei Kepuasan Masyarakat (bintang 2), bukan kajian/penelitian, walaupun dibuat pihak luar.');
+                }
+                if ($nilai->isEmpty()) {
+                    return $this->hasil(null, false, 'Monitoring dan evaluasi: informasi tidak dapat dibaca dari bukti.');
                 }
 
-                return $this->petaTertinggi($fakta, 'jenis_monev', ['eksternal' => 3, 'skm' => 2, 'internal' => 1], 'Monitoring dan evaluasi');
+                return $this->hasil($nilai->max(), true, [
+                    3 => 'Monitoring dan evaluasi berupa laporan hasil penelitian/kajian/analisis.',
+                    2 => 'Monitoring dan evaluasi berupa hasil survei kepuasan masyarakat.',
+                    1 => 'Monitoring dan evaluasi berupa laporan monev internal.',
+                ][$nilai->max()]);
         }
 
         return $this->hasil(null, false, "Indikator {$nomor} belum memiliki aturan otomatis.");
@@ -523,6 +618,21 @@ class PenilaianBintangService
         }
 
         if ($definisi === 'orang') {
+            // Lampiran II: untuk layanan luring, rekapitulasi wajib dilampiri tanda tangan penerima manfaat.
+            // Tangkapan layar jumlah pengguna layanan daring tidak memerlukan tanda tangan.
+            $tanpaTtd = $fakta->filter(fn ($f) => strtolower((string) ($f['fi']['ada_tanda_tangan_penerima'] ?? '')) === 'tidak'
+                && strtolower((string) ($f['fi']['bentuk_bukti_penerima'] ?? '')) !== 'tangkapan_layar_pengguna');
+            if ($tanpaTtd->isNotEmpty()) {
+                $this->catat('ttd_penerima', 'Tanda tangan penerima manfaat', 'peringatan',
+                    'Rekap/daftar tanpa tanda tangan penerima tidak dihitung: '.$tanpaTtd->pluck('nama_berkas')->implode(', ').'.');
+                $fakta = $fakta->reject(fn ($f) => $tanpaTtd->contains(fn ($t) => $t['id_dokumen'] === $f['id_dokumen']))->values();
+                if ($fakta->isEmpty()) {
+                    return $this->hasil(null, false, 'Bukti penerima manfaat tidak memuat tanda tangan penerima, padahal Lampiran II mewajibkannya untuk layanan luring. Mohon diperiksa verifikator.', ['definisi' => 'orang']);
+                }
+            }
+            if ($fakta->contains(fn ($f) => strtolower((string) ($f['fi']['ada_tanda_tangan_penerima'] ?? '')) === 'sebagian')) {
+                $this->catat('ttd_sebagian', 'Tanda tangan penerima manfaat', 'peringatan', 'Sebagian baris daftar belum bertanda tangan; jumlah yang sah bisa lebih kecil, mohon dicek.');
+            }
             $n = $this->jumlahOrang($fakta, 'jumlah_orang_tertulis');
             if ($n['nilai'] === null) {
                 return $this->hasil(null, false, 'Jumlah penerima manfaat tidak dapat dibaca.', $n);
@@ -792,6 +902,9 @@ class PenilaianBintangService
     {
         $e = $dokumen->ekstraksiTerbaru;
         $f = $e->fakta ?? [];
+        // Prompt v4: nama yang hanya ada di tulisan tambahan penyusun berkas tidak dihitung.
+        $namaResmi = strtolower(trim((string) ($f['nama_inovasi_di_isi_resmi'] ?? ''))) ?: null;
+        $namaTerlihat = ($f['nama_inovasi_ditemukan'] ?? null) === true || $this->namaAdaDiTeks($e->halaman_teks);
 
         return [
             'id_dokumen' => $dokumen->id,
@@ -801,7 +914,10 @@ class PenilaianBintangService
             'jenis' => $f['jenis_dokumen'] ?? null,
             'tahun' => isset($f['tahun_dokumen']) ? (int) $f['tahun_dokumen'] ?: null : null,
             'tingkat' => $f['penetap_tingkat'] ?? null,
-            'nama_ditemukan' => ($f['nama_inovasi_ditemukan'] ?? null) === true || $this->namaAdaDiTeks($e->halaman_teks),
+            'nama_ditemukan' => $namaTerlihat && $namaResmi !== 'tidak',
+            'nama_hanya_tambahan' => $namaTerlihat && $namaResmi === 'tidak',
+            'nama_resmi' => $namaResmi,
+            'tambahan_penyusun' => strtolower(trim((string) ($f['ada_tambahan_penyusun'] ?? ''))) ?: null,
             'nama_oleh_ai' => $f['nama_inovasi_ditemukan'] ?? null,
             'fi' => array_map(fn ($v) => is_string($v) ? trim($v) : $v, $f['fakta_indikator'] ?? []),
             'sistem' => $f['sistem'] ?? [],
@@ -883,7 +999,10 @@ class PenilaianBintangService
         foreach ($fakta as $f) {
             $th = $this->tahunDari($f['fi'][$kunciTahun] ?? null) ?? $f['tahun'];
             $tercantum = strtolower((string) ($f['fi'][$kunciTercantum] ?? ''));
-            if ($th && $tercantum === 'ya') {
+            if ($th && $tercantum === 'ya' && $f['nama_resmi'] === 'tidak') {
+                $this->catat("tercantum_{$th}", "Dokumen tahun {$th}", 'peringatan',
+                    'Inovasi hanya tertulis di judul/label tambahan penyusun berkas, bukan di isi dokumen; tidak dihitung.');
+            } elseif ($th && $tercantum === 'ya') {
                 $tahun[] = $th;
             } elseif ($th) {
                 $this->catat("tercantum_{$th}", "Dokumen tahun {$th}", 'peringatan', 'Kegiatan/inovasi tidak terbaca di dokumen ini; tidak dihitung, mohon dicek.');
@@ -893,6 +1012,25 @@ class PenilaianBintangService
         sort($tahun);
 
         return $tahun;
+    }
+
+    /**
+     * Lampiran II (indikator 18 dan 21): bagian yang memuat inovasi wajib di-highlight. Tanpa stabilo bukti tetap
+     * dihitung, diberi peringatan; keputusan menolak ada pada verifikator.
+     */
+    protected function cekStabilo(Collection $fakta, string $kunciStabilo, string $kunciTercantum, string $bagian): void
+    {
+        $dihitung = $fakta->filter(fn ($f) => strtolower((string) ($f['fi'][$kunciTercantum] ?? '')) === 'ya' && $f['nama_resmi'] !== 'tidak');
+        $tanpa = $dihitung->filter(fn ($f) => strtolower((string) ($f['fi'][$kunciStabilo] ?? '')) === 'tidak')->pluck('nama_berkas')->all();
+        $gelap = $dihitung->filter(fn ($f) => strtolower((string) ($f['fi'][$kunciStabilo] ?? '')) === 'tidak_terlihat')->pluck('nama_berkas')->all();
+        if ($tanpa) {
+            $this->catat('stabilo', 'Highlight pada '.$bagian.' inovasi', 'peringatan',
+                'Lampiran II mewajibkan highlight/tanda pada '.$bagian.' inovasi; belum ada pada: '.implode(', ', $tanpa).'.');
+        }
+        if ($gelap) {
+            $this->catat('stabilo_tidak_terlihat', 'Highlight pada '.$bagian.' inovasi', 'tidak_dapat_diperiksa',
+                'Warna tidak dapat diperiksa otomatis pada: '.implode(', ', $gelap).'; mohon dicek.');
+        }
     }
 
     protected function petaTertinggi(Collection $fakta, string $kunci, array $peta, string $awalan): array

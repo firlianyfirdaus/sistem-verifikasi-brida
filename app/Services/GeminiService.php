@@ -133,6 +133,9 @@ class GeminiService
                 'penetap_tingkat' => ['type' => $t('STRING'), 'enum' => ['kepala_daerah', 'kepala_perangkat_daerah', 'lainnya', 'tidak_ada']],
                 'instansi_penerbit' => $string(),
                 'nama_inovasi_ditemukan' => ['type' => $t('BOOLEAN')],
+                // Prompt v4: tulisan tambahan penyusun berkas dan letak nama inovasi (ya | tidak).
+                'ada_tambahan_penyusun' => $string(),
+                'nama_inovasi_di_isi_resmi' => $string(),
                 'fakta_indikator' => [
                     'type' => $t('ARRAY'),
                     'items' => [
