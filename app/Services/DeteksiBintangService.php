@@ -195,19 +195,19 @@ class DeteksiBintangService
                 }
                 break;
 
-            case 7: // Pelaksana Inovasi Daerah
-                // Kriteria 2026:
-                // Bintang 3 = Ada pelaksana dan ditetapkan dengan SK Kepala Daerah
-                // Bintang 2 = Ada pelaksana dan ditetapkan dengan SK Kepala Perangkat Daerah
-                // Jika teks/bukti menyebut "Kepala Perangkat Daerah" / "OPD" -> bukan Bintang 3, melainkan Bintang 2.
-                if (str_contains($lower, 'kepala perangkat daerah') || str_contains($lower, 'kepala opd') || str_contains($lower, 'perangkat daerah')) {
-                    return ['bintang' => 2, 'status' => 'otomatis', 'pesan' => 'Ditetapkan dengan SK Kepala Perangkat Daerah'];
-                }
-                if (str_contains($lower, 'kepala daerah') && !str_contains($lower, 'tidak ditetapkan')) {
-                    return ['bintang' => 3, 'status' => 'otomatis', 'pesan' => 'Ditetapkan dengan SK Kepala Daerah'];
-                }
+            case 7: // Pelaksana Inovasi Daerah (BSKDN 2026, Lampiran II hal. 42)
+                // ★3 SK/Surat Penugasan/Surat Perintah Kepala Daerah dan/atau SK Kepala PD atas nama Kepala Daerah
+                // ★2 Surat Penugasan/Surat Perintah Kepala Perangkat Daerah atau yang setara
+                // ★1 ada pelaksana tetapi tidak ditetapkan dengan Surat Penugasan Kepala PD atau SK Kepala Daerah
                 if (str_contains($lower, 'tidak ditetapkan')) {
-                    return ['bintang' => 1, 'status' => 'otomatis', 'pesan' => 'Ada pelaksana tapi tidak ditetapkan SK'];
+                    return ['bintang' => 1, 'status' => 'otomatis', 'pesan' => 'Ada pelaksana tetapi tidak ditetapkan dengan surat penetapan'];
+                }
+                if (str_contains($lower, 'atas nama kepala daerah') || str_contains($lower, 'a.n. kepala daerah') || str_contains($lower, 'a.n kepala daerah')
+                    || preg_match('/(sk|surat penugasan|surat perintah)[^.]*kepala daerah/', preg_replace('/kepala perangkat daerah/', 'kpd', $lower))) {
+                    return ['bintang' => 3, 'status' => 'otomatis', 'pesan' => 'Ditetapkan oleh Kepala Daerah atau SK Kepala Perangkat Daerah a.n. Kepala Daerah'];
+                }
+                if (str_contains($lower, 'kepala perangkat daerah') || str_contains($lower, 'kepala opd') || str_contains($lower, 'perangkat daerah')) {
+                    return ['bintang' => 2, 'status' => 'otomatis', 'pesan' => 'Ditetapkan dengan Surat Penugasan/Surat Perintah Kepala Perangkat Daerah'];
                 }
                 break;
 

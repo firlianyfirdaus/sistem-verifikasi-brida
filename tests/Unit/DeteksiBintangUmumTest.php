@@ -60,6 +60,10 @@ class DeteksiBintangUmumTest extends TestCase
 
     public function test_rumusan_bskdn_2026_aktor_dan_bimtek_terdeteksi(): void
     {
+        // Pelaksana (laporan Genting 2026): rumusan bintang 3 menyebut juga "SK Kepala Perangkat Daerah atas nama".
+        $this->assertSame(3, $this->bintang('Ada pelaksana dan ditetapkan dengan SK/Surat Penugasan/Surat Perintah Kepala Daerah dan/atau SK Kepala Perangkat Daerah atas nama Kepala Daerah', 7));
+        $this->assertSame(2, $this->bintang('Ada pelaksana dan ditetapkan dengan Surat Penugasan atau Surat Perintah Kepala Perangkat Daerah atau yang setara', 7));
+        $this->assertSame(1, $this->bintang('Ada pelaksana namun tidak ditetapkan dengan Surat Penugasan Kepala Perangkat Daerah atau SK Kepala Daerah', 7));
         $this->assertSame(1, $this->bintang('Dampak Inovasi telah menunjukkan tren kinerja positif dalam 1 (satu) periode waktu pengukuran', 16));
         $this->assertSame(3, $this->bintang('Dampak Inovasi telah menunjukkan tren kinerja positif dalam 3 (tiga) periode waktu pengukuran', 16));
         $this->assertSame(3, $this->bintang('Inovasi melibatkan 5 Aktor atau lebih', 6));

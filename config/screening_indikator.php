@@ -18,7 +18,9 @@ return [
         'fakta' => [
             'jenis_regulasi' => 'perda | perkada | sk_kepala_daerah | sk_kepala_perangkat_daerah | lainnya',
             'nama_inovasi_disebut_dalam_regulasi' => 'ya | tidak (apakah nama inovasi ini tertulis di regulasi)',
+            'perda_tentang_inovasi_daerah' => 'ya | tidak (untuk perda: apakah perda ini mengatur inovasi daerah secara umum)',
         ],
+        'versi_fakta' => 'f2',
     ],
     2 => [
         'kata_kunci' => ['keputusan', 'surat tugas', 'tim', 'lampiran'],

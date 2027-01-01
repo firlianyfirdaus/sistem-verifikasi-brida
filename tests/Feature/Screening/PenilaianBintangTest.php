@@ -306,17 +306,46 @@ class PenilaianBintangTest extends TestCase
         $this->assertSame($harapan, $h->bintang_sistem, $h->alasan);
     }
 
-    public function test_regulasi_umum_tanpa_nama_inovasi_tidak_menaikkan_bintang(): void
+    public function test_perda_landasan_inovasi_daerah_dengan_sk_yang_memuat_nama_bintang_tiga(): void
     {
-        // Kasus nyata: Perda tentang Inovasi Daerah (umum) + SK Kepala PD yang menetapkan inovasi.
+        // Lampiran II catatan b (kasus Genting): Perda tentang Inovasi Daerah tanpa nama inovasi
+        // + SK Kepala PD a.n. Kepala Daerah yang memuat nama inovasi = Perda (bintang 3).
+        $h = $this->nilai($this->klaim(1, 3, [
+            $this->fi(['jenis_regulasi' => 'sk_kepala_perangkat_daerah', 'nama_inovasi_disebut_dalam_regulasi' => 'ya'], ['tahun_dokumen' => 2025]),
+            $this->fi(['jenis_regulasi' => 'perda', 'nama_inovasi_disebut_dalam_regulasi' => 'tidak', 'perda_tentang_inovasi_daerah' => 'ya'], ['tahun_dokumen' => 2022, 'nama_inovasi_ditemukan' => false]),
+        ]));
+
+        $this->assertSame(3, $h->bintang_sistem, $h->alasan);
+        $this->assertSame(HasilScreening::COCOK, $h->status_screening);
+        $landasan = collect($h->aturan)->firstWhere('kode', 'perda_landasan');
+        $this->assertSame('peringatan', $landasan['hasil']);
+        $this->assertStringContainsString('juncto', $landasan['catatan']);
+        $this->assertNull(collect($h->aturan)->firstWhere('kode', 'regulasi_umum'));
+    }
+
+    public function test_perda_bukan_tentang_inovasi_daerah_tidak_dihitung(): void
+    {
         $h = $this->nilai($this->klaim(1, 3, [
             $this->fi(['jenis_regulasi' => 'sk_kepala_perangkat_daerah', 'nama_inovasi_disebut_dalam_regulasi' => 'ya']),
-            $this->fi(['jenis_regulasi' => 'perda', 'nama_inovasi_disebut_dalam_regulasi' => 'tidak'], ['nama_inovasi_ditemukan' => false]),
+            $this->fi(['jenis_regulasi' => 'perda', 'nama_inovasi_disebut_dalam_regulasi' => 'tidak', 'perda_tentang_inovasi_daerah' => 'tidak'], ['nama_inovasi_ditemukan' => false]),
         ]));
 
         $this->assertSame(1, $h->bintang_sistem);
         $this->assertSame(HasilScreening::TIDAK_COCOK, $h->status_screening);
         $this->assertSame('peringatan', collect($h->aturan)->firstWhere('kode', 'regulasi_umum')['hasil']);
+    }
+
+    public function test_perda_landasan_fakta_lama_dan_tahun_berjalan_diberi_catatan(): void
+    {
+        $h = $this->nilai($this->klaim(1, 3, [
+            $this->fi(['jenis_regulasi' => 'sk_kepala_daerah', 'nama_inovasi_disebut_dalam_regulasi' => 'ya']),
+            $this->fi(['jenis_regulasi' => 'perda', 'nama_inovasi_disebut_dalam_regulasi' => 'tidak'], ['tahun_dokumen' => 2026, 'nama_inovasi_ditemukan' => false]),
+        ]));
+
+        $this->assertSame(3, $h->bintang_sistem);
+        $catatan = collect($h->aturan)->firstWhere('kode', 'perda_landasan')['catatan'];
+        $this->assertStringContainsString('memang tentang inovasi daerah', $catatan);
+        $this->assertStringContainsString('sebelum 2026', $catatan);
     }
 
     public function test_perda_yang_menyebut_nama_inovasi_bintang_tiga(): void

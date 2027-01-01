@@ -166,8 +166,9 @@ class PenilaianBintangService
 
         switch ($nomor) {
             case 1: // Regulasi (BSKDN 2026): Perda ★3, Perkada ★2, SK Kepala Daerah / SK Kepala PD a.n. Kepala Daerah ★1
-                // Hanya regulasi yang MENETAPKAN inovasi ini (menyebut namanya) yang dihitung;
-                // regulasi umum, mis. Perda tentang Inovasi Daerah, tidak menaikkan bintang.
+                // Perkada/SK harus memuat nama inovasi (Lampiran II catatan a). Perda landasan inovasi daerah
+                // tidak perlu memuat nama, asal disertai Perkada/SK yang memuat daftar inovasi dan juncto
+                // perda tersebut (catatan b); Perda/Perkada berlaku dan diatur sebelum tahun ukur (catatan c).
                 $peta = $a['peta'];
                 $label = [3 => 'Peraturan Daerah', 2 => 'Peraturan Kepala Daerah', 1 => 'SK Kepala Daerah atau SK Kepala Perangkat Daerah a.n. Kepala Daerah'];
                 $sah = [];
@@ -182,12 +183,36 @@ class PenilaianBintangService
                     if ($menyebut) {
                         $sah[] = $b;
                     } else {
-                        $umum[] = ['bintang' => $b, 'jalur' => $f['jalur'], 'berkas' => $f['nama_berkas']];
+                        $umum[] = ['bintang' => $b, 'jalur' => $f['jalur'], 'berkas' => $f['nama_berkas'], 'fakta' => $f];
+                    }
+                }
+                $perdaLandasan = null;
+                if ($sah) {
+                    foreach ($umum as $i => $u) {
+                        $f = $u['fakta'];
+                        $topik = strtolower((string) ($f['fi']['perda_tentang_inovasi_daerah'] ?? ''));
+                        if ($u['bintang'] === 3 && $topik !== 'tidak') {
+                            $perdaLandasan = $u;
+                            unset($umum[$i]);
+                            break;
+                        }
                     }
                 }
                 foreach ($umum as $u) {
                     $this->catat('regulasi_umum', 'Regulasi tanpa nama inovasi', 'peringatan',
                         "{$label[$u['bintang']]} ({$u['berkas']}) tidak menyebut nama inovasi; dianggap regulasi umum dan tidak dihitung.");
+                }
+                if ($perdaLandasan) {
+                    $sah[] = 3;
+                    $f = $perdaLandasan['fakta'];
+                    $cek = 'Perda ('.$perdaLandasan['berkas'].') dihitung sebagai landasan inovasi daerah karena ada Perkada/SK yang memuat nama inovasi (Lampiran II catatan b). Pastikan SK tersebut juncto Perda ini';
+                    if (strtolower((string) ($f['fi']['perda_tentang_inovasi_daerah'] ?? '')) !== 'ya') {
+                        $cek .= ' dan Perda ini memang tentang inovasi daerah';
+                    }
+                    if ($f['tahun'] && $f['tahun'] >= $t0) {
+                        $cek .= "; Perda harus diatur sebelum {$t0}, dokumen bertahun {$f['tahun']}";
+                    }
+                    $this->catat('perda_landasan', 'Perda landasan inovasi daerah', 'peringatan', $cek.'.');
                 }
                 if (! $sah) {
                     if ($umum && collect($umum)->contains(fn ($u) => $u['jalur'] !== HasilEkstraksi::JALUR_TEKS)) {
@@ -206,6 +231,7 @@ class PenilaianBintangService
                 }
 
                 return $this->hasil($b, true, "Regulasi penetapan inovasi tertinggi: {$label[$b]}."
+                    .($perdaLandasan ? ' Perda tanpa nama inovasi dihitung sebagai landasan karena disertai SK yang memuat nama inovasi.' : '')
                     .($umum ? ' Regulasi umum tanpa nama inovasi tidak dihitung.' : ''), ['regulasi_tertinggi' => $label[$b]]);
 
             case 2: // SDM: >30 ★3, 11-30 ★2, 1-10 ★1

@@ -187,14 +187,15 @@ class DeteksiBintangServiceTest extends TestCase
         $this->assertEquals(2, $this->service->deteksi('Inovasi melibatkan 4 Aktor', 6, 2026)['bintang']);
     }
 
-    public function test_pelaksana_sk_kepala_perangkat_daerah_bukan_bintang_3()
+    public function test_pelaksana_rumusan_bintang_3_bskdn_2026()
     {
-        // Bintang 3 = SK Kepala Daerah, Bintang 2 = SK Kepala Perangkat Daerah.
-        // Jika teks/bukti menyebut "Kepala Perangkat Daerah" -> BUKAN bintang 3, melainkan bintang 2.
+        // BSKDN 2026 (Lampiran II hal. 42): parameter 3 = SK/Surat Penugasan/Surat Perintah Kepala Daerah
+        // dan/atau SK Kepala Perangkat Daerah atas nama Kepala Daerah. Kalimat ini bintang 3, bukan 2.
         $res = $this->service->deteksi('Ada pelaksana dan ditetapkan dengan SK/Surat Penugasan/Surat Perintah Kepala Daerah dan/atau SK Kepala Perangkat Daerah atas nama Kepala Daerah', 7, 2026);
-        $this->assertEquals(2, $res['bintang']);
-        $this->assertNotEquals(3, $res['bintang']);
+        $this->assertEquals(3, $res['bintang']);
         $this->assertEquals('otomatis', $res['status']);
+
+        $this->assertEquals(2, $this->service->deteksi('Ada pelaksana dan ditetapkan dengan SK Kepala Perangkat Daerah', 7, 2026)['bintang']);
     }
 
     public function test_teks_dengan_tanda_kriteria_laporan_berbeda_jangan_pilih_otomatis()
