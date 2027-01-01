@@ -447,6 +447,9 @@ class PenilaianBintangService
                     return $this->hasil(1, true, 'Tidak ada data pengaduan yang terbaca (dokumen IID: tidak ada pengaduan = 1 bintang).');
                 }
                 $b = $persen >= $a['min3'] ? 3 : ($persen >= $a['min2'] ? 2 : 1);
+                // Lampiran II hal. 44: definisi menulis "dalam tahun terakhir", panduan pengisian "dalam 2 (dua) tahun terakhir".
+                $this->catat('patokan_pengaduan', 'Rentang data pengaduan', 'lulus',
+                    'Dipakai 2 tahun terakhir sesuai panduan pengisian; definisi operasional Lampiran II menulis "dalam tahun terakhir".');
 
                 return $this->hasil($b, true, "Pengaduan selesai {$persen}%.", ['persen' => $persen, 'jumlah' => $jumlah, 'selesai' => $selesai]);
 
@@ -523,6 +526,14 @@ class PenilaianBintangService
         };
         if ($definisi === 'efisiensi' && $x > $t['maks3']) {
             $this->catat('batas_kemanfaatan', 'Efisiensi di atas 30%', 'peringatan', 'Parameter BSKDN 2026 menulis 20,01–30%; nilai di atasnya dianggap 3 bintang, mohon dicek.');
+        }
+        if ($definisi === 'pendapatan' && $this->jendela['max']) {
+            // Lampiran II hal. 48-49: kenaikan diukur T-1 dibanding T-2 (IID 2026: 2025 dibanding 2024).
+            $t0 = (int) $this->jendela['max'];
+            $adaT0 = $fakta->pluck('tahun')->filter()->contains($t0);
+            $this->catat('periode_pendapatan', 'Periode perbandingan pendapatan', $adaT0 ? 'peringatan' : 'lulus',
+                'Pedoman mengukur kenaikan '.($t0 - 1).' dibanding '.($t0 - 2).'.'
+                .($adaT0 ? " Ada bukti bertahun {$t0}; bila membandingkan {$t0} dengan ".($t0 - 1).', lebih tepat dinilai sebagai varian Dampak.' : ''));
         }
         $satuan = $definisi === 'produk' ? ' produk' : '%';
 

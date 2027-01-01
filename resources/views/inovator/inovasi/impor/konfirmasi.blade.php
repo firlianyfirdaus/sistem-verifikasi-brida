@@ -63,6 +63,15 @@
         </div>
     @endif
 
+    @if (!empty($tahunUkurBerbeda))
+        <div class="rounded-lg border border-yellow-200 bg-yellow-50 p-4">
+            <h3 class="text-sm font-medium text-yellow-800">Tahun Ukur Berbeda dengan Tahun Penilaian</h3>
+            <div class="mt-2 text-sm text-yellow-700">
+                <p>Tahun ukur inovasi ini <strong>{{ $tahunUkur ?: '-' }}</strong>, sedangkan penilaian yang berjalan adalah IID <strong>{{ $tahunIga }}</strong>. Rentang tahun bukti (T-0, T-1, T-2) dihitung dari tahun ukur; periksa isian Tahun Ukur sebelum melanjutkan.</p>
+            </div>
+        </div>
+    @endif
+
     {{-- PERINGATAN BATAS TAUTAN --}}
     @if ($totalTautan > $maksTautan)
         <div class="rounded-lg border border-red-200 bg-red-50 p-4">

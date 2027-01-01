@@ -236,6 +236,11 @@ class ImporLaporanController extends Controller
         $pemdaAplikasi = (string) config('screening_aturan.pemda_asal');
         $pemdaBerbeda = $pemdaLaporan !== '' && ! NamaPemda::sama($pemdaLaporan, $pemdaAplikasi);
 
+        // Tahun ukur menentukan T-0, T-1, T-2 seluruh aturan; beda dengan tahun IGA berjalan -> peringatan.
+        $tahunUkur = (int) $imporLaporan->inovasi->tahun_ukur;
+        $tahunIga = (int) config('screening_aturan.tahun_iga');
+        $tahunUkurBerbeda = $tahunIga > 0 && $tahunUkur !== $tahunIga;
+
         $totalTautan = 0;
         foreach ($imporLaporan->barises as $baris) {
             if ($baris->status_pemetaan !== 'tidak_tersedia') {
@@ -245,7 +250,7 @@ class ImporLaporanController extends Controller
         $maksTautan = config('impor_laporan.maks_tautan', 60);
 
         return view('inovator.inovasi.impor.konfirmasi', compact(
-            'imporLaporan', 'indikators', 'indikatorSelesaiNomorUrut', 'nomorBerbeda', 'nomorLaporan', 'nomorTersimpan', 'pemdaBerbeda', 'pemdaLaporan', 'pemdaAplikasi', 'totalTautan', 'maksTautan'
+            'imporLaporan', 'indikators', 'indikatorSelesaiNomorUrut', 'nomorBerbeda', 'nomorLaporan', 'nomorTersimpan', 'pemdaBerbeda', 'pemdaLaporan', 'pemdaAplikasi', 'tahunUkurBerbeda', 'tahunUkur', 'tahunIga', 'totalTautan', 'maksTautan'
         ));
     }
 

@@ -356,6 +356,24 @@ class ImporLaporanControllerTest extends TestCase
             ->assertDontSee('Laporan dari Pemerintah Daerah Lain');
     }
 
+    public function test_tahun_ukur_berbeda_dengan_tahun_iga_diberi_peringatan()
+    {
+        $this->actingAs($this->user1);
+        config(['screening_aturan.tahun_iga' => 2026]);
+        $file = new UploadedFile(base_path('tests/fixtures/laporan_format_lama.pdf'), 'format_lama.pdf', 'application/pdf', null, true);
+        $this->post(route('inovator.inovasi.impor.store', $this->inovasi1->id), ['laporan_pdf' => $file])->assertRedirect();
+        $impor = ImporLaporan::latest('id')->first();
+
+        $this->get(route('inovator.impor-laporan.konfirmasi', $impor->id))
+            ->assertOk()
+            ->assertSee('Tahun Ukur Berbeda dengan Tahun Penilaian');
+
+        $this->inovasi1->update(['tahun_ukur' => 2026]);
+        $this->get(route('inovator.impor-laporan.konfirmasi', $impor->id))
+            ->assertOk()
+            ->assertDontSee('Tahun Ukur Berbeda dengan Tahun Penilaian');
+    }
+
     public function test_ringkasan_dengan_hanya_duplikat_tanpa_tombol_coba_lagi()
     {
         $this->actingAs($this->user1);

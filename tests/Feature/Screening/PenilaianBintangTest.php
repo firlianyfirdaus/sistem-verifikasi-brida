@@ -472,6 +472,24 @@ class PenilaianBintangTest extends TestCase
         $this->assertStringContainsString('data makro daerah', $h->alasan);
     }
 
+    public function test_pendapatan_dengan_bukti_tahun_berjalan_diberi_catatan_periode(): void
+    {
+        $h = $this->nilai($this->klaim(16, 3, [$this->fi(['persen_tertulis' => '25'], ['tahun_dokumen' => 2026])], 'Peningkatan Pendapatan'));
+
+        $this->assertSame(3, $h->bintang_sistem);
+        $catatan = collect($h->aturan)->firstWhere('kode', 'periode_pendapatan');
+        $this->assertSame('peringatan', $catatan['hasil']);
+        $this->assertStringContainsString('2025 dibanding 2024', $catatan['catatan']);
+    }
+
+    public function test_pengaduan_mencatat_rentang_dua_tahun(): void
+    {
+        $h = $this->nilai($this->klaim(18, 2, [$this->fi(['persen_selesai' => '75'], ['tahun_dokumen' => 2025])]));
+
+        $this->assertSame(2, $h->bintang_sistem);
+        $this->assertStringContainsString('dalam tahun terakhir', collect($h->aturan)->firstWhere('kode', 'patokan_pengaduan')['catatan']);
+    }
+
     public function test_sosialisasi_berita_di_situs_pemerintah_dihitung_pemberitaan_pemda(): void
     {
         $h = $this->nilai($this->klaim(9, 3, [$this->fi(['jenis_media_sosialisasi' => 'media_berita_non_pemda', 'nama_media' => 'makassarkota.go.id', 'nama_inovasi_terlihat' => 'ya'])]));

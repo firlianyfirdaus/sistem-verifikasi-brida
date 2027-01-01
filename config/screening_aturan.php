@@ -21,6 +21,10 @@ return [
         2026 => 'BSKDN-2026',
     ],
 
+    // Tahun IID/IGA yang sedang dinilai. Saat impor, inovasi dengan tahun_ukur berbeda diberi peringatan
+    // karena seluruh jendela tahun (T-0, T-1, T-2) dihitung dari tahun_ukur.
+    'tahun_iga' => (int) env('SCREENING_TAHUN_IGA', 2026),
+
     // Pemerintah daerah asal inovasi bila laporan BSKDN belum diimpor (indikator 14: replikasi di daerah ini tidak dihitung).
     'pemda_asal' => env('SCREENING_PEMDA_ASAL', 'Kota Makassar'),
 
