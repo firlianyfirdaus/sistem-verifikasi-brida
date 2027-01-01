@@ -47,7 +47,8 @@ class ScreeningDokumenService
             [$inovasi->nama_inovasi, $namaLain, $this->namaPokok($inovasi->nama_inovasi), $inovasi->opd?->nama_opd, $inovasi->opd?->singkatan],
             config('screening_indikator.'.$indikator->nomor_urut.'.kata_kunci', [])
         );
-        $hasil = $this->ekstraksi->ekstrak($dokumen, $kataKunci);
+        $kataUtama = [$inovasi->nama_inovasi, $namaLain, $this->namaPokok($inovasi->nama_inovasi)];
+        $hasil = $this->ekstraksi->ekstrak($dokumen, $kataKunci, $kataUtama);
         $data = $hasil['data'];
 
         $dasar = [

@@ -31,7 +31,10 @@ class EkstraksiDokumenService
      * @param  array<int, string>  $kataKunci  untuk memilih halaman relevan (nama inovasi, OPD, kata indikator)
      * @return array{jalur: string, data: array|null, galat: string|null, path_berkas: string|null}
      */
-    public function ekstrak(DokumenEviden $dokumen, array $kataKunci = []): array
+    /**
+     * @param  array  $kataUtama  nama inovasi; halaman yang memuatnya didahulukan saat memilih halaman yang dikirim
+     */
+    public function ekstrak(DokumenEviden $dokumen, array $kataKunci = [], array $kataUtama = []): array
     {
         $mime = strtolower((string) $dokumen->mime_type);
         $dokumen->loadMissing('klaim.indikator');
@@ -54,7 +57,7 @@ class EkstraksiDokumenService
         }
 
         if (! $gambar) {
-            $data = $this->jalankanSkrip($path, $kataKunci);
+            $data = $this->jalankanSkrip($path, $kataKunci, $kataUtama);
             if (! ($data['ok'] ?? false)) {
                 return $this->hasil(HasilEkstraksi::JALUR_TIDAK, null, 'Ekstraksi gagal: '.($data['galat'] ?? 'tanpa pesan'));
             }
@@ -65,7 +68,7 @@ class EkstraksiDokumenService
         }
 
         // Gambar atau PDF hasil pindai: dipilah menurut kelompok (K-12).
-        return $this->olahPindaian($path, $gambar, $kelompok, $kataKunci);
+        return $this->olahPindaian($path, $gambar, $kelompok, $kataKunci, $kataUtama);
     }
 
     /**
@@ -96,7 +99,7 @@ class EkstraksiDokumenService
         return 'D';
     }
 
-    protected function olahPindaian(string $path, bool $gambar, string $kelompok, array $kataKunci = []): array
+    protected function olahPindaian(string $path, bool $gambar, string $kelompok, array $kataKunci = [], array $kataUtama = []): array
     {
         // Pengaman: gambar/scan kelompok C atau D yang ternyata didominasi tabel
         // diperlakukan sebagai daftar nama (A).
@@ -140,6 +143,7 @@ class EkstraksiDokumenService
             'ocr', $path, '--mode', 'dokumen',
             '--kata-kunci', json_encode(array_values(array_filter($kataKunci)), JSON_UNESCAPED_UNICODE),
             '--maks-halaman-kirim', (string) config('screening.maks_halaman_kirim', 15),
+            '--kata-utama', json_encode(array_values(array_filter($kataUtama)), JSON_UNESCAPED_UNICODE),
         ]);
         $layak = ($data['ok'] ?? false) && (float) ($data['skor_kualitas'] ?? 0) >= (float) config('screening.ocr_skor_minimal', 0.5);
         if ($layak) {
@@ -223,7 +227,7 @@ class EkstraksiDokumenService
         return $total;
     }
 
-    protected function jalankanSkrip(string $path, array $kataKunci): array
+    protected function jalankanSkrip(string $path, array $kataKunci, array $kataUtama = []): array
     {
         $proses = new Process(
             [
@@ -233,6 +237,7 @@ class EkstraksiDokumenService
                 '--kata-kunci', json_encode(array_values(array_filter($kataKunci)), JSON_UNESCAPED_UNICODE),
                 '--maks-halaman-kirim', (string) config('screening.maks_halaman_kirim', 15),
                 '--maks-halaman-baca', (string) config('screening.maks_halaman_baca', 300),
+                '--kata-utama', json_encode(array_values(array_filter($kataUtama)), JSON_UNESCAPED_UNICODE),
             ],
             null,
             $this->envPython()

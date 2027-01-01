@@ -176,20 +176,24 @@ def _normal(s):
     return re.sub(r"[^a-z0-9]+", " ", (s or "").lower()).strip()
 
 
-def pilih_halaman(halaman, kata_kunci, maks):
-    """Halaman 1 selalu ikut (kop, nomor, tahun). Sisanya diurutkan menurut jumlah
-    kemunculan kata kunci; bila tak ada yang cocok, ambil halaman awal berurutan."""
+def pilih_halaman(halaman, kata_kunci, maks, kata_utama=None):
+    """Halaman 1 selalu ikut (kop, nomor, tahun). Halaman yang memuat kata utama (nama
+    inovasi) didahulukan, baru halaman lain menurut jumlah kemunculan kata kunci; bila tak
+    ada yang cocok, ambil halaman awal berurutan. Tanpa prioritas ini, dokumen panjang
+    (RKPD, DPA) bisa membuang halaman yang menyebut nama inovasi karena kalah jumlah
+    kata umum seperti "program" dan "kegiatan"."""
     nomor = [h["halaman"] for h in halaman]
     if len(nomor) <= maks:
         return nomor
     kunci = [_normal(k) for k in kata_kunci if _normal(k)]
+    utama = [_normal(k) for k in (kata_utama or []) if _normal(k)]
     skor = []
     for h in halaman:
         t = _normal(h["teks"])
-        skor.append((sum(t.count(k) for k in kunci), h["halaman"]))
-    cocok = sorted([s for s in skor if s[0] > 0], key=lambda x: (-x[0], x[1]))
+        skor.append((sum(t.count(k) for k in utama), sum(t.count(k) for k in kunci), h["halaman"]))
+    cocok = sorted([s for s in skor if s[0] > 0 or s[1] > 0], key=lambda x: (-x[0], -x[1], x[2]))
     dipilih = {nomor[0]}
-    for _, n in cocok:
+    for _, _, n in cocok:
         if len(dipilih) >= maks:
             break
         dipilih.add(n)
@@ -205,7 +209,7 @@ def pilih_halaman(halaman, kata_kunci, maks):
 MIN_KARAKTER_HALAMAN = 30
 
 
-def ekstrak(path, kata_kunci, maks_kirim, maks_baca):
+def ekstrak(path, kata_kunci, maks_kirim, maks_baca, kata_utama=None):
     pdfplumber = _impor_pdfplumber()
     hitung = {"nik": 0, "nip": 0, "telp": 0, "email": 0}
     halaman_out = []
@@ -324,7 +328,7 @@ def ekstrak(path, kata_kunci, maks_kirim, maks_baca):
         "tersamar": hitung,
         "halaman_terpilih": pilih_halaman(
             [h for h in halaman_out if len(h["teks"]) >= MIN_KARAKTER_HALAMAN] or halaman_out,
-            kata_kunci, maks_kirim,
+            kata_kunci, maks_kirim, kata_utama,
         ),
     }
 
@@ -335,6 +339,7 @@ def main():
     ap.add_argument("--kata-kunci", default="[]")
     ap.add_argument("--maks-halaman-kirim", type=int, default=15)
     ap.add_argument("--maks-halaman-baca", type=int, default=300)
+    ap.add_argument("--kata-utama", default="[]", help="JSON nama inovasi; halamannya didahulukan")
     a = ap.parse_args()
 
     try:
@@ -345,7 +350,12 @@ def main():
         kata = []
 
     try:
-        hasil = ekstrak(a.path, [str(k) for k in kata], a.maks_halaman_kirim, a.maks_halaman_baca)
+        try:
+            utama = json.loads(a.kata_utama)
+            utama = [str(k) for k in utama] if isinstance(utama, list) else []
+        except ValueError:
+            utama = []
+        hasil = ekstrak(a.path, [str(k) for k in kata], a.maks_halaman_kirim, a.maks_halaman_baca, utama)
     except Exception as e:  # PDF rusak / terenkripsi
         hasil = {"ok": False, "galat": f"{type(e).__name__}: {e}"}
     sys.stdout.write(json.dumps(hasil, ensure_ascii=False))

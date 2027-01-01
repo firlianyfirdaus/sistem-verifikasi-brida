@@ -488,7 +488,7 @@ def ocr_teks(pytesseract, img):
         return pytesseract.image_to_string(abu)
 
 
-def perintah_ocr(path, mode, maks, kata_kunci=None, maks_kirim=15):
+def perintah_ocr(path, mode, maks, kata_kunci=None, maks_kirim=15, kata_utama=None):
     pyt = _tesseract()
     halaman = muat_halaman(path, maks)
     hitung = {"nik": 0, "nip": 0, "telp": 0, "email": 0}
@@ -556,14 +556,14 @@ def perintah_ocr(path, mode, maks, kata_kunci=None, maks_kirim=15):
         "halaman": keluaran,
         "tabel": gabung,
         "tersamar": hitung,
-        "halaman_terpilih": pilih_halaman_ocr(keluaran, kata_kunci or [], maks_kirim),
+        "halaman_terpilih": pilih_halaman_ocr(keluaran, kata_kunci or [], maks_kirim, kata_utama),
     }
 
 
-def pilih_halaman_ocr(halaman, kata_kunci, maks):
+def pilih_halaman_ocr(halaman, kata_kunci, maks, kata_utama=None):
     """Halaman scan yang dikirim ke AI dipilih menurut kata kunci (nama inovasi, kata
     indikator), sama seperti PDF berteks, bukan sekadar halaman-halaman awal."""
-    return pilih_halaman(halaman, kata_kunci, maks)
+    return pilih_halaman(halaman, kata_kunci, maks, kata_utama)
 
 
 # --------------------------------------------------------------------------
@@ -709,6 +709,7 @@ def main():
     o.add_argument("--maks-halaman", type=int, default=30)
     o.add_argument("--kata-kunci", default="[]", help="JSON daftar kata kunci untuk memilih halaman")
     o.add_argument("--maks-halaman-kirim", type=int, default=15)
+    o.add_argument("--kata-utama", default="[]", help="JSON nama inovasi; halamannya didahulukan")
     b = sub.add_parser("blur")
     b.add_argument("masuk")
     b.add_argument("keluar")
@@ -726,7 +727,12 @@ def main():
                 kunci = json.loads(a.kata_kunci)
             except ValueError:
                 kunci = []
-            hasil = perintah_ocr(a.path, a.mode, a.maks_halaman, kunci, a.maks_halaman_kirim)
+            try:
+                utama = json.loads(a.kata_utama)
+                utama = utama if isinstance(utama, list) else []
+            except ValueError:
+                utama = []
+            hasil = perintah_ocr(a.path, a.mode, a.maks_halaman, kunci, a.maks_halaman_kirim, utama)
         elif a.perintah == "debug-tabel":
             hasil = perintah_debug_tabel(a.path, a.keluar, a.maks_halaman)
         elif a.perintah == "blur":
