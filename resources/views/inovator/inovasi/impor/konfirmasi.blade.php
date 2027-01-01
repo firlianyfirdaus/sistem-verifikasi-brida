@@ -118,7 +118,7 @@
                                 @elseif($isSelesai)
                                     <span class="inline-block h-4 w-4 text-slate-400 bg-slate-200 rounded cursor-not-allowed text-center text-xs pt-[1px]" title="Indikator ini sudah diverifikasi">✓</span>
                                 @else
-                                    <input type="checkbox" name="baris[{{ $index }}][pilih]" value="1" {{ $isMapped ? 'checked' : '' }} class="h-4 w-4 rounded border-slate-300 text-[#8B2424] focus:ring-[#8B2424]">
+                                    <input type="checkbox" name="baris[{{ $index }}][pilih]" value="1" {{ (old('baris') !== null ? ! empty(old("baris.$index.pilih")) : $isMapped) ? 'checked' : '' }} class="h-4 w-4 rounded border-slate-300 text-[#8B2424] focus:ring-[#8B2424]">
                                 @endif
                             </td>
                             <td class="px-4 py-4 text-sm text-slate-900 align-top max-w-xs">
@@ -140,7 +140,7 @@
                                 <select name="baris[{{ $index }}][indikator_id_terpetakan]" class="block w-full rounded-md border-slate-300 text-sm focus:border-[#8B2424] focus:ring-[#8B2424]" {{ $isSelesai || $isTidakTersedia ? 'disabled' : '' }}>
                                     <option value="">-- Pilih Indikator --</option>
                                     @foreach($indikators as $nomorUrut => $indikator)
-                                        <option value="{{ $nomorUrut }}" {{ $nomorUrutTerpetakan == $nomorUrut ? 'selected' : '' }}>
+                                        <option value="{{ $nomorUrut }}" {{ (string) old("baris.$index.indikator_id_terpetakan", $nomorUrutTerpetakan) === (string) $nomorUrut ? 'selected' : '' }}>
                                             {{ $nomorUrut }}. {{ Str::limit($indikator->nama, 40) }}
                                         </option>
                                     @endforeach
@@ -148,15 +148,16 @@
                                 
                                 <div class="mt-2 grid grid-cols-2 gap-2">
                                     <div>
-                                        <label class="block text-[10px] font-medium text-slate-500">Bintang</label>
+                                        @php $bintangLama = old("baris.$index.parameter_bintang_terpetakan"); @endphp
+                                        <label class="block text-[10px] font-medium text-slate-500">Bintang klaim</label>
                                         <select name="baris[{{ $index }}][parameter_bintang_terpetakan]" class="mt-1 block w-full rounded-md border-slate-300 text-xs focus:border-[#8B2424] focus:ring-[#8B2424]">
                                             <option value="">-- Pilih --</option>
                                             @for($i=1; $i<=3; $i++)
-                                                <option value="{{ $i }}" {{ $baris->bintang_terdeteksi == $i ? 'selected' : '' }}>Bintang {{ $i }}</option>
+                                                <option value="{{ $i }}" {{ (string) $bintangLama === (string) $i ? 'selected' : '' }}>Bintang {{ $i }}</option>
                                             @endfor
                                         </select>
-                                        @if(is_null($baris->bintang_terdeteksi) && $isMapped && !$isTidakTersedia)
-                                            <span class="mt-1 block text-[10px] text-amber-600 font-medium">⚠️ Bintang belum ditentukan (silakan pilih manual)</span>
+                                        @if($isMapped && !$isTidakTersedia && !$isSelesai && blank($bintangLama))
+                                            <span class="mt-1 block text-[10px] text-amber-600 font-medium">Pilih bintang sesuai bukti yang Anda miliki</span>
                                         @endif
                                     </div>
                                     @if($nomorUrutTerpetakan == '16' || $nomorUrutTerpetakan == '13')

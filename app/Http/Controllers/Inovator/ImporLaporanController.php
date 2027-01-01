@@ -159,9 +159,6 @@ class ImporLaporanController extends Controller
                 if ($hasilDeteksi['status'] === 'perlu_konfirmasi' && $statusPemetaan === 'otomatis') {
                     $statusPemetaan = 'perlu_konfirmasi';
                 }
-                if ($hasilDeteksi['pesan']) {
-                    $informasi = '[' . $hasilDeteksi['pesan'] . "] " . $informasi;
-                }
             }
 
             $indikatorId = $nomorUrut ? \App\Models\Indikator::where('nomor_urut', $nomorUrut)->value('id') : null;
@@ -263,10 +260,31 @@ class ImporLaporanController extends Controller
             'baris.*.id' => 'required|exists:impor_barises,id',
             'baris.*.pilih' => 'nullable|boolean',
             'baris.*.indikator_id_terpetakan' => 'nullable|string', // nomor_urut
-            'baris.*.parameter_bintang_terpetakan' => 'nullable|integer',
+            'baris.*.parameter_bintang_terpetakan' => 'nullable|integer|in:1,2,3',
             'baris.*.varian_terpetakan' => 'nullable|string',
             'ganti_nomor_registrasi' => 'nullable|boolean',
         ]);
+
+        // Bintang klaim dipilih sendiri oleh inovator: setiap baris yang dicentang
+        // dan sudah dipetakan wajib diisi bintangnya. Tidak ada pilihan otomatis.
+        $belumDipilih = [];
+        foreach ($data['baris'] as $barisData) {
+            if (empty($barisData['pilih']) || empty($barisData['indikator_id_terpetakan'])) {
+                continue;
+            }
+            $baris = ImporBaris::find($barisData['id']);
+            if (! $baris || (int) $baris->id_impor !== (int) $imporLaporan->id || $baris->status_pemetaan === 'tidak_tersedia') {
+                continue;
+            }
+            if (empty($barisData['parameter_bintang_terpetakan'])) {
+                $belumDipilih[] = $baris->nama_indikator_laporan;
+            }
+        }
+        if ($belumDipilih) {
+            return back()->withInput()->withErrors([
+                'bintang' => 'Pilih bintang klaim untuk setiap indikator yang dicentang. Belum dipilih: '.implode('; ', $belumDipilih).'.',
+            ]);
+        }
 
         // Atomik: hanya satu permintaan yang boleh memproses (cegah dispatch ganda).
         $diklaim = ImporLaporan::where('id', $imporLaporan->id)
@@ -300,9 +318,18 @@ class ImporLaporanController extends Controller
                 $indikatorId = \App\Models\Indikator::where('nomor_urut', $barisData['indikator_id_terpetakan'])->value('id');
             }
 
+            // Catat bila pilihan inovator berbeda dengan hasil baca teks laporan (jejak audit).
+            $bintangDibaca = $baris->bintang_terdeteksi;
+            $bintangDipilih = $barisData['parameter_bintang_terpetakan'] ?? null;
+            if ((string) $bintangDibaca !== (string) $bintangDipilih) {
+                LogAudit::catat('ImporBaris', $baris->id, 'pilih_bintang_klaim', auth()->id(),
+                    $bintangDibaca === null ? null : (string) $bintangDibaca,
+                    $bintangDipilih === null ? null : (string) $bintangDipilih);
+            }
+
             $baris->update([
                 'id_indikator_terpetakan' => $indikatorId,
-                'bintang_terdeteksi' => $barisData['parameter_bintang_terpetakan'] ?? null,
+                'bintang_terdeteksi' => $bintangDipilih,
                 'varian_terdeteksi' => $barisData['varian_terpetakan'] ?? null,
                 'dikonfirmasi' => true,
             ]);
