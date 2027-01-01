@@ -22,15 +22,19 @@ return [
             'ditandatangani_atas_nama_kepala_daerah' => 'ya (di atas jabatan penanda tangan tertulis "a.n." atau "atas nama" Wali Kota/Bupati/Gubernur) | tidak (penanda tangan menandatangani atas jabatannya sendiri)',
             'tanggal_penetapan' => 'YYYY-MM-DD, tanggal "ditetapkan di" pada regulasi, bila ada',
             'merujuk_perda' => 'nomor dan tahun Peraturan Daerah tentang inovasi daerah yang disebut di bagian "Mengingat" atau diktum, contoh "9/2023"; kosong bila tidak ada',
+            'menetapkan_banyak_inovasi' => 'ya (regulasi menetapkan daftar beberapa inovasi sekaligus, mis. SK atau Perkada payung berisi tabel inovasi) | tidak (regulasi hanya tentang inovasi ini)',
         ],
-        'versi_fakta' => 'f3',
+        'versi_fakta' => 'f4',
     ],
     2 => [
         'kata_kunci' => ['keputusan', 'surat tugas', 'tim', 'lampiran'],
         'fakta' => [
-            'jenis_penetapan' => 'sk | surat_tugas | lainnya',
+            'jenis_penetapan' => 'sk (Surat Keputusan) | surat_tugas (Surat Tugas, Surat Penugasan, atau Surat Perintah) | lainnya (selain pilihan di atas)',
             'jumlah_orang_tertulis' => 'angka jumlah SDM yang ditulis di dokumen (bukan hasil hitung baris), atau kosong',
+            'peran_tertulis' => 'ya (dokumen menuliskan peran atau tugas tiap orang atau tiap kelompok, mis. ketua, sekretaris, anggota beserta uraian tugas) | tidak (hanya daftar nama tanpa peran atau tugas)',
+            'ditandatangani_atas_nama_kepala_daerah' => 'ya (di atas jabatan penanda tangan tertulis "a.n." atau "atas nama" Wali Kota/Bupati/Gubernur, atau ditandatangani Kepala Daerah sendiri) | tidak (penanda tangan menandatangani atas jabatannya sendiri)',
         ],
+        'versi_fakta' => 'f2',
     ],
     3 => [
         'kata_kunci' => ['anggaran', 'dpa', 'apbd', 'kegiatan', 'pagu', 'rka', 'rkas', 'arkas', 'bos', 'bosp', 'kertas kerja', 'rba', 'bok', 'jkn'],
@@ -46,11 +50,13 @@ return [
     4 => [
         'kata_kunci' => ['bimbingan teknis', 'bimtek', 'pelatihan', 'training', 'sosialisasi', 'daftar hadir', 'undangan'],
         'fakta' => [
-            'jenis_kegiatan' => 'bimtek | training | tot | sharing | fgd | lainnya',
+            'jenis_kegiatan' => 'bimtek (bimbingan teknis) | training (pelatihan) | tot (training of trainers) | sharing (berbagi pengalaman, studi tiru, atau sosialisasi) | fgd (diskusi kelompok terpumpun) | lainnya (selain pilihan di atas)',
             'tanggal_kegiatan' => 'YYYY-MM-DD bila ada',
-            'jenis_bukti' => 'sk_atau_st | daftar_hadir | undangan | sertifikat (sertifikat/piagam peserta atau narasumber bimtek) | laporan | foto | lainnya',
+            'jenis_bukti' => 'sk_atau_st (SK atau surat tugas peserta/panitia) | daftar_hadir (daftar hadir peserta) | undangan (surat undangan kegiatan) | sertifikat (sertifikat/piagam peserta atau narasumber bimtek) | laporan (laporan kegiatan) | foto (foto kegiatan) | lainnya (selain pilihan di atas)',
+            'nama_kegiatan' => 'judul kegiatan seperti tertulis di undangan, daftar hadir, atau sertifikat',
+            'terkait_inovasi' => 'ya (materi, tujuan, atau peserta kegiatan berkaitan dengan pelaksanaan inovasi ini atau substansi urusannya) | tidak (kegiatan tentang hal lain) | tidak_jelas (dokumen tidak cukup untuk memastikan)',
         ],
-        'versi_fakta' => 'f2',
+        'versi_fakta' => 'f3',
     ],
     5 => [
         'kata_kunci' => ['rencana kerja pemerintah daerah', 'rkpd', 'program', 'kegiatan', 'rkas', 'rencana kegiatan dan anggaran sekolah', 'ruk', 'rpk', 'rba', 'rka', 'rkpdes', 'rencana kerja pemerintah desa'],
@@ -66,9 +72,10 @@ return [
     6 => [
         'kata_kunci' => ['akademisi', 'universitas', 'swasta', 'komunitas', 'media', 'kerja sama'],
         'fakta' => [
-            'unsur_aktor' => 'daftar unsur yang terlibat: pemerintah; bisnis; komunitas; akademisi; media',
+            'unsur_aktor' => 'daftar unsur yang terlibat, dipisah titik koma, pilih dari: pemerintah (instansi pemerintah pusat/daerah); bisnis (perusahaan, UMKM, BUMN/BUMD); komunitas (komunitas, organisasi masyarakat, LSM); akademisi (perguruan tinggi, peneliti, pakar); media (media massa atau media daring); masyarakat (warga, orang tua, tokoh masyarakat yang terlibat lewat FGD, rembug warga, atau musrenbang)',
             'jumlah_unsur_aktor' => 'angka',
         ],
+        'versi_fakta' => 'f2',
     ],
     7 => [
         'kata_kunci' => ['pelaksana', 'tim', 'keputusan'],
@@ -81,9 +88,11 @@ return [
     8 => [
         'kata_kunci' => ['dinas', 'badan', 'perangkat daerah', 'kerja sama', 'jejaring'],
         'fakta' => [
-            'perangkat_daerah_terlibat' => 'daftar nama perangkat daerah yang terlibat (unik), dipisah titik koma',
+            'perangkat_daerah_terlibat' => 'daftar nama perangkat daerah yang terlibat (unik), dipisah titik koma. Perangkat daerah hanya Sekretariat Daerah, Sekretariat DPRD, Inspektorat, Dinas, Badan, atau Kecamatan; sekolah, puskesmas, UPT, kelurahan, komunitas, kampus, dan perusahaan bukan perangkat daerah',
             'jumlah_perangkat_daerah' => 'angka',
+            'bukan_perangkat_daerah' => 'daftar pihak lain yang terlibat tetapi bukan perangkat daerah, dipisah titik koma (hanya dicatat)',
         ],
+        'versi_fakta' => 'f2',
     ],
     9 => [
         'kata_kunci' => ['sosialisasi', 'berita', 'media'],
@@ -97,21 +106,26 @@ return [
     10 => [
         'kata_kunci' => ['pedoman', 'panduan', 'manual', 'petunjuk teknis', 'juknis'],
         'fakta' => [
-            'bentuk_pedoman' => 'daring (buku pedoman yang dapat diakses secara online, mis. di situs web) | elektronik (buku pedoman berbentuk berkas elektronik/PDF tanpa keterangan akses online) | cetak (buku manual/cetak)',
+            'bentuk_pedoman' => 'daring (buku pedoman yang dapat diakses secara online, mis. di situs web) | elektronik (buku pedoman berbentuk berkas elektronik/PDF tanpa keterangan akses online) | cetak (buku manual/cetak) | video_tutorial (video tutorial penggunaan inovasi, bukan buku)',
             'tautan_akses' => 'alamat web (URL) tempat pedoman dapat diakses, bila tertulis di dokumen',
+            'tautan_mengarah_ke_pedoman' => 'ya (tautan disebut sebagai alamat buku pedoman/manual inovasi ini) | tidak (tautan menuju hal lain, mis. situs instansi atau media sosial) | tidak_jelas (dokumen tidak menjelaskan isi tautan)',
         ],
+        'versi_fakta' => 'f2',
     ],
     11 => [
         'kata_kunci' => ['layanan', 'hotline', 'aplikasi', 'website', 'media sosial'],
         'fakta' => [
-            'media_informasi' => 'daftar media layanan yang terbukti di dokumen, dipisah titik koma: manual (layanan tatap muka: buku tamu atau foto pertemuan pelayanan); hotline (email layanan atau nomor telepon/WhatsApp layanan); media_sosial (akun media sosial layanan); aplikasi_web (situs web atau aplikasi Android/iOS)',
+            'media_informasi' => 'daftar media layanan yang terbukti di dokumen, dipisah titik koma: manual (layanan tatap muka: buku tamu atau foto pertemuan pelayanan); hotline (email layanan atau nomor telepon/WhatsApp layanan); media_sosial (akun media sosial layanan); aplikasi_web (situs web, aplikasi Android/iOS, atau layanan AI seperti chatbot)',
         ],
+        'versi_fakta' => 'f2',
     ],
     12 => [
         'kata_kunci' => ['standar operasional', 'sop', 'waktu penyelesaian', 'hari kerja', 'hari kalender'],
         'fakta' => [
-            'durasi_layanan_hari' => 'lama proses layanan dalam hari (angka); 1 bila selesai di hari yang sama',
+            'durasi_layanan_hari' => 'total hari kalender dari awal layanan sampai hasil diterima pengguna (angka); durasi dalam menit atau jam yang selesai di hari yang sama = 1',
+            'sop_disahkan' => 'ya (SOP ditandatangani atau disahkan pejabat/pimpinan unit yang berwenang) | tidak (tidak ada tanda tangan atau pengesahan)',
         ],
+        'versi_fakta' => 'f2',
     ],
     13 => [
         'kata_kunci' => ['integrasi', 'terintegrasi', 'layanan', 'unit'],
@@ -157,8 +171,10 @@ return [
         'fakta' => [
             'tanggal_mulai_inisiatif' => 'YYYY-MM-DD bila ada',
             'tanggal_penerapan' => 'YYYY-MM-DD bila ada',
-            'durasi_penciptaan_bulan' => 'angka bulan dari inisiatif sampai penerapan, bila tertulis',
+            'durasi_penciptaan_bulan' => 'angka bulan sejak inisiasi sampai penetapan/penerapan, sesuai tahapan dan timeline di dokumen, bila tertulis',
+            'tanggal_penetapan' => 'YYYY-MM-DD tanggal inovasi ditetapkan, bila ada',
         ],
+        'versi_fakta' => 'f2',
     ],
     18 => [
         'kata_kunci' => ['pengaduan', 'keluhan', 'selesai', 'tindak lanjut'],

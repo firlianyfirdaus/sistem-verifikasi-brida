@@ -129,7 +129,7 @@ class AturanFaktaV4Test extends TestCase
 
     public function test_versi_fakta_7j_naik_sehingga_dokumen_diekstrak_ulang(): void
     {
-        $this->assertSame('v4+f3', GeminiService::versiPrompt(1));
+        $this->assertSame('v4+f4', GeminiService::versiPrompt(1)); // naik lagi di 7L (SK payung)
         $this->assertSame('v4+f2', GeminiService::versiPrompt(5));
         $this->assertSame('v4+f3', GeminiService::versiPrompt(16));
         $this->assertSame('v4+f2', GeminiService::versiPrompt(19));

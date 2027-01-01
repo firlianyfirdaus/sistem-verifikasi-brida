@@ -271,6 +271,18 @@ class PenilaianBintangService
                             "SK ({$f['nama_berkas']}) ditetapkan tahun {$th}, sedangkan inovasi mulai diterapkan tahun {$tahunMulai}; mohon dicek.");
                     }
                 }
+                // Kick Off hlm 49: pada regulasi payung (menetapkan banyak inovasi) nama inovasi ini diberi stabilo.
+                $payung = collect($sahDok)->filter(fn ($f) => strtolower((string) ($f['fi']['menetapkan_banyak_inovasi'] ?? '')) === 'ya');
+                $tanpaStabilo = $payung->filter(fn ($f) => $this->statusStabilo($f, 'nama_inovasi_distabilo') === 'tidak')->pluck('nama_berkas')->all();
+                $tidakTerlihat = $payung->filter(fn ($f) => $this->statusStabilo($f, 'nama_inovasi_distabilo') === 'tidak_terlihat')->pluck('nama_berkas')->all();
+                if ($tanpaStabilo) {
+                    $this->catat('stabilo_payung', 'Highlight nama inovasi pada regulasi payung', 'peringatan',
+                        'Regulasi menetapkan banyak inovasi; nama inovasi ini belum ditandai highlight berwarna pada: '.implode(', ', $tanpaStabilo).'. Mohon dicek.');
+                }
+                if ($tidakTerlihat) {
+                    $this->catat('stabilo_payung_tidak_terlihat', 'Highlight nama inovasi pada regulasi payung', 'tidak_dapat_diperiksa',
+                        'Warna tidak dapat diperiksa otomatis pada: '.implode(', ', $tidakTerlihat).'; mohon dicek.');
+                }
                 if ($b === 1 && collect($sahDok)->contains(fn ($f) => ($f['fi']['jenis_regulasi'] ?? $f['jenis']) === 'sk_kepala_perangkat_daerah'
                     && ! array_key_exists('ditandatangani_atas_nama_kepala_daerah', $f['fi']))) {
                     $this->catat('sk_atas_nama', 'SK Kepala Perangkat Daerah', 'peringatan',
@@ -289,8 +301,25 @@ class PenilaianBintangService
                 if ($beda = $this->bandingTertulisScan($n, fn ($x) => $this->tingkatMin($x, $a), 'orang SDM')) {
                     return $beda;
                 }
+                // Lampiran II: peran masing-masing SDM harus tertulis.
+                $peran = $fakta->map(fn ($f) => strtolower((string) ($f['fi']['peran_tertulis'] ?? '')))->filter();
+                if ($peran->isNotEmpty() && ! $peran->contains('ya')) {
+                    $this->catat('peran_sdm', 'Peran SDM tertulis', 'peringatan', 'Dokumen hanya memuat daftar nama tanpa peran atau tugas masing-masing SDM; Lampiran II meminta peran tertulis.');
+                }
+                $skTanpaAn = $fakta->filter(fn ($f) => strtolower((string) ($f['fi']['jenis_penetapan'] ?? '')) === 'sk'
+                    && strtolower((string) ($f['fi']['ditandatangani_atas_nama_kepala_daerah'] ?? '')) === 'tidak')->pluck('nama_berkas')->all();
+                if ($skTanpaAn) {
+                    $this->catat('sdm_bentuk_penetapan', 'Bentuk penetapan SDM', 'peringatan',
+                        'SK tidak ditandatangani Kepala Daerah atau a.n. Kepala Daerah: '.implode(', ', $skTanpaAn).'. Mohon dicek bentuk penetapannya.');
+                }
+                $bSdm = $this->tingkatMin($n['nilai'], $a);
+                $batasBawah = match ($bSdm) { 3 => $a['min3'], 2 => $a['min2'], default => null };
+                if ($batasBawah !== null && $n['nilai'] - $batasBawah < 2) {
+                    $this->catat('dekat_batas', 'Jumlah dekat batas bintang', 'peringatan',
+                        "Jumlah {$n['nilai']} orang hanya sedikit di atas batas {$batasBawah}; mohon pastikan tidak ada nama ganda atau baris yang bukan SDM.");
+                }
 
-                return $this->hasil($this->tingkatMin($n['nilai'], $a), true, "Jumlah SDM {$n['nilai']} orang ({$n['sumber']}).", $n);
+                return $this->hasil($bSdm, true, "Jumlah SDM {$n['nilai']} orang ({$n['sumber']}).", $n);
 
             case 3: // Anggaran (BSKDN 2026): T-2,T-1,T-0 ★3; dua tahun berturut-turut (T-1+T-0 / T-1+T-2) ★2; salah satu ★1
                 $tahun = $this->tahunTercantum($fakta, 'tahun_anggaran', 'kegiatan_inovasi_tercantum');
@@ -305,10 +334,15 @@ class PenilaianBintangService
             case 4: // Bimtek (BSKDN 2026): dalam 3 tahun (T-2..T-0) 3+ ★3, 2 ★2, 1 ★1 bimtek/training/TOT
                 $kegiatan = [];
                 $diLuar = [];
+                $namaPerTanggal = [];
+                $tidakTerkait = [];
                 foreach ($fakta as $f) {
                     $jenis = strtolower((string) ($f['fi']['jenis_kegiatan'] ?? ''));
                     if ($jenis === '') {
                         continue;
+                    }
+                    if (strtolower((string) ($f['fi']['terkait_inovasi'] ?? '')) === 'tidak') {
+                        $tidakTerkait[] = $f['nama_berkas'];
                     }
                     // Hanya kegiatan T-2..T-0 yang dihitung; tahun tak terbaca tetap dihitung (diberi peringatan).
                     $th = $this->tahunKegiatan($f);
@@ -317,8 +351,25 @@ class PenilaianBintangService
 
                         continue;
                     }
-                    $kunci = $f['fi']['tanggal_kegiatan'] ?? ('dok-'.$f['id_dokumen']);
+                    // Satu kegiatan = satu tanggal. Bukti tanpa tanggal dikelompokkan menurut nama kegiatan,
+                    // supaya undangan, daftar hadir, dan sertifikat satu kegiatan tidak dihitung berkali-kali.
+                    $namaKeg = $this->normalTeks($f['fi']['nama_kegiatan'] ?? null);
+                    $tanggal = trim((string) ($f['fi']['tanggal_kegiatan'] ?? ''));
+                    if ($tanggal !== '' && $namaKeg !== '') {
+                        $namaPerTanggal[$tanggal][$namaKeg] = true;
+                    }
+                    $kunci = $tanggal !== '' ? $tanggal : ($namaKeg !== '' ? 'nama-'.$namaKeg : 'dok-'.$f['id_dokumen']);
                     $kegiatan[$kunci] = in_array($jenis, ['bimtek', 'training', 'tot'], true) || ($kegiatan[$kunci] ?? false);
+                }
+                foreach ($namaPerTanggal as $tanggal => $nama) {
+                    if (count($nama) > 1) {
+                        $this->catat('kegiatan_satu_tanggal', 'Beberapa nama kegiatan pada satu tanggal', 'peringatan',
+                            "Tanggal {$tanggal} memuat ".count($nama).' nama kegiatan berbeda; dihitung satu kegiatan, mohon dicek.');
+                    }
+                }
+                if ($tidakTerkait) {
+                    $this->catat('bimtek_tidak_terkait', 'Kegiatan terkait inovasi', 'peringatan',
+                        'Kegiatan tampak tidak berkaitan dengan inovasi ini (tetap dihitung): '.implode(', ', array_unique($tidakTerkait)).'. Mohon dicek.');
                 }
                 $bimtek = count(array_filter($kegiatan));
                 $transfer = count($kegiatan);
@@ -337,7 +388,7 @@ class PenilaianBintangService
                         count($diLuar).' kegiatan (tahun '.implode(', ', array_unique($diLuar)).') tidak dihitung.');
                 }
                 if ($fakta->contains(fn ($f) => ! empty($f['fi']['jenis_kegiatan']) && empty($f['fi']['tanggal_kegiatan']))) {
-                    $this->catat('tanggal_kegiatan', 'Tanggal kegiatan', 'peringatan', 'Ada bukti tanpa tanggal; dihitung sebagai kegiatan terpisah, mohon dicek.');
+                    $this->catat('tanggal_kegiatan', 'Tanggal kegiatan', 'peringatan', 'Ada bukti tanpa tanggal; dikelompokkan menurut nama kegiatan (atau dihitung terpisah bila tanpa nama), mohon dicek.');
                 }
                 // Lampiran II hal. 40: bukti bimtek disertai sertifikat (minimal satu).
                 if ($b !== null) {
@@ -367,9 +418,19 @@ class PenilaianBintangService
                     : 'Inovasi tidak ditemukan di RKPD T-1 atau T-2.', ['tahun_rkpd' => $tahun, 'jenis_dokumen' => $this->daftarUnik($fakta, 'jenis_dokumen_perencanaan')]);
 
             case 6: // Aktor (BSKDN 2026): 5 atau lebih ★3, 4 ★2, 3 ★1
-                $n = $this->angkaMaks($fakta, ['jumlah_aktor', 'jumlah_unsur_aktor']);
-                $unsur = $this->daftarUnik($fakta, 'unsur_aktor');
-                $n ??= count($unsur) ?: null;
+                // Jumlah = unsur unik yang dikenali (Lampiran II hal. 41), bukan angka tulisan model.
+                $dikenal = ['pemerintah', 'bisnis', 'komunitas', 'akademisi', 'media', 'masyarakat'];
+                $semuaUnsur = $this->daftarUnik($fakta, 'unsur_aktor');
+                $unsur = array_values(array_intersect($semuaUnsur, $dikenal));
+                $lain = array_values(array_diff($semuaUnsur, $dikenal));
+                if ($lain) {
+                    $this->catat('unsur_aktor_lain', 'Unsur aktor lain', 'peringatan', 'Tidak dihitung otomatis, mohon dicek: '.implode(', ', $lain).'.');
+                }
+                $n = count($unsur) ?: null;
+                if ($n === null && ($angka = $this->angkaMaks($fakta, ['jumlah_aktor', 'jumlah_unsur_aktor'])) !== null) {
+                    $n = (int) $angka;
+                    $this->catat('aktor_angka', 'Jumlah aktor', 'peringatan', 'Unsur aktor tidak terbaca; dipakai angka yang tertulis, mohon dicek.');
+                }
                 if ($n === null) {
                     return $this->hasil(null, false, 'Jumlah aktor tidak dapat dibaca.', ['unsur' => $unsur]);
                 }
@@ -408,8 +469,17 @@ class PenilaianBintangService
                     ][$nilai->max()].'.');
 
             case 8: // Jejaring (BSKDN 2026): >=5 ★3, 3-4 ★2, 2 ★1 perangkat daerah (1 PD tidak dapat bintang)
-                $pd = $this->daftarUnik($fakta, 'perangkat_daerah_terlibat');
-                $n = max(count($pd), (int) $this->angkaMaks($fakta, ['jumlah_perangkat_daerah']));
+                [$pd, $bukanPd] = $this->saringPerangkatDaerah($this->daftarUnik($fakta, 'perangkat_daerah_terlibat'));
+                $bukanPd = array_values(array_unique(array_merge($bukanPd, $this->daftarUnik($fakta, 'bukan_perangkat_daerah'))));
+                if ($bukanPd) {
+                    $this->catat('bukan_perangkat_daerah', 'Pihak yang bukan perangkat daerah', 'peringatan',
+                        'Tidak dihitung (PP 18/2016): '.implode(', ', array_slice($bukanPd, 0, 10)).(count($bukanPd) > 10 ? ', …' : '').'.');
+                }
+                $n = count($pd);
+                if ($n === 0 && ! $bukanPd && ($angka = (int) $this->angkaMaks($fakta, ['jumlah_perangkat_daerah'])) > 0) {
+                    $n = $angka;
+                    $this->catat('jejaring_angka', 'Jumlah perangkat daerah', 'peringatan', 'Daftar perangkat daerah tidak terbaca; dipakai angka yang tertulis, mohon dicek.');
+                }
                 if ($n === 0) {
                     return $this->hasil(null, false, 'Daftar perangkat daerah yang terlibat tidak dapat dibaca.');
                 }
@@ -457,6 +527,17 @@ class PenilaianBintangService
             case 10: // Pedoman: buku dapat diakses online ★3, elektronik ★2, cetak ★1
                 $hasil = $this->petaTertinggi($fakta, 'bentuk_pedoman', ['daring' => 3, 'elektronik' => 2, 'cetak' => 1], 'Pedoman teknis berbentuk');
                 $tautan = $fakta->pluck('fi.tautan_akses')->first(fn ($t) => preg_match('~(https?://|www\.)\S+|\b[\w-]+(\.[\w-]+)*\.(go\.id|id|com|org|net)\b~i', (string) $t));
+                if ($fakta->contains(fn ($f) => strtolower((string) ($f['fi']['bentuk_pedoman'] ?? '')) === 'video_tutorial')) {
+                    $this->catat('pedoman_video', 'Pedoman berupa video tutorial', 'peringatan',
+                        'Kick Off hlm 59 menyebut video tutorial, tetapi Lampiran II hanya menyebut buku pedoman; tidak dihitung otomatis, mohon dicek.');
+                }
+                // Tautan menaikkan ke bintang 3 hanya bila terbukti mengarah ke pedoman (fakta 7L); ekstraksi lama tetap seperti semula.
+                $arah = $fakta->map(fn ($f) => strtolower((string) ($f['fi']['tautan_mengarah_ke_pedoman'] ?? '')))->filter();
+                if ($tautan && ($hasil['bintang'] ?? 0) < 3 && $arah->isNotEmpty() && ! $arah->contains('ya')) {
+                    $this->catat('tautan_pedoman', 'Pedoman dapat diakses online', 'peringatan', "Tertulis alamat {$tautan}, tetapi belum terbukti mengarah ke buku pedoman; tidak dinaikkan, mohon dicek tautannya.");
+
+                    return $hasil;
+                }
                 if ($tautan && ($hasil['bintang'] ?? 0) < 3) {
                     $this->catat('tautan_pedoman', 'Pedoman dapat diakses online', 'peringatan', "Tertulis alamat akses {$tautan}; dianggap dapat diakses online, mohon dicek tautannya.");
 
@@ -470,6 +551,11 @@ class PenilaianBintangService
                 if (! $media) {
                     return $this->hasil(null, true, 'Tidak ada media informasi layanan yang terbukti.');
                 }
+                $berkasMedia = $fakta->filter(fn ($f) => array_intersect($this->daftarUnik(collect([$f]), 'media_informasi'), $media))->count();
+                if (count($media) >= 2 && $berkasMedia === 1) {
+                    $this->catat('metode_satu_berkas', 'Tangkapan layar per metode', 'peringatan',
+                        'Semua metode berasal dari satu berkas; Lampiran II meminta tangkapan layar tiap metode dilampirkan terpisah.');
+                }
 
                 return $this->hasil($this->tingkatMin(count($media), $a), true, count($media).' dari 4 media terbukti: '.implode(', ', $media).'.', ['media' => $media]);
 
@@ -479,8 +565,12 @@ class PenilaianBintangService
                     return $this->hasil(null, false, 'Lama proses layanan tidak dapat dibaca dari SOP.');
                 }
                 $b = $hari <= $a['maks3'] ? 3 : ($hari <= $a['maks2'] ? 2 : 1);
+                $sop = $fakta->map(fn ($f) => strtolower((string) ($f['fi']['sop_disahkan'] ?? '')))->filter();
+                if ($sop->isNotEmpty() && ! $sop->contains('ya')) {
+                    $this->catat('sop_belum_disahkan', 'SOP disahkan pejabat', 'peringatan', 'SOP tidak tampak ditandatangani atau disahkan pejabat/pimpinan unit; Lampiran II meminta SOP yang disahkan.');
+                }
 
-                return $this->hasil($b, true, "Proses layanan {$hari} hari.", ['hari' => $hari]);
+                return $this->hasil($b, true, "Proses layanan {$hari} hari kalender.", ['hari' => $hari]);
 
             case 13: // Integrasi: antar unit ★3, satu unit ★2, mandiri ★1 (sub-indikator digital dan nondigital, Lampiran II hal. 45-46)
                 $hasil = $this->petaTertinggi($fakta, 'cakupan_integrasi', ['antar_unit' => 3, 'satu_unit' => 2, 'mandiri' => 1], 'Layanan');
@@ -1198,6 +1288,34 @@ class PenilaianBintangService
         };
     }
 
+    /**
+     * Pisahkan perangkat daerah (PP 18/2016: Sekretariat Daerah, Sekretariat DPRD, Inspektorat, Dinas,
+     * Badan, Kecamatan) dari pihak lain. Nama berawalan jenis perangkat daerah selalu dihitung;
+     * nama yang memuat kata di screening_aturan.bukan_perangkat_daerah tidak dihitung; singkatan lain
+     * (mis. nama dinas yang disingkat) tetap dihitung. Akhiran wilayah dibuang agar tidak ganda.
+     */
+    protected function saringPerangkatDaerah(array $nama): array
+    {
+        $kata = array_map(fn ($k) => preg_quote(trim($k), '~'), config('screening_aturan.bukan_perangkat_daerah', []));
+        $pola = $kata ? '~\b('.implode('|', $kata).')\b~u' : null;
+        $pd = [];
+        $bukan = [];
+        foreach ($nama as $n) {
+            $bersih = trim(preg_replace('~\s+(kota|kabupaten|kab\.?|provinsi|prov\.?)(\s.*)?$~u', '', $n));
+            if ($bersih === '') {
+                continue;
+            }
+            $jenisPd = preg_match('~^(dinas|badan|inspektorat|sekretariat|kecamatan|satuan polisi|satpol)\b~u', $bersih);
+            if (! $jenisPd && $pola && preg_match($pola, $bersih)) {
+                $bukan[] = $n;
+            } else {
+                $pd[$bersih] = true;
+            }
+        }
+
+        return [array_keys($pd), $bukan];
+    }
+
     protected function daftarUnik(Collection $fakta, string $kunci): array
     {
         return $fakta->flatMap(fn ($f) => preg_split('/\s*[;,\n]\s*/u', (string) ($f['fi'][$kunci] ?? '')) ?: [])
@@ -1244,7 +1362,7 @@ class PenilaianBintangService
     {
         foreach ($fakta as $f) {
             $a = $f['fi']['tanggal_mulai_inisiatif'] ?? null;
-            $b = $f['fi']['tanggal_penerapan'] ?? null;
+            $b = ($f['fi']['tanggal_penerapan'] ?? null) ?: ($f['fi']['tanggal_penetapan'] ?? null);
             if ($a && $b && strtotime($a) && strtotime($b) && strtotime($b) >= strtotime($a)) {
                 return (strtotime($b) - strtotime($a)) / (30.44 * 86400);
             }

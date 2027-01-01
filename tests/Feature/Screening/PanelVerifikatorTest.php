@@ -194,7 +194,8 @@ class PanelVerifikatorTest extends TestCase
             ->post(route('verifikator.klaim.putuskan', $cocok), ['keputusan' => 'Tidak Sesuai', 'catatan' => 'Bukti kurang jelas.'])
             ->assertSessionHasErrors('alasan_beda_sistem');
         $this->actingAs($this->verifikator)
-            ->post(route('verifikator.klaim.putuskan', $manual), ['keputusan' => 'Sesuai'])
+            // Sejak 7L indikator 20 disetujui lewat daftar periksa lima unsur video.
+            ->post(route('verifikator.klaim.putuskan', $manual), ['keputusan' => 'Sesuai', 'unsur_video' => array_keys(config('screening_aturan.video.unsur'))])
             ->assertSessionHasNoErrors();
     }
 

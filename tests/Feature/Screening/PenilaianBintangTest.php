@@ -555,11 +555,11 @@ class PenilaianBintangTest extends TestCase
     {
         config(['screening.gemini.versi_prompt' => 'v3']);
         $this->assertSame('v3+f2', GeminiService::versiPrompt(7));
-        $this->assertSame('v3', GeminiService::versiPrompt(6));
+        $this->assertSame('v3', GeminiService::versiPrompt(15)); // indikator yang faktanya belum pernah berubah
 
         $pelaksana = $this->klaim(7, 2, [$this->fi(['jenis_penetapan_pelaksana' => 'sk_kepala_perangkat_daerah'])]);
         $pelaksana->dokumenEvidens->first()->ekstraksiTerbaru->update(['versi_prompt' => 'v3']);
-        $aktor = $this->klaim(6, 2, [$this->fi(['jumlah_unsur_aktor' => '4'])]);
+        $aktor = $this->klaim(15, 2, [$this->fi(['jenis_alat_kerja' => 'elektronik'])]);
         $aktor->dokumenEvidens->first()->ekstraksiTerbaru->update(['versi_prompt' => 'v3']);
 
         $diproses = [];
@@ -865,7 +865,7 @@ class PenilaianBintangTest extends TestCase
         config(['screening.gemini.versi_prompt' => 'v2']);
         $lama = $this->klaim(18, 3, [$this->fi(['persen_selesai' => '100'])]);
         $lama->dokumenEvidens->first()->ekstraksiTerbaru->update(['versi_prompt' => 'v1']);
-        $baru = $this->klaim(6, 2, [$this->fi(['jumlah_unsur_aktor' => '4'])]);
+        $baru = $this->klaim(15, 2, [$this->fi(['jenis_alat_kerja' => 'elektronik'])]);
         $baru->dokumenEvidens->first()->ekstraksiTerbaru->update(['versi_prompt' => 'v2']);
         $belum = $this->buatDokumenScreening($baru, 'eviden/belum.pdf');
 

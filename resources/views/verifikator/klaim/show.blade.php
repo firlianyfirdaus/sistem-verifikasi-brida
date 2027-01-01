@@ -345,7 +345,12 @@
                               }
                               return this.screening === 'cocok';
                           },
-                          get diturunkan() { return this.keputusan === 'Sesuai' && this.bintangKlaim && Number(this.bintang) < this.bintangKlaim; }
+                          get diturunkan() { return this.keputusan === 'Sesuai' && this.bintangKlaim && Number(this.bintang) < this.bintangKlaim; },
+                          unsurVideo: @js(array_values(old('unsur_video', []))),
+                          get bintangVideo() {
+                              const n = this.unsurVideo.length;
+                              return n >= 5 ? 3 : (n >= 3 ? 2 : (n >= 1 ? 1 : null));
+                          }
                       }">
                     @csrf
 
@@ -384,6 +389,34 @@
                         <p class="text-xs text-red-600">{{ $message }}</p>
                         @enderror
                     </div>
+
+                    {{-- Indikator 20 (video): daftar periksa lima unsur; bintang mengikuti jumlah unsur yang dicentang --}}
+                    @if((int) ($indikator?->nomor_urut) === 20)
+                    <div class="mb-5 rounded-lg border border-slate-200 p-3" x-show="keputusan === 'Sesuai'" x-cloak
+                         x-effect="if (bintangVideo !== null) bintang = Math.min(bintangVideo, bintangKlaim || 3)">
+                        <p class="text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1">Daftar periksa video <span class="text-red-500">*</span></p>
+                        <p class="text-[11px] text-slate-500 mb-2">Lampiran II: 5 unsur = bintang 3, 3–4 unsur = bintang 2, 1–2 unsur = bintang 1.</p>
+                        @foreach(config('screening_aturan.video.unsur', []) as $kode => $label)
+                        <label class="flex items-center gap-2 py-0.5 text-sm text-slate-700">
+                            <input type="checkbox" name="unsur_video[]" value="{{ $kode }}" x-model="unsurVideo" class="rounded text-[#8B2424]">
+                            {{ $label }}
+                        </label>
+                        @endforeach
+                        <p class="mt-2 text-[11px] font-medium text-slate-600">Syarat teknis (dicatat, tidak menentukan bintang):</p>
+                        @foreach(config('screening_aturan.video.teknis', []) as $kode => $label)
+                        <label class="flex items-center gap-2 py-0.5 text-sm text-slate-700">
+                            <input type="checkbox" name="teknis_video[]" value="{{ $kode }}" class="rounded text-slate-500" @checked(in_array($kode, old('teknis_video', []), true))>
+                            {{ $label }}
+                        </label>
+                        @endforeach
+                        <p class="mt-2 text-[11px] text-slate-600" x-show="bintangVideo !== null">
+                            <span x-text="unsurVideo.length"></span> unsur terpenuhi: bintang <span x-text="bintangVideo"></span>.
+                        </p>
+                        @error('unsur_video')
+                        <p class="text-xs text-red-600 mt-1">{{ $message }}</p>
+                        @enderror
+                    </div>
+                    @endif
 
                     {{-- Bintang yang disetujui (hanya untuk Sesuai; maksimal bintang yang diklaim) --}}
                     @if($klaim->parameter?->level_bintang)

@@ -112,6 +112,19 @@ class KlaimVerifikasiController extends Controller
     /**
      * Simpan keputusan verifikator (POST)
      */
+    /** Lampiran II no 35: 5 unsur bintang 3, 3-4 unsur bintang 2, 1-2 unsur bintang 1. */
+    public static function bintangVideo(int $jumlahUnsur): ?int
+    {
+        $a = config('screening_aturan.video');
+
+        return match (true) {
+            $jumlahUnsur >= $a['min3'] => 3,
+            $jumlahUnsur >= $a['min2'] => 2,
+            $jumlahUnsur >= $a['min1'] => 1,
+            default => null,
+        };
+    }
+
     public function putuskan(Request $request, KlaimIndikator $klaim)
     {
         $request->validate([
@@ -119,6 +132,10 @@ class KlaimVerifikasiController extends Controller
             'catatan' => 'nullable|string|max:2000',
             'alasan_beda_sistem' => 'nullable|string|max:2000',
             'bintang_disetujui' => 'nullable|integer|min:1|max:3',
+            'unsur_video' => 'nullable|array',
+            'unsur_video.*' => 'string|in:'.implode(',', array_keys(config('screening_aturan.video.unsur', []))),
+            'teknis_video' => 'nullable|array',
+            'teknis_video.*' => 'string|in:'.implode(',', array_keys(config('screening_aturan.video.teknis', []))),
         ]);
 
         // Bintang yang disetujui (hanya untuk keputusan Sesuai): bawaan = bintang klaim,
@@ -137,6 +154,17 @@ class KlaimVerifikasiController extends Controller
             }
             if ($bintangKlaim !== null && $bintangDisetujui < $bintangKlaim && blank($request->catatan)) {
                 return back()->withErrors(['catatan' => 'Catatan wajib diisi bila bintang yang disetujui lebih rendah dari klaim.'])->withInput();
+            }
+            // Indikator 20 (video): bintang berasal dari daftar periksa lima unsur (Lampiran II no 35).
+            if ((int) ($klaim->indikator ?? $klaim->parameter?->indikator)?->nomor_urut === 20) {
+                $unsur = array_values(array_unique($request->input('unsur_video', [])));
+                $bintangVideo = self::bintangVideo(count($unsur));
+                if ($bintangVideo === null) {
+                    return back()->withErrors(['unsur_video' => 'Centang unsur video yang terpenuhi; tanpa unsur, klaim tidak dapat disetujui.'])->withInput();
+                }
+                if ($bintangDisetujui > $bintangVideo) {
+                    return back()->withErrors(['bintang_disetujui' => 'Daftar periksa memuat '.count($unsur)." unsur ({$bintangVideo} bintang); bintang yang disetujui tidak boleh melebihinya."])->withInput();
+                }
             }
             $idIndikator = $klaim->id_indikator ?? $klaim->parameter?->id_indikator;
             $parameterDisetujui = $bintangDisetujui === $bintangKlaim
@@ -188,6 +216,10 @@ class KlaimVerifikasiController extends Controller
                 'bintang_klaim' => $bintangKlaim,
                 'bintang_disetujui' => $bintangDisetujui,
                 'alasan_beda_sistem' => $request->alasan_beda_sistem,
+                'daftar_periksa_video' => (int) ($klaim->indikator ?? $klaim->parameter?->indikator)?->nomor_urut === 20 && $request->keputusan === 'Sesuai' ? [
+                    'unsur' => array_values(array_unique($request->input('unsur_video', []))),
+                    'teknis' => array_values(array_unique($request->input('teknis_video', []))),
+                ] : null,
             ], fn ($v) => $v !== null && $v !== '')
         );
 
