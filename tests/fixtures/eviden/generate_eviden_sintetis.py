@@ -15,6 +15,7 @@ Hasil:
 - arkas_scan_panjang_sintetis.pdf : scan 17 halaman, kegiatan inovasi hanya di halaman 17 (pemilihan halaman scan).
 """
 import os
+import sys
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
@@ -301,7 +302,77 @@ def daftar_ganda():
     return path
 
 
+def tabel_sama_kop_beda():
+    """Tahap 7N: dua PDF berteks dengan kop/judul berbeda (kegiatan dan tahun lain) tetapi gambar
+    tabel daftar hadir yang sama persis ditempel di halaman 2; PDF ketiga memakai tabel lain."""
+    import random
+    from reportlab.lib.utils import ImageReader
+    tabel_a = _gambar_daftar("", 1, 18, 2, acak=random.Random(21)).crop((60, 180, 1180, 1160))
+    tabel_b = _gambar_daftar("", 1, 18, 2, acak=random.Random(22)).crop((60, 180, 1180, 1160))
+    keluar = []
+    for nama, judul, tgl, tabel, lebar in (
+        ("bimtek_tabel_sama_a_sintetis.pdf", "UNDANGAN BIMBINGAN TEKNIS LAYANAN CONTOH", "16 Desember 2024", tabel_a, 440),
+        ("bimtek_tabel_sama_b_sintetis.pdf", "UNDANGAN PELATIHAN INTERNAL UNIT CONTOH", "11 September 2025", tabel_a, 470),
+        ("bimtek_tabel_lain_sintetis.pdf", "UNDANGAN PELATIHAN INTERNAL UNIT CONTOH", "5 Mei 2026", tabel_b, 470),
+    ):
+        path = os.path.join(DIR, nama)
+        c = canvas.Canvas(path, pagesize=A4)
+        c.setFont("Helvetica-Bold", 13)
+        c.drawString(60, 800, judul)
+        c.setFont("Helvetica", 11)
+        for i, baris in enumerate([f"Hari/Tanggal : {tgl}", "Tempat : Aula Unit Contoh",
+                                   "Dengan hormat, bersama ini kami mengundang Bapak/Ibu untuk mengikuti kegiatan",
+                                   "peningkatan kapasitas pelaksana layanan. Atas perhatiannya kami ucapkan terima kasih."]):
+            c.drawString(60, 770 - i * 18, baris)
+        c.showPage()
+        c.setFont("Helvetica-Bold", 13)
+        c.drawString(60, 800, "DAFTAR HADIR PESERTA " + judul.split(" ", 1)[1])
+        # Gambar dikirim langsung dari memori (tanpa berkas sementara: di Windows berkas yang masih
+        # terbuka tidak dapat dihapus).
+        tinggi = lebar * tabel.height / tabel.width
+        c.drawImage(ImageReader(tabel), 60, 780 - tinggi - 20, width=lebar, height=tinggi)
+        c.save()
+        keluar.append(path)
+    return keluar
+
+
+def sampul_beda_tahun():
+    """Tahap 7N: dua PDF hasil pindai (tanpa lapisan teks) yang sampulnya hanya beda tahun anggaran,
+    dengan halaman isi yang berbeda."""
+    from PIL import Image, ImageDraw
+    keluar = []
+    for tahun, isi in ((2024, ["Belanja ATK 5 rim", "Honor narasumber"]), (2025, ["Sewa tenda kegiatan", "Konsumsi rapat 40 kotak", "Cetak spanduk"])):
+        sampul = Image.new("RGB", (1240, 1754), "white")
+        d = ImageDraw.Draw(sampul)
+        for i, t in enumerate(["ARKAS", "UNIT CONTOH SINTETIS", f"TA {tahun}"]):
+            d.text((380, 600 + i * 120), t, fill="black", font=_font(80))
+        hal2 = Image.new("RGB", (1240, 1754), "white")
+        d = ImageDraw.Draw(hal2)
+        d.text((80, 80), f"RINCIAN BELANJA TAHUN {tahun}", fill="black", font=_font(36))
+        for i, t in enumerate(isi):
+            d.rectangle([80, 180 + i * 70, 1160, 240 + i * 70], outline="black", width=2)
+            d.text((100, 195 + i * 70), t, fill="black", font=_font(30))
+        path = os.path.join(DIR, f"arkas_sampul_{tahun}_sintetis.pdf")
+        sampul.save(path, save_all=True, append_images=[hal2], resolution=150)
+        keluar.append(path)
+    return keluar
+
+
+def foto_salinan():
+    """Tahap 7N: salinan foto kegiatan yang diperkecil dan disimpan ulang sebagai PNG."""
+    from PIL import Image
+    asal = Image.open(os.path.join(DIR, "foto_kegiatan_sintetis.jpg"))
+    path = os.path.join(DIR, "foto_kegiatan_salinan_sintetis.png")
+    asal.resize((600, 450)).save(path)
+    return path
+
+
 if __name__ == "__main__":
     for f in (sk_tim, sk_tim_lanjutan, rkpd_panjang, pindaian, scan_daftar_hadir, scan_sk, foto_kegiatan, kemanfaatan_scan, arkas_scan,
-              daftar_hadir_kembar, stabilo_scan, stabilo_teks, daftar_ganda):
-        print(f())
+              daftar_hadir_kembar, stabilo_scan, stabilo_teks, daftar_ganda,
+              tabel_sama_kop_beda, sampul_beda_tahun, foto_salinan):
+        # Satu fixture yang gagal tidak menghentikan fixture lain; galatnya ditulis ke stderr.
+        try:
+            print(f())
+        except Exception as e:  # pragma: no cover - bergantung lingkungan
+            print(f"GAGAL {f.__name__}: {type(e).__name__}: {e}", file=sys.stderr)

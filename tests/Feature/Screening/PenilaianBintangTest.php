@@ -554,7 +554,7 @@ class PenilaianBintangTest extends TestCase
     public function test_versi_prompt_per_indikator_hanya_mengulang_indikator_yang_faktanya_berubah(): void
     {
         config(['screening.gemini.versi_prompt' => 'v3']);
-        $this->assertSame('v3+f2', GeminiService::versiPrompt(7));
+        $this->assertSame('v3+f3', GeminiService::versiPrompt(7)); // naik di 7N (fakta a.n. Kepala Daerah)
         $this->assertSame('v3', GeminiService::versiPrompt(15)); // indikator yang faktanya belum pernah berubah
 
         $pelaksana = $this->klaim(7, 2, [$this->fi(['jenis_penetapan_pelaksana' => 'sk_kepala_perangkat_daerah'])]);

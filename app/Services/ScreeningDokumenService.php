@@ -124,20 +124,7 @@ class ScreeningDokumenService
 
         $fakta = $jawab['fakta'];
         $fakta['kutipan'] = $this->tandaiKutipan($fakta['kutipan'] ?? [], $kirimBerkas ? null : $teks);
-        $fakta['sistem'] = array_filter([
-            'kelompok_slot' => $hasil['kelompok'] ?? null,
-            'baris_daftar_nama' => EkstraksiDokumenService::barisDaftarNama($data['tabel'] ?? null),
-            'total_tertulis_tabel' => EkstraksiDokumenService::totalTertulisRekap($data['tabel'] ?? null),
-            'sumber_hitung_baris' => ($data['sumber_teks'] ?? null) === 'ocr_lokal' ? 'garis_tabel_scan' : 'tabel_pdf',
-            'wajah_disamarkan' => $data['wajah_disamarkan'] ?? null,
-            'baris_bertanda_tangan' => EkstraksiDokumenService::barisBertandaTangan($data['tabel'] ?? null),
-            'baris_ganda' => EkstraksiDokumenService::barisGandaDaftarNama($data['tabel'] ?? null),
-            // Highlight dan sidik halaman dibaca lokal; daftar nama tidak diperiksa stabilonya.
-            'stabilo_jumlah' => is_array($data) && array_key_exists('stabilo', $data) ? count($data['stabilo'] ?? []) : null,
-            'stabilo_halaman' => ! empty($data['stabilo']) ? array_values(array_unique(array_column($data['stabilo'], 'halaman'))) : null,
-            'stabilo_berwarna' => is_array($data) && array_key_exists('stabilo', $data) ? (bool) ($data['stabilo_berwarna'] ?? false) : null,
-            'sidik' => ! empty($data['sidik']) ? array_values($data['sidik']) : null,
-        ], fn ($v) => $v !== null);
+        $fakta['sistem'] = self::faktaSistem($hasil, $data);
 
         $rekam = $catat($isi + ['status' => HasilEkstraksi::STATUS_SELESAI, 'fakta' => $fakta]);
 
@@ -213,6 +200,55 @@ class ScreeningDokumenService
             'pdf' => 'application/pdf',
             default => $mimeAsal ?: 'application/octet-stream',
         };
+    }
+
+    /**
+     * Data yang dihitung lokal tanpa AI: hitungan baris daftar nama, tanda tangan, nama berulang,
+     * stabilo, dan sidik halaman/gambar. Nama orang tidak pernah disimpan.
+     */
+    public static function faktaSistem(array $hasil, ?array $data): array
+    {
+        return array_filter([
+            'kelompok_slot' => $hasil['kelompok'] ?? null,
+            'baris_daftar_nama' => EkstraksiDokumenService::barisDaftarNama($data['tabel'] ?? null),
+            'total_tertulis_tabel' => EkstraksiDokumenService::totalTertulisRekap($data['tabel'] ?? null),
+            'sumber_hitung_baris' => ($data['sumber_teks'] ?? null) === 'ocr_lokal' ? 'garis_tabel_scan' : 'tabel_pdf',
+            'wajah_disamarkan' => $data['wajah_disamarkan'] ?? null,
+            'baris_bertanda_tangan' => EkstraksiDokumenService::barisBertandaTangan($data['tabel'] ?? null),
+            'baris_ganda' => EkstraksiDokumenService::barisGandaDaftarNama($data['tabel'] ?? null),
+            // Highlight dan sidik halaman dibaca lokal; daftar nama tidak diperiksa stabilonya.
+            'stabilo_jumlah' => is_array($data) && array_key_exists('stabilo', $data) ? count($data['stabilo'] ?? []) : null,
+            'stabilo_halaman' => ! empty($data['stabilo']) ? array_values(array_unique(array_column($data['stabilo'], 'halaman'))) : null,
+            'stabilo_berwarna' => is_array($data) && array_key_exists('stabilo', $data) ? (bool) ($data['stabilo_berwarna'] ?? false) : null,
+            'sidik' => ! empty($data['sidik']) ? array_values($data['sidik']) : null,
+        ], fn ($v) => $v !== null);
+    }
+
+    /**
+     * Hitung ulang HANYA data sistem lokal (sidik, stabilo, baris, tanda tangan) untuk dokumen yang
+     * sudah berhasil diekstrak, tanpa memanggil Gemini. Fakta dari AI dipertahankan; hasilnya disimpan
+     * sebagai baris hasil_ekstraksis baru agar riwayat tetap utuh. Dipakai setelah pemrosesan lokal
+     * diperbarui (mis. Tahap 7N).
+     */
+    public function perbaruiFaktaSistem(DokumenEviden $dokumen): bool
+    {
+        $dokumen->loadMissing('klaim.indikator', 'ekstraksiTerbaru');
+        $lama = $dokumen->ekstraksiTerbaru;
+        if (! $lama?->berhasil() || ! is_array($lama->fakta) || (int) $dokumen->klaim?->indikator?->nomor_urut === 20) {
+            return false;
+        }
+        $hasil = $this->ekstraksi->ekstrak($dokumen);
+        $this->hapusSementara($hasil['path_berkas'] ?? null);
+        if ($hasil['jalur'] === HasilEkstraksi::JALUR_TIDAK) {
+            return false;
+        }
+        $fakta = $lama->fakta;
+        $fakta['sistem'] = self::faktaSistem($hasil, $hasil['data']);
+        $baru = $lama->replicate();
+        $baru->fill(['fakta' => $fakta, 'tabel' => $hasil['data']['tabel'] ?? $lama->tabel]);
+        $baru->save();
+
+        return true;
     }
 
     protected function hapusSementara(?string $path): void

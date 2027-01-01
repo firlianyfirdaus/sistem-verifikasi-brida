@@ -41,7 +41,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from ekstrak import _impor_pdfplumber, pilih_halaman, samarkan  # noqa: E402
+from ekstrak import _impor_pdfplumber, pilih_halaman, samarkan, sidik_teks_halaman  # noqa: E402
 
 EKSTENSI_GAMBAR = (".png", ".jpg", ".jpeg")
 DPI_OCR = 200
@@ -625,6 +625,15 @@ def sidik_gambar(img, grid=SIDIK_GRID):
     return base64.b64encode(np.packbits(bit.reshape(-1)).tobytes()).decode("ascii")
 
 
+def adalah_foto(img):
+    """Foto (bernada penuh) dibedakan dari dokumen/tabel (sebagian besar putih dan hitam). Salinan foto
+    yang diubah ukuran atau dikompres ulang lebih banyak bergeser bloknya, jadi ambangnya sendiri."""
+    cv2 = _cv2()
+    abu = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY) if img.ndim == 3 else img
+    kecil = cv2.resize(abu, (200, max(1, round(abu.shape[0] * 200 / max(abu.shape[1], 1)))), interpolation=cv2.INTER_AREA)
+    return bool(((kecil > 50) & (kecil < 200)).mean() > 0.35)
+
+
 def perintah_ocr(path, mode, maks, kata_kunci=None, maks_kirim=15, kata_utama=None):
     pyt = _tesseract()
     halaman = muat_halaman(path, maks)
@@ -635,8 +644,6 @@ def perintah_ocr(path, mode, maks, kata_kunci=None, maks_kirim=15, kata_utama=No
 
     for no, img in enumerate(halaman, start=1):
         sg = sidik_gambar(img) if no <= MAKS_SIDIK else None
-        if sg:
-            sidik.append({"halaman": no, "gambar": sg})
         ada_warna = ada_warna or berwarna(img)
         # Stabilo hanya dicari pada dokumen (bukan daftar nama: isi daftar tidak pernah dibaca).
         if mode == "dokumen" and len(stabilo) < MAKS_STABILO:
@@ -657,6 +664,7 @@ def perintah_ocr(path, mode, maks, kata_kunci=None, maks_kirim=15, kata_utama=No
             # Tabel rekap (judul kolom memuat JUMLAH/TOTAL): baris = kelompok, bukan orang.
             atas = img[: max(info["y_atas"] - 2, 0)]
             teks = ocr_teks(pyt, atas) if atas.shape[0] > 20 else ""
+            teks_ocr = teks
             total = info.get("total_tertulis")
             teks += (f"\n[TABEL REKAP hal. {no}: isi tidak dibaca"
                      + (f"; total tertulis di baris JUMLAH: {total}]" if total else "]"))
@@ -664,12 +672,28 @@ def perintah_ocr(path, mode, maks, kata_kunci=None, maks_kirim=15, kata_utama=No
             # HANYA area di atas tabel (judul/kop) yang dibaca; isi tabel tak pernah di-OCR.
             atas = img[: max(info["y_atas"] - 2, 0)]
             teks = ocr_teks(pyt, atas) if atas.shape[0] > 20 else ""
+            teks_ocr = teks
             teks += f"\n[TABEL DAFTAR NAMA hal. {no}: isi tidak dibaca; {info['baris_terisi']} baris terisi (dihitung dari garis tabel)]"
         elif mode == "daftar":
             # Halaman daftar tanpa garis tabel: jangan baca isinya sama sekali.
             teks = "[halaman daftar tanpa garis tabel: isi tidak dibaca]"
+            teks_ocr = ""
         else:
             teks = ocr_teks(pyt, img)
+            teks_ocr = teks
+
+        # Sidik halaman disertai hash teks OCR-nya: halaman yang gambarnya mirip tetapi teksnya beda
+        # (mis. sampul yang hanya beda tahun) tidak dianggap kembar. Area tabel diberi sidik sendiri,
+        # supaya tabel yang sama di bawah kop/judul berbeda tetap dikenali.
+        if sg:
+            sidik.append({"halaman": no, "gambar": sg, "bagian": "halaman", "teks_halaman": sidik_teks_halaman(teks_ocr),
+                          "foto": adalah_foto(img)})
+        if info and no <= MAKS_SIDIK and info.get("y_atas") is not None:
+            kx = info.get("kolom_x") or [0, img.shape[1]]
+            potong = img[max(info["y_atas"] - 4, 0):info["y_bawah"] + 4, max(kx[0] - 4, 0):kx[-1] + 4]
+            st = sidik_gambar(potong) if potong.shape[0] > 60 and potong.shape[1] > 60 else None
+            if st:
+                sidik.append({"halaman": no, "gambar": st, "bagian": "tabel"})
 
         if info and info.get("kolom_ttd") is not None:
             petunjuk_ttd = (info.get("jumlah_kolom"), info["kolom_ttd"])
@@ -869,6 +893,17 @@ def perintah_debug_tabel(path, keluar, maks):
             "halaman": laporan}
 
 
+def perintah_sidik(path):
+    """Sidik gambar untuk foto/gambar yang dikirim utuh (kelompok B dan C): tidak membaca isi,
+    hanya membuat sidik agar foto yang dipakai ulang dapat dikenali."""
+    keluar = []
+    for no, img in enumerate(muat_halaman(path, MAKS_SIDIK), start=1):
+        s = sidik_gambar(img)
+        if s:
+            keluar.append({"halaman": no, "gambar": s, "bagian": "halaman", "teks_halaman": None, "foto": adalah_foto(img)})
+    return {"ok": True, "sidik": keluar}
+
+
 def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="perintah", required=True)
@@ -884,6 +919,8 @@ def main():
     b.add_argument("keluar")
     d = sub.add_parser("deteksi-tabel")
     d.add_argument("path")
+    si = sub.add_parser("sidik")
+    si.add_argument("path")
     g = sub.add_parser("debug-tabel")
     g.add_argument("path")
     g.add_argument("keluar")
@@ -904,6 +941,8 @@ def main():
             hasil = perintah_ocr(a.path, a.mode, a.maks_halaman, kunci, a.maks_halaman_kirim, utama)
         elif a.perintah == "debug-tabel":
             hasil = perintah_debug_tabel(a.path, a.keluar, a.maks_halaman)
+        elif a.perintah == "sidik":
+            hasil = perintah_sidik(a.path)
         elif a.perintah == "blur":
             hasil = perintah_blur(a.masuk, a.keluar)
         else:

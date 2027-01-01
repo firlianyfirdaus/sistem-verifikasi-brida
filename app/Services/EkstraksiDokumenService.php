@@ -130,11 +130,11 @@ class EkstraksiDokumenService
                 return $this->hasil(HasilEkstraksi::JALUR_TIDAK, null, 'Foto tidak dapat disamarkan: '.($blur['galat'] ?? '-'), null, 'B');
             }
 
-            return $this->hasil(HasilEkstraksi::JALUR_BERKAS, ['wajah_disamarkan' => (int) ($blur['wajah_disamarkan'] ?? 0)], null, $keluar, 'B');
+            return $this->hasil(HasilEkstraksi::JALUR_BERKAS, ['wajah_disamarkan' => (int) ($blur['wajah_disamarkan'] ?? 0)] + $this->sidikBerkas($path), null, $keluar, 'B');
         }
 
         if ($kelompok === 'C') {
-            return $this->hasil(HasilEkstraksi::JALUR_BERKAS, null, null, $path, 'C');
+            return $this->hasil(HasilEkstraksi::JALUR_BERKAS, $this->sidikBerkas($path) ?: null, null, $path, 'C');
         }
 
         // D: dokumen resmi hasil scan -> OCR lokal, disamarkan, dikirim sebagai teks.
@@ -331,6 +331,17 @@ class EkstraksiDokumenService
     protected function hasil(string $jalur, ?array $data, ?string $galat, ?string $path = null, ?string $kelompok = null): array
     {
         return ['jalur' => $jalur, 'data' => $data, 'galat' => $galat, 'path_berkas' => $path, 'kelompok' => $kelompok];
+    }
+
+    /**
+     * Sidik gambar untuk berkas yang dikirim utuh (foto, tangkapan layar), agar foto/gambar yang
+     * dipakai ulang di bukti lain tetap dikenali. Isi berkas tidak dibaca. Gagal = tanpa sidik.
+     */
+    protected function sidikBerkas(string $path): array
+    {
+        $hasil = $this->jalankanOlahGambar(['sidik', $path]);
+
+        return ($hasil['ok'] ?? false) && ! empty($hasil['sidik']) ? ['sidik' => $hasil['sidik']] : [];
     }
 
     protected function jalankanOlahGambar(array $argumen): array

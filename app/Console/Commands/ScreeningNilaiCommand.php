@@ -17,7 +17,7 @@ use Illuminate\Console\Command;
  */
 class ScreeningNilaiCommand extends Command
 {
-    protected $signature = 'screening:nilai {klaim? : id klaim} {--inovasi= : id inovasi (semua klaimnya)} {--ekstrak : ekstrak dulu dokumen yang belum berhasil} {--ulang : seperti --ekstrak, ditambah dokumen yang hasilnya memakai versi prompt lama}';
+    protected $signature = 'screening:nilai {klaim? : id klaim} {--inovasi= : id inovasi (semua klaimnya)} {--ekstrak : ekstrak dulu dokumen yang belum berhasil} {--ulang : seperti --ekstrak, ditambah dokumen yang hasilnya memakai versi prompt lama} {--sistem-saja : hitung ulang data sistem lokal (sidik, stabilo, baris, tanda tangan) tanpa memanggil Gemini}';
 
     protected $description = 'Hitung bintang sistem per klaim berdasarkan aturan Indikator IID 2026';
 
@@ -39,6 +39,12 @@ class ScreeningNilaiCommand extends Command
             $this->error('Klaim tidak ditemukan.');
 
             return self::FAILURE;
+        }
+
+        if ($this->option('sistem-saja') && ($this->option('ekstrak') || $this->option('ulang'))) {
+            $this->error('--sistem-saja tidak dapat digabung dengan --ekstrak atau --ulang.');
+
+            return self::INVALID;
         }
 
         $baris = [];
@@ -71,6 +77,15 @@ class ScreeningNilaiCommand extends Command
                             $this->line("  batas Gemini tercapai, menunggu {$tunggu} detik...");
                             sleep($tunggu);
                         }
+                    }
+                }
+                $klaim->load('dokumenEvidens.ekstraksiTerbaru');
+            }
+
+            if ($this->option('sistem-saja')) {
+                foreach ($klaim->dokumenEvidens as $dokumen) {
+                    if ($screening->perbaruiFaktaSistem($dokumen)) {
+                        $this->line("  data sistem diperbarui: dokumen {$dokumen->id} (indikator {$klaim->indikator->nomor_urut})");
                     }
                 }
                 $klaim->load('dokumenEvidens.ekstraksiTerbaru');

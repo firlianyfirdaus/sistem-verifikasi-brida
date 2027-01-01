@@ -43,7 +43,9 @@ return [
     // berbeda paling banyak 'maks_blok'. Uji sintetis: salinan berkas yang sama (kompres ulang,
     // resolusi lain, margin, miring 1,5 derajat) berbeda 0-1 blok; lembar isian lain dari
     // formulir yang sama berbeda 10 blok atau lebih.
-    'halaman_kembar' => ['bit_blok' => 12, 'maks_blok' => 3],
+    // Foto (bernada penuh): salinan yang diubah ukuran/dikompres ulang berbeda 20-35 blok, foto lain
+    // sekitar 180 blok, jadi ambangnya 'maks_blok_foto' (Tahap 7N).
+    'halaman_kembar' => ['bit_blok' => 12, 'maks_blok' => 3, 'maks_blok_foto' => 60],
 
     // Indikator 20 (video, Lampiran II no 35): dinilai verifikator dengan daftar periksa.
     // Lima unsur substansi: 5 unsur bintang 3, 3-4 unsur bintang 2, 1-2 unsur bintang 1.

@@ -19,7 +19,8 @@ Mencetak satu objek JSON ke stdout:
   "tersamar": {"nik": 0, "nip": 31, "telp": 2, "email": 0},
   "halaman_terpilih": [1, 2, 3],                       # halaman yang layak dikirim ke AI
   "stabilo": [{"halaman": 4, "teks": "..."}],          # teks yang di-highlight (sudah disamarkan)
-  "sidik": [{"halaman": 1, "teks": "a1b2..."}]         # sidik teks halaman untuk deteksi halaman kembar
+  "sidik": [{"halaman": 1, "teks": "a1b2..."},         # sidik teks halaman untuk deteksi halaman kembar
+            {"halaman": 2, "gambar": "...", "bagian": "gambar"}]  # sidik gambar tertanam/halaman bergambar
 }
 
 Prinsip privasi (keputusan K-07/K-08):
@@ -277,6 +278,88 @@ def sidik_teks(teks):
     return hashlib.sha1(n.encode("utf-8")).hexdigest()[:20]
 
 
+MAKS_SIDIK_HALAMAN = 30
+MAKS_SIDIK_GAMBAR = 40
+LUAS_GAMBAR_MIN = 0.05  # gambar tertanam minimal 5% luas halaman (logo kop tidak dihitung, foto dokumentasi dihitung)
+
+
+def sidik_teks_halaman(teks):
+    """Hash teks halaman yang dinormalkan, dipakai bersama sidik gambar halaman: dua halaman yang
+    gambarnya mirip tetapi teksnya beda (mis. sampul yang hanya beda tahun) tidak dianggap kembar."""
+    n = _normal(teks)
+    return hashlib.sha1(n.encode("utf-8")).hexdigest()[:20] if len(n) >= 15 else None
+
+
+class _PenyidikGambar:
+    """Sidik gambar untuk PDF berteks: halaman yang hampir tanpa teks (isinya gambar/scan) dan gambar
+    besar yang tertanam (tabel yang ditempel sebagai gambar, foto). Halaman dirender hanya bila perlu.
+    Bila OpenCV/pypdfium2 tidak tersedia, sidik gambar dilewati tanpa galat."""
+
+    SKALA = 150 / 72
+
+    def __init__(self, path):
+        self.path = path
+        self._pdf = None
+        self._og = None
+        self.siap = True
+        self.jumlah_gambar = 0
+
+    def _alat(self):
+        if self._og is None:
+            try:
+                import pypdfium2 as pdfium
+                import olah_gambar as og  # noqa: WPS433 - dimuat bila perlu (butuh OpenCV)
+                og._cv2()
+                self._pdf = pdfium.PdfDocument(self.path)
+                self._og = og
+            except Exception:
+                self.siap = False
+        return self._og
+
+    def _render(self, idx):
+        import numpy as np
+        og = self._alat()
+        pil = self._pdf[idx].render(scale=self.SKALA).to_pil().convert("RGB")
+        return og._cv2().cvtColor(np.array(pil), og._cv2().COLOR_RGB2BGR)
+
+    def sidik(self, idx, page, teks_halaman):
+        """Kembalikan daftar entri sidik gambar untuk satu halaman (boleh kosong)."""
+        if not self.siap or idx >= MAKS_SIDIK_HALAMAN:
+            return []
+        luas = float(page.width * page.height) or 1.0
+        besar = [im for im in (page.images or [])
+                 if (im["x1"] - im["x0"]) * (im["bottom"] - im["top"]) / luas >= LUAS_GAMBAR_MIN]
+        sedikit_teks = len(_normal(teks_halaman)) < 200
+        if not besar and not sedikit_teks:
+            return []
+        if self._alat() is None:
+            return []
+        try:
+            img = self._render(idx)
+        except Exception:
+            return []
+        keluar = []
+        if sedikit_teks:
+            s = self._og.sidik_gambar(img)
+            if s:
+                keluar.append({"halaman": idx + 1, "gambar": s, "bagian": "halaman",
+                               "teks_halaman": sidik_teks_halaman(teks_halaman), "foto": self._og.adalah_foto(img)})
+        t, l = img.shape[:2]
+        for im in besar:
+            if self.jumlah_gambar >= MAKS_SIDIK_GAMBAR:
+                break
+            x0 = max(0, int(im["x0"] / page.width * l)); x1 = min(l, int(im["x1"] / page.width * l))
+            y0 = max(0, int(im["top"] / page.height * t)); y1 = min(t, int(im["bottom"] / page.height * t))
+            if x1 - x0 < 40 or y1 - y0 < 40:
+                continue
+            potong = img[y0:y1, x0:x1]
+            s = self._og.sidik_gambar(potong)
+            if s:
+                self.jumlah_gambar += 1
+                keluar.append({"halaman": idx + 1, "gambar": s, "bagian": "gambar", "foto": self._og.adalah_foto(potong)})
+        return keluar
+
+
 def _kolom_nama(kolom):
     for i, k in enumerate(kolom):
         if k.lower().startswith("nama"):
@@ -314,6 +397,7 @@ def ekstrak(path, kata_kunci, maks_kirim, maks_baca, kata_utama=None):
     stabilo_out = []
     sidik_out = []
     berteks = 0
+    penyidik = _PenyidikGambar(path)
 
     with pdfplumber.open(path) as pdf:
         total = len(pdf.pages)
@@ -395,6 +479,7 @@ def ekstrak(path, kata_kunci, maks_kirim, maks_baca, kata_utama=None):
             sidik = sidik_teks(mentah)
             if sidik:
                 sidik_out.append({"halaman": no, "teks": sidik})
+            sidik_out.extend(penyidik.sidik(idx, page, mentah))
 
             # Teks yang di-highlight, di luar tabel daftar nama (nama tidak pernah dikeluarkan).
             filter_nama = _di_luar if kotak_nama else None

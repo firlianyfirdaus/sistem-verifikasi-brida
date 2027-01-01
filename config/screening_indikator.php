@@ -55,8 +55,9 @@ return [
             'jenis_bukti' => 'sk_atau_st (SK atau surat tugas peserta/panitia) | daftar_hadir (daftar hadir peserta) | undangan (surat undangan kegiatan) | sertifikat (sertifikat/piagam peserta atau narasumber bimtek) | laporan (laporan kegiatan) | foto (foto kegiatan) | lainnya (selain pilihan di atas)',
             'nama_kegiatan' => 'judul kegiatan seperti tertulis di undangan, daftar hadir, atau sertifikat',
             'terkait_inovasi' => 'ya (materi, tujuan, atau peserta kegiatan berkaitan dengan pelaksanaan inovasi ini atau substansi urusannya) | tidak (kegiatan tentang hal lain) | tidak_jelas (dokumen tidak cukup untuk memastikan)',
+            'memuat_sertifikat' => 'ya (di bagian mana pun dokumen ini ada sertifikat, piagam, atau daftar penerbitan/nomor sertifikat peserta atau narasumber kegiatan) | tidak (tidak ada sertifikat di dokumen ini; tulisan tanda tangan elektronik "sertifikat elektronik" tidak dihitung)',
         ],
-        'versi_fakta' => 'f3',
+        'versi_fakta' => 'f4',
     ],
     5 => [
         'kata_kunci' => ['rencana kerja pemerintah daerah', 'rkpd', 'program', 'kegiatan', 'rkas', 'rencana kegiatan dan anggaran sekolah', 'ruk', 'rpk', 'rba', 'rka', 'rkpdes', 'rencana kerja pemerintah desa'],
@@ -82,8 +83,9 @@ return [
         'fakta' => [
             'ada_pelaksana' => 'ya | tidak',
             'jenis_penetapan_pelaksana' => 'kepala_daerah (SK/Surat Penugasan/Surat Perintah ditandatangani Kepala Daerah) | kepala_pd_atas_nama_kepala_daerah (SK Kepala Perangkat Daerah atas nama Kepala Daerah) | kepala_perangkat_daerah (Surat Penugasan/Surat Perintah/SK Kepala Perangkat Daerah, tidak atas nama Kepala Daerah) | pimpinan_unit (Surat Penugasan/Surat Perintah pimpinan unit setara, mis. Kepala Puskesmas, Kepala Sekolah) | tanpa_penetapan (ada pelaksana tetapi tanpa surat penetapan)',
+            'ditandatangani_atas_nama_kepala_daerah' => 'ya (di atas jabatan penanda tangan tertulis "a.n.", "an.", atau "atas nama" Wali Kota/Bupati/Gubernur, atau ditandatangani Kepala Daerah sendiri) | tidak (penanda tangan menandatangani atas jabatannya sendiri)',
         ],
-        'versi_fakta' => 'f2',
+        'versi_fakta' => 'f3',
     ],
     8 => [
         'kata_kunci' => ['dinas', 'badan', 'perangkat daerah', 'kerja sama', 'jejaring'],
@@ -123,9 +125,9 @@ return [
         'kata_kunci' => ['standar operasional', 'sop', 'waktu penyelesaian', 'hari kerja', 'hari kalender'],
         'fakta' => [
             'durasi_layanan_hari' => 'total hari kalender dari awal layanan sampai hasil diterima pengguna (angka); durasi dalam menit atau jam yang selesai di hari yang sama = 1',
-            'sop_disahkan' => 'ya (SOP ditandatangani atau disahkan pejabat/pimpinan unit yang berwenang) | tidak (tidak ada tanda tangan atau pengesahan)',
+            'sop_disahkan' => 'ya (ada blok pengesahan di dokumen, mis. "Mengesahkan", "Mengetahui", "Ditetapkan oleh", atau jabatan pimpinan unit/pejabat beserta nama atau [NIP] di bagian akhir) | tidak (tidak ada blok pengesahan; jabatan yang hanya disebut sebagai pelaksana di langkah SOP tidak dihitung)',
         ],
-        'versi_fakta' => 'f2',
+        'versi_fakta' => 'f3',
     ],
     13 => [
         'kata_kunci' => ['integrasi', 'terintegrasi', 'layanan', 'unit'],

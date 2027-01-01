@@ -124,10 +124,10 @@ class AturanFakta7LTest extends TestCase
     public function test_versi_fakta_7l_naik_sehingga_dokumen_diekstrak_ulang(): void
     {
         $this->assertSame('v4+f4', GeminiService::versiPrompt(1));
-        foreach ([2, 6, 8, 10, 11, 12, 17] as $n) {
+        foreach ([2, 6, 8, 10, 11, 17] as $n) { // 12 naik lagi di 7N
             $this->assertSame('v4+f2', GeminiService::versiPrompt($n), "indikator {$n}");
         }
-        $this->assertSame('v4+f3', GeminiService::versiPrompt(4));
+        $this->assertSame('v4+f4', GeminiService::versiPrompt(4)); // naik lagi di 7N (memuat_sertifikat)
     }
 
     public function test_komentar_nomor_lampiran_tidak_lagi_memakai_rumus(): void

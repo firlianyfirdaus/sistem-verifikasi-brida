@@ -294,7 +294,7 @@ class PenilaianBintangService
                     .($umum ? ' Regulasi umum tanpa nama inovasi tidak dihitung.' : ''), ['regulasi_tertinggi' => $label[$b]]);
 
             case 2: // SDM: >30 ★3, 11-30 ★2, 1-10 ★1
-                $n = $this->jumlahOrang($fakta, 'jumlah_orang_tertulis');
+                $n = $this->jumlahOrang($fakta, 'jumlah_orang_tertulis', false, true);
                 if ($n['nilai'] === null) {
                     return $this->hasil(null, false, 'Jumlah SDM tidak dapat dibaca dari SK/ST maupun lampirannya.', $n);
                 }
@@ -392,9 +392,11 @@ class PenilaianBintangService
                 }
                 // Lampiran II hal. 40: bukti bimtek disertai sertifikat (minimal satu).
                 if ($b !== null) {
+                    // Satu berkas sering menggabungkan undangan, daftar hadir, dan sertifikat (fakta memuat_sertifikat).
                     $adaSertifikat = $fakta->contains(fn ($f) => ($f['slot'] ?? null) === 'bimtek_sertifikat'
                         || $f['jenis'] === 'sertifikat'
-                        || strtolower((string) ($f['fi']['jenis_bukti'] ?? '')) === 'sertifikat');
+                        || strtolower((string) ($f['fi']['jenis_bukti'] ?? '')) === 'sertifikat'
+                        || strtolower((string) ($f['fi']['memuat_sertifikat'] ?? '')) === 'ya');
                     $this->catat('sertifikat_bimtek', 'Sertifikat bimtek (minimal satu)', $adaSertifikat ? 'lulus' : 'peringatan',
                         $adaSertifikat ? null : 'Tidak ditemukan sertifikat bimtek di bukti; pedoman BSKDN 2026 mensyaratkan minimal satu sertifikat.');
                 }
@@ -448,6 +450,10 @@ class PenilaianBintangService
                 ];
                 $nilai = $fakta->map(function ($f) use ($peta) {
                     $jenis = strtolower((string) ($f['fi']['jenis_penetapan_pelaksana'] ?? ''));
+                    // Fakta terpisah a.n. Kepala Daerah (sama seperti Regulasi dan SDM) lebih andal daripada pilihan gabungan.
+                    if ($jenis === 'kepala_perangkat_daerah' && strtolower((string) ($f['fi']['ditandatangani_atas_nama_kepala_daerah'] ?? '')) === 'ya') {
+                        $jenis = 'kepala_pd_atas_nama_kepala_daerah';
+                    }
                     if ($jenis === '' && $f['tingkat'] === 'kepala_daerah') {
                         $jenis = 'kepala_daerah';
                     } elseif ($jenis === '' && $f['tingkat'] === 'kepala_perangkat_daerah') {
@@ -574,6 +580,10 @@ class PenilaianBintangService
 
             case 13: // Integrasi: antar unit ★3, satu unit ★2, mandiri ★1 (sub-indikator digital dan nondigital, Lampiran II hal. 45-46)
                 $hasil = $this->petaTertinggi($fakta, 'cakupan_integrasi', ['antar_unit' => 3, 'satu_unit' => 2, 'mandiri' => 1], 'Layanan');
+                $semuaBukti = $fakta->map(fn ($f) => strtolower((string) ($f['fi']['bukti_integrasi'] ?? '')))->filter();
+                if (! $hasil['dapat_dinilai'] && $semuaBukti->isNotEmpty() && $semuaBukti->every(fn ($b) => $b === 'infografis_atau_pernyataan')) {
+                    return $this->hasil(null, false, 'Bukti integrasi hanya berupa infografis/pernyataan, sehingga cakupan integrasi tidak dapat dipastikan. Lampiran II meminta dokumen atau foto kegiatan yang menggambarkan integrasi (nondigital) atau tangkapan layar layanan terintegrasi (digital). Mohon dinilai verifikator.');
+                }
                 $berbukti = $fakta->filter(fn ($f) => ($f['fi']['cakupan_integrasi'] ?? '') !== '');
                 $bukti = $berbukti->map(fn ($f) => strtolower((string) ($f['fi']['bukti_integrasi'] ?? '')))->filter();
                 if ($bukti->isNotEmpty() && $bukti->every(fn ($b) => $b === 'infografis_atau_pernyataan') && ($hasil['bintang'] ?? 0) >= 2) {
@@ -733,7 +743,7 @@ class PenilaianBintangService
             }
             $t = $a['orang'];
             $tingkat = fn ($x) => $x >= $t['min3'] ? 3 : ($x >= $t['min2'] ? 2 : ($x >= $t['min1'] ? 1 : null));
-            if ($beda = $this->bandingTertulisScan($n, $tingkat, 'penerima manfaat')) {
+            if (empty($n['ttd_terhitung']) && ($beda = $this->bandingTertulisScan($n, $tingkat, 'penerima manfaat'))) {
                 return $beda + ['fakta' => $n + ['definisi' => 'orang']];
             }
             $b = $tingkat($n['nilai']);
@@ -1024,12 +1034,13 @@ class PenilaianBintangService
      * - PDF berteks: dipakai angka yang lebih kecil bila keduanya ada (aturan "angka bertentangan").
      * - Hasil scan: hitungan sistem hanya perkiraan; angka tertulis didahulukan, selisih dicatat.
      */
-    protected function jumlahOrang(Collection $fakta, string $kunciTertulis, bool $hanyaBertandaTangan = false): array
+    protected function jumlahOrang(Collection $fakta, string $kunciTertulis, bool $hanyaBertandaTangan = false, bool $maksPerDokumen = false): array
     {
         $sistem = null;
         $dariScan = false;
         $ganda = 0;
         $belumTtd = 0;
+        $ttdTerhitung = $hanyaBertandaTangan;
         foreach ($fakta as $f) {
             if (isset($f['sistem']['baris_daftar_nama'])) {
                 $baris = (int) $f['sistem']['baris_daftar_nama'];
@@ -1042,8 +1053,12 @@ class PenilaianBintangService
                     $ttd = min($baris, (int) $f['sistem']['baris_bertanda_tangan']);
                     $belumTtd += $baris - $ttd;
                     $baris = $ttd;
+                } else {
+                    $ttdTerhitung = false;
                 }
-                $sistem = ($sistem ?? 0) + $baris;
+                // SDM: SK tiap tahun memuat tim yang sama, jadi dipakai dokumen dengan jumlah terbanyak,
+                // tidak dijumlahkan antardokumen. Daftar penerima manfaat per kelas/kelompok dijumlahkan.
+                $sistem = $maksPerDokumen ? max($sistem ?? 0, $baris) : ($sistem ?? 0) + $baris;
                 $dariScan = $dariScan || ($f['sistem']['sumber_hitung_baris'] ?? '') === 'garis_tabel_scan';
             }
         }
@@ -1069,6 +1084,20 @@ class PenilaianBintangService
                 "Tertulis {$tertulis}, hitungan baris sistem {$sistem}".($dariScan ? ' (perkiraan dari scan)' : '').'.');
         }
 
+        // Lampiran II (Kemanfaatan nondigital): rekapitulasi wajib dilampiri tanda tangan penerima. Bila
+        // sistem menghitung baris yang bertanda tangan, angka itulah yang terbukti; angka rekap tanpa
+        // tanda tangan hanya dicatat.
+        if ($ttdTerhitung && $sistem !== null) {
+            if ($tertulis !== null && $tertulis > $sistem) {
+                $this->catat('rekap_tanpa_ttd', 'Angka rekap tanpa tanda tangan', 'peringatan',
+                    "Angka tertulis {$tertulis} tidak seluruhnya dilampiri tanda tangan penerima; dipakai {$sistem} baris yang bertanda tangan/paraf (Lampiran II).");
+            }
+            if ($dariScan) {
+                $this->catat('perkiraan_scan', 'Jumlah dari scan', 'peringatan', 'Dihitung dari garis tabel dan kolom tanda tangan hasil scan; bisa kurang dari sebenarnya, mohon dicek.');
+            }
+
+            return ['nilai' => $sistem, 'sumber' => 'baris daftar yang bertanda tangan', 'tertulis' => $tertulis, 'hitung_sistem' => $sistem, 'ttd_terhitung' => true];
+        }
         if ($tertulis !== null && ($sistem === null || $dariScan)) {
             return ['nilai' => $tertulis, 'sumber' => 'angka tertulis di dokumen', 'tertulis' => $tertulis, 'hitung_sistem' => $sistem, 'dari_scan' => $dariScan];
         }
@@ -1191,44 +1220,71 @@ class PenilaianBintangService
      */
     protected function cekHalamanKembar(Collection $fakta): void
     {
+        // Sidik dari semua jenis bukti (kecuali video): teks halaman PDF, gambar halaman scan/foto,
+        // area tabel pada scan, dan gambar yang tertanam di PDF berteks (tabel/foto yang ditempel).
         $halaman = [];
         foreach ($fakta as $f) {
             foreach ($f['sistem']['sidik'] ?? [] as $s) {
+                $dasar = ['dok' => $f['id_dokumen'], 'berkas' => $f['nama_berkas'], 'hlm' => (int) ($s['halaman'] ?? 0)];
                 if (! empty($s['teks'])) {
-                    $halaman[] = ['berkas' => $f['nama_berkas'], 'hlm' => (int) $s['halaman'], 'jenis' => 'teks', 'sidik' => (string) $s['teks']];
+                    $halaman[] = $dasar + ['jenis' => 'teks', 'bagian' => 'teks', 'foto' => false, 'sidik' => (string) $s['teks']];
                 } elseif (! empty($s['gambar']) && ($bit = base64_decode((string) $s['gambar'], true)) !== false) {
-                    $halaman[] = ['berkas' => $f['nama_berkas'], 'hlm' => (int) $s['halaman'], 'jenis' => 'gambar', 'sidik' => $bit];
+                    $halaman[] = $dasar + ['jenis' => 'gambar', 'bagian' => (string) ($s['bagian'] ?? 'halaman'),
+                        'teks_halaman' => $s['teks_halaman'] ?? null, 'foto' => ! empty($s['foto']), 'sidik' => $bit];
                 }
             }
         }
         if (count($halaman) < 2) {
             return;
         }
-        $halaman = array_slice($halaman, 0, 150); // batas beban: paling banyak 150 halaman per klaim
+        $halaman = array_slice($halaman, 0, 200); // batas beban per klaim
 
         $bitBlok = (int) config('screening_aturan.halaman_kembar.bit_blok', 12);
         $maksBlok = (int) config('screening_aturan.halaman_kembar.maks_blok', 3);
+        $maksBlokFoto = (int) config('screening_aturan.halaman_kembar.maks_blok_foto', 60);
+        $label = ['tabel' => 'tabel', 'gambar' => 'gambar tertanam'];
         $pasangan = [];
         $n = count($halaman);
         for ($i = 0; $i < $n; $i++) {
             for ($j = $i + 1; $j < $n; $j++) {
                 $a = $halaman[$i];
                 $b = $halaman[$j];
-                if ($a['jenis'] !== $b['jenis']) {
+                if ($a['jenis'] !== $b['jenis'] || ($a['dok'] === $b['dok'] && $a['hlm'] === $b['hlm'])) {
                     continue;
                 }
-                $sama = $a['jenis'] === 'teks'
-                    ? $a['sidik'] === $b['sidik']
-                    : self::sidikGambarSama($a['sidik'], $b['sidik'], $bitBlok, $maksBlok);
+                if ($a['jenis'] === 'teks') {
+                    $sama = $a['sidik'] === $b['sidik'];
+                } else {
+                    $halA = $a['bagian'] === 'halaman';
+                    $halB = $b['bagian'] === 'halaman';
+                    // Halaman utuh dibandingkan dengan halaman utuh, dan teksnya juga harus sama (bila ada):
+                    // sampul yang hanya beda tahun tidak dianggap kembar. Area tabel dan gambar tertanam
+                    // dibandingkan satu sama lain tanpa syarat teks (kop/judul di luarnya boleh berbeda).
+                    // Gambar utuh tanpa teks (foto) boleh dibandingkan dengan gambar tertanam.
+                    if ($halA && $halB) {
+                        $bolehBanding = ! ($a['teks_halaman'] && $b['teks_halaman'] && $a['teks_halaman'] !== $b['teks_halaman']);
+                    } elseif ($halA || $halB) {
+                        $hal = $halA ? $a : $b;
+                        $lain = $halA ? $b : $a;
+                        $bolehBanding = ! $hal['teks_halaman'] && $lain['bagian'] === 'gambar';
+                    } else {
+                        $bolehBanding = true;
+                    }
+                    $batas = $a['foto'] && $b['foto'] ? $maksBlokFoto : $maksBlok;
+                    $sama = $bolehBanding && self::sidikGambarSama($a['sidik'], $b['sidik'], $bitBlok, $batas);
+                }
                 if ($sama) {
-                    $pasangan[] = "{$a['berkas']} hlm {$a['hlm']} = {$b['berkas']} hlm {$b['hlm']}";
+                    $kunci = "{$a['dok']}:{$a['hlm']}|{$b['dok']}:{$b['hlm']}";
+                    $bagian = $a['foto'] && $b['foto'] ? 'foto' : ($label[$a['bagian']] ?? ($label[$b['bagian']] ?? null));
+                    $pasangan[$kunci] ??= "{$a['berkas']} hlm {$a['hlm']} = {$b['berkas']} hlm {$b['hlm']}".($bagian ? " ({$bagian})" : '');
                 }
             }
         }
         if ($pasangan) {
+            $pasangan = array_values($pasangan);
             $lebih = count($pasangan) > 10 ? ' (dan '.(count($pasangan) - 10).' pasangan lain)' : '';
-            $this->catat('halaman_kembar', 'Halaman bukti yang sama dipakai berulang', 'peringatan',
-                'Halaman berikut tampak sama: '.implode('; ', array_slice($pasangan, 0, 10)).$lebih.'. Mohon dicek apakah bukti berbeda kegiatan memakai lembar yang sama.');
+            $this->catat('halaman_kembar', 'Halaman atau gambar bukti yang sama dipakai berulang', 'peringatan',
+                'Tampak sama: '.implode('; ', array_slice($pasangan, 0, 10)).$lebih.'. Mohon dicek apakah bukti berbeda kegiatan atau tahun memakai lembar/gambar yang sama.');
         }
     }
 
