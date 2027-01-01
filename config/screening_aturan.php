@@ -34,6 +34,13 @@ return [
     // pada bukti bimtek; relevansi kegiatan dinilai verifikator.
     'nama_wajib' => [1, 2, 3, 5, 6, 7, 8, 14, 16, 17, 19],
 
+    // Halaman kembar (Tahap 7K). Sidik scan = 256 blok x 64 bit. Blok dianggap berbeda bila
+    // lebih dari 'bit_blok' bitnya berbeda; dua halaman dianggap lembar yang sama bila blok yang
+    // berbeda paling banyak 'maks_blok'. Uji sintetis: salinan berkas yang sama (kompres ulang,
+    // resolusi lain, margin, miring 1,5 derajat) berbeda 0-1 blok; lembar isian lain dari
+    // formulir yang sama berbeda 10 blok atau lebih.
+    'halaman_kembar' => ['bit_blok' => 12, 'maks_blok' => 3],
+
     // Pesan peringatan khusus bila nama inovasi tidak terlihat (indikator bukan nama_wajib).
     'pesan_nama_tidak_wajib' => [
         4 => 'Pedoman tidak mensyaratkan nama inovasi pada bukti bimtek; pastikan kegiatan relevan dengan pelaksana inovasi.',

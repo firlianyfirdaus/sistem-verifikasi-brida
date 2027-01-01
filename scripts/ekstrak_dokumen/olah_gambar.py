@@ -11,6 +11,12 @@ Pemakaian:
                         Isi tabel tidak pernah dikembalikan, hanya jumlah barisnya.
         --mode dokumen: untuk dokumen resmi (kelompok D). Teks seluruh halaman,
                         sudah disamarkan.
+        Tahap 7K, tambahan keluaran (semua dihitung lokal):
+          tabel[].baris_bertanda_tangan : baris daftar nama yang kolom tanda tangan/paraf-nya
+                                          bertinta (None bila kolom itu tidak dikenali)
+          sidik                          : sidik halaman (blok dHash) untuk halaman kembar
+          stabilo, stabilo_berwarna      : hanya --mode dokumen; teks bagian yang di-highlight
+                                          (sudah disamarkan) dan apakah halaman berwarna
 
     python olah_gambar.py blur <path_gambar> <path_keluaran>
         Samarkan (blur) wajah pada foto kegiatan (kelompok B).
@@ -290,13 +296,33 @@ def _angka_total(teks):
     return max(angka) if angka else None
 
 
-def analisis_tabel_v2(img, pyt=None):
+KATA_TTD = ("ttd", "tanda tangan", "tandatangan", "paraf")
+
+
+def _judul_ttd(teks):
+    """Apakah judul kolom berbunyi tanda tangan/TTD/paraf. OCR sering salah membaca "TTD" pendek
+    (mis. "TID", "T1D", "TTO", "7TD"), jadi singkatan tiga huruf dicocokkan longgar."""
+    import re
+    kecil = teks.lower()
+    t = re.sub(r"[^a-z ]+", " ", kecil)
+    if any(k in t for k in KATA_TTD) or _mirip_kata(t, "paraf", 0.8) or _mirip_kata(t, "tangan", 0.8):
+        return True
+    for kata in re.findall(r"[a-z0-9|!]+", kecil):
+        if len(kata) == 3 and kata[0] in "t7" and kata[1] in "til1j|!7" and kata[2] in "do0":
+            return True
+    return False
+
+
+def analisis_tabel_v2(img, pyt=None, petunjuk_ttd=None):
     """Kembalikan dict tabel atau None bila tidak ada tabel bergaris yang jelas.
 
     Kunci: garis, baris_terisi, baris_kosong, y_atas, y_bawah, kolom_x, sudut,
     rekap (bool), total_tertulis (int|None), pita [(atas, bawah, jenis)], ys, gambar.
     Isi kolom nama tidak pernah di-OCR; yang di-OCR hanya baris judul kolom dan,
     untuk tabel rekap, baris JUMLAH/TOTAL terakhir (angka saja yang dipakai).
+    Kolom tanda tangan/paraf dikenali dari judul kolomnya; baris bertanda tangan dihitung dari
+    ada-tidaknya tinta di sel kolom itu (isi sel tidak dibaca). petunjuk_ttd = (jumlah_kolom, indeks)
+    dari halaman sebelumnya, untuk halaman lanjutan yang judul kolomnya tidak terbaca.
     """
     cv2 = _cv2()
     import numpy as np
@@ -395,6 +421,38 @@ def analisis_tabel_v2(img, pyt=None):
             kosong += 1
             pita.append((ys[i], ys[i + 1], "kosong"))
 
+    # Kolom tanda tangan: dari judul tiap kolom (baris judul saja yang di-OCR).
+    idx_ttd = None
+    if pyt is not None:
+        for j in range(len(kolom_x) - 1):
+            if j == k:
+                continue
+            sel_judul = img[max(ys[0] - 2, 0):ys[1] + 2, kolom_x[j]:kolom_x[j + 1]]
+            if _judul_ttd(_ocr_pita(pyt, sel_judul)):
+                idx_ttd = j
+                break
+    if idx_ttd is None and petunjuk_ttd and petunjuk_ttd[0] == len(kolom_x) and petunjuk_ttd[1] != k:
+        idx_ttd = petunjuk_ttd[1]
+    bertanda = None
+    if idx_ttd is not None:
+        # Goresan tanda tangan/paraf bisa tipis: dibinerkan tanpa median blur (yang menghapus garis tipis),
+        # lalu garis tabel dibuang seperti pada tinta kolom nama.
+        abu_l = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY) if img.ndim == 3 else img
+        blok = max(15, (min(abu_l.shape) // 50) | 1)
+        tipis = cv2.adaptiveThreshold(abu_l, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY_INV, blok, 10)
+        tipis = cv2.subtract(cv2.subtract(tipis, cv2.dilate(garis_asli, np.ones((5, 1), np.uint8))),
+                             cv2.dilate(vert, np.ones((1, 5), np.uint8)))
+        n2, lbl2, stat2, _ = cv2.connectedComponentsWithStats(tipis, connectivity=8)
+        tipis[np.isin(lbl2, np.where(stat2[:, cv2.CC_STAT_AREA] < 12)[0])] = 0
+        ta, tb = kolom_x[idx_ttd] + 6, kolom_x[idx_ttd + 1] - 6
+        bertanda = 0
+        for a, b, jenis in pita:
+            if jenis != "terisi":
+                continue
+            sel = tipis[a + 4:b - 4, ta:tb]
+            if (sel > 0).sum() > max(25, (tb - ta) * 0.08):
+                bertanda += 1
+
     # Tabel rekap: judul kolom memuat "JUMLAH"/"TOTAL" -> baris bukan orang; ambil angka total
     rekap, total = False, None
     judul = _ocr_pita(pyt, img[max(ys[0] - 2, 0):ys[1] + 2, x_kiri:x_kanan]) if pyt else ""
@@ -421,12 +479,14 @@ def analisis_tabel_v2(img, pyt=None):
         "garis": len(ys), "baris_terisi": terisi, "baris_kosong": kosong,
         "y_atas": ys[0], "y_bawah": ys[-1], "kolom_x": kolom_x, "sudut": round(sudut, 2),
         "rekap": rekap, "total_tertulis": total, "pita": pita, "ys": ys, "gambar": img,
+        "baris_bertanda_tangan": None if rekap else bertanda,
+        "kolom_ttd": idx_ttd, "jumlah_kolom": len(kolom_x),
     }
 
 
-def hitung_baris_tabel(img, detail=False, pyt=None):
+def hitung_baris_tabel(img, detail=False, pyt=None, petunjuk_ttd=None):
     """Penghitung baris tabel: v2 bila kolom tabel terdeteksi, selain itu cara lama (v1)."""
-    info = analisis_tabel_v2(img, pyt)
+    info = analisis_tabel_v2(img, pyt, petunjuk_ttd)
     if info is None:
         lama = _hitung_baris_lama(img, detail)
         if lama is not None:
@@ -488,14 +548,105 @@ def ocr_teks(pytesseract, img):
         return pytesseract.image_to_string(abu)
 
 
+MAKS_STABILO = 40
+
+
+def berwarna(img):
+    """Apakah halaman memuat warna (bukan scan hitam-putih/abu-abu)."""
+    if img.ndim != 3:
+        return False
+    cv2 = _cv2()
+    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
+    return float(((hsv[:, :, 1] > 60) & (hsv[:, :, 2] > 120)).mean()) > 0.002
+
+
+def kotak_stabilo_gambar(img):
+    """Area stabilo pada scan berwarna: kuning, hijau, oranye, merah muda yang terang (bukan biru),
+    berbentuk pita mendatar seperti satu atau beberapa baris teks. Kembalikan [(x, y, w, h)]."""
+    if img.ndim != 3:
+        return []
+    cv2 = _cv2()
+    import numpy as np
+    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
+    h, s_, v = hsv[:, :, 0], hsv[:, :, 1], hsv[:, :, 2]
+    warna = ((h <= 95) | (h >= 140))  # merah muda/merah (>=140 atau <=10), oranye, kuning, hijau; biru 96-139 dibuang
+    mask = (warna & (s_ > 60) & (v > 150)).astype(np.uint8) * 255
+    tinggi, lebar = mask.shape
+    mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_RECT, (25, 5)))
+    mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (15, 3)))
+    n, _, stat, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
+    kotak = []
+    for i in range(1, n):
+        x, y, w, hh, luas = stat[i]
+        if w < max(60, lebar * 0.04) or hh < 12 or hh > tinggi * 0.2:
+            continue
+        if luas < w * hh * 0.45 or w < hh * 1.5:
+            continue
+        kotak.append((int(x), int(y), int(w), int(hh)))
+    kotak.sort(key=lambda b: (b[1], b[0]))
+    return kotak
+
+
+MAKS_SIDIK = 30
+SIDIK_GRID = 16
+
+
+def sidik_gambar(img, grid=SIDIK_GRID):
+    """Sidik halaman untuk mengenali lembar yang sama dipakai berulang (base64, 16x16 blok x 64 bit).
+
+    Halaman diseragamkan lebarnya, diluruskan, dan dipotong ke batas tinta; lalu tiap blok diberi
+    hash gradasi 8x8 (dHash). Salinan berkas yang sama (dikompres ulang, diubah resolusi, diberi
+    margin, sedikit miring) hampir semua bloknya sama, sedangkan lembar isian lain dari formulir
+    yang sama berbeda pada blok berisi nama/tanda tangan. Terlalu kasar untuk membaca tulisan."""
+    cv2 = _cv2()
+    import base64
+    import numpy as np
+    abu = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY) if img.ndim == 3 else img
+    abu = cv2.resize(abu, (1000, max(1, round(abu.shape[0] * 1000 / abu.shape[1]))), interpolation=cv2.INTER_AREA)
+    tinta = cv2.GaussianBlur(abu, (0, 0), 2) < 200
+    if float(tinta.mean()) < 0.01:
+        return None  # halaman hampir kosong
+    sudut = _sudut_miring((cv2.GaussianBlur(abu, (0, 0), 1) < 160).astype(np.uint8) * 255)
+    if abs(sudut) >= 0.2:
+        t, l = abu.shape
+        abu = cv2.warpAffine(abu, cv2.getRotationMatrix2D((l / 2, t / 2), sudut, 1.0), (l, t),
+                             flags=cv2.INTER_LINEAR, borderValue=255)
+        tinta = cv2.GaussianBlur(abu, (0, 0), 2) < 200
+    baris = np.where(tinta.mean(axis=1) >= 0.01)[0]
+    kolom = np.where(tinta.mean(axis=0) >= 0.01)[0]
+    if len(baris) > 10 and len(kolom) > 10:
+        abu = abu[baris[0]:baris[-1] + 1, kolom[0]:kolom[-1] + 1]
+    kecil = cv2.resize(abu, (grid * 9, grid * 8), interpolation=cv2.INTER_AREA).astype(np.int16)
+    blok = kecil.reshape(grid, 8, grid, 9).transpose(0, 2, 1, 3)
+    bit = blok[:, :, :, 1:] > blok[:, :, :, :-1] + 2
+    # Blok nyaris polos (hanya bintik/derau) dianggap kosong agar derau pindaian tidak mengubah sidik.
+    datar = (blok.max(axis=(2, 3)) - blok.min(axis=(2, 3))) < 24
+    bit[datar] = False
+    return base64.b64encode(np.packbits(bit.reshape(-1)).tobytes()).decode("ascii")
+
+
 def perintah_ocr(path, mode, maks, kata_kunci=None, maks_kirim=15, kata_utama=None):
     pyt = _tesseract()
     halaman = muat_halaman(path, maks)
     hitung = {"nik": 0, "nip": 0, "telp": 0, "email": 0}
     keluaran, tabel, berteks = [], [], 0
+    stabilo, sidik, ada_warna = [], [], False
+    petunjuk_ttd = None
 
     for no, img in enumerate(halaman, start=1):
-        info = hitung_baris_tabel(img, detail=True, pyt=pyt if mode == "daftar" else None)
+        sg = sidik_gambar(img) if no <= MAKS_SIDIK else None
+        if sg:
+            sidik.append({"halaman": no, "gambar": sg})
+        ada_warna = ada_warna or berwarna(img)
+        # Stabilo hanya dicari pada dokumen (bukan daftar nama: isi daftar tidak pernah dibaca).
+        if mode == "dokumen" and len(stabilo) < MAKS_STABILO:
+            for x, y, w, hh in kotak_stabilo_gambar(img):
+                if len(stabilo) >= MAKS_STABILO:
+                    break
+                isi = " ".join(ocr_teks(pyt, img[max(y - 3, 0):y + hh + 3, max(x - 3, 0):x + w + 3]).split())
+                if len(isi) >= 3:
+                    stabilo.append({"halaman": no, "teks": samarkan(isi[:300], hitung)})
+        info = hitung_baris_tabel(img, detail=True, pyt=pyt if mode == "daftar" else None, petunjuk_ttd=petunjuk_ttd)
         if info:
             img = info.pop("gambar", img)  # halaman yang sudah diluruskan
             info.pop("pita", None)
@@ -520,8 +671,11 @@ def perintah_ocr(path, mode, maks, kata_kunci=None, maks_kirim=15, kata_utama=No
         else:
             teks = ocr_teks(pyt, img)
 
+        if info and info.get("kolom_ttd") is not None:
+            petunjuk_ttd = (info.get("jumlah_kolom"), info["kolom_ttd"])
         if info:
             tabel.append({
+                "baris_bertanda_tangan": info.get("baris_bertanda_tangan"),
                 "halaman_awal": no, "halaman_akhir": no,
                 "baris_terisi": info["baris_terisi"], "kolom": [],
                 "daftar_nama": mode == "daftar" and not info.get("rekap"),
@@ -533,12 +687,23 @@ def perintah_ocr(path, mode, maks, kata_kunci=None, maks_kirim=15, kata_utama=No
             berteks += 1
         keluaran.append({"halaman": no, "teks": samarkan(teks.strip(), hitung)})
 
+    # Kolom tanda tangan yang baru dikenali di halaman belakang juga berlaku untuk halaman daftar
+    # sebelumnya yang tata kolomnya sama (judul kolomnya salah terbaca OCR).
+    if mode == "daftar" and petunjuk_ttd:
+        for t in tabel:
+            if t["daftar_nama"] and t["baris_bertanda_tangan"] is None:
+                ulang = hitung_baris_tabel(halaman[t["halaman_awal"] - 1], detail=True, pyt=None, petunjuk_ttd=petunjuk_ttd)
+                if ulang and ulang.get("baris_terisi") == t["baris_terisi"]:
+                    t["baris_bertanda_tangan"] = ulang.get("baris_bertanda_tangan")
+
     # Tabel daftar lintas halaman: jumlahkan halaman berurutan.
     gabung = []
     for t in tabel:
         if gabung and gabung[-1]["daftar_nama"] and t["daftar_nama"] and gabung[-1]["halaman_akhir"] == t["halaman_awal"] - 1:
             gabung[-1]["halaman_akhir"] = t["halaman_akhir"]
             gabung[-1]["baris_terisi"] += t["baris_terisi"]
+            a, b = gabung[-1].get("baris_bertanda_tangan"), t.get("baris_bertanda_tangan")
+            gabung[-1]["baris_bertanda_tangan"] = a + b if a is not None and b is not None else None
         else:
             gabung.append(t)
 
@@ -556,14 +721,18 @@ def perintah_ocr(path, mode, maks, kata_kunci=None, maks_kirim=15, kata_utama=No
         "halaman": keluaran,
         "tabel": gabung,
         "tersamar": hitung,
-        "halaman_terpilih": pilih_halaman_ocr(keluaran, kata_kunci or [], maks_kirim, kata_utama),
+        "halaman_terpilih": pilih_halaman_ocr(keluaran, kata_kunci or [], maks_kirim, kata_utama,
+                                              [x["halaman"] for x in stabilo]),
+        "sidik": sidik,
+        # Daftar nama tidak dibaca, jadi stabilo tidak diketahui (kunci tidak dikirim).
+        **({"stabilo": stabilo, "stabilo_berwarna": ada_warna} if mode == "dokumen" else {}),
     }
 
 
-def pilih_halaman_ocr(halaman, kata_kunci, maks, kata_utama=None):
+def pilih_halaman_ocr(halaman, kata_kunci, maks, kata_utama=None, halaman_stabilo=None):
     """Halaman scan yang dikirim ke AI dipilih menurut kata kunci (nama inovasi, kata
     indikator), sama seperti PDF berteks, bukan sekadar halaman-halaman awal."""
-    return pilih_halaman(halaman, kata_kunci, maks, kata_utama)
+    return pilih_halaman(halaman, kata_kunci, maks, kata_utama, halaman_stabilo)
 
 
 # --------------------------------------------------------------------------

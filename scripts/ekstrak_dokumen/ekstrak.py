@@ -17,7 +17,9 @@ Mencetak satu objek JSON ke stdout:
   "tabel": [{"halaman_awal": 2, "halaman_akhir": 4, "baris_terisi": 33,
              "kolom": ["No", "Nama", "Jabatan"], "daftar_nama": true}],
   "tersamar": {"nik": 0, "nip": 31, "telp": 2, "email": 0},
-  "halaman_terpilih": [1, 2, 3]                        # halaman yang layak dikirim ke AI
+  "halaman_terpilih": [1, 2, 3],                       # halaman yang layak dikirim ke AI
+  "stabilo": [{"halaman": 4, "teks": "..."}],          # teks yang di-highlight (sudah disamarkan)
+  "sidik": [{"halaman": 1, "teks": "a1b2..."}]         # sidik teks halaman untuk deteksi halaman kembar
 }
 
 Prinsip privasi (keputusan K-07/K-08):
@@ -31,6 +33,8 @@ Prinsip privasi (keputusan K-07/K-08):
 Skrip ini TIDAK mengakses jaringan dan TIDAK mengeksekusi apa pun dari PDF.
 """
 import argparse
+import colorsys
+import hashlib
 import json
 import os
 import re
@@ -176,30 +180,123 @@ def _normal(s):
     return re.sub(r"[^a-z0-9]+", " ", (s or "").lower()).strip()
 
 
-def pilih_halaman(halaman, kata_kunci, maks, kata_utama=None):
+def pilih_halaman(halaman, kata_kunci, maks, kata_utama=None, halaman_stabilo=None):
     """Halaman 1 selalu ikut (kop, nomor, tahun). Halaman yang memuat kata utama (nama
     inovasi) didahulukan, baru halaman lain menurut jumlah kemunculan kata kunci; bila tak
     ada yang cocok, ambil halaman awal berurutan. Tanpa prioritas ini, dokumen panjang
     (RKPD, DPA) bisa membuang halaman yang menyebut nama inovasi karena kalah jumlah
-    kata umum seperti "program" dan "kegiatan"."""
+    kata umum seperti "program" dan "kegiatan". Halaman yang di-highlight (stabilo) didahulukan
+    sesudah halaman nama inovasi, karena Lampiran II mewajibkan item inovasi ditandai."""
     nomor = [h["halaman"] for h in halaman]
     if len(nomor) <= maks:
         return nomor
     kunci = [_normal(k) for k in kata_kunci if _normal(k)]
     utama = [_normal(k) for k in (kata_utama or []) if _normal(k)]
+    stabilo = set(halaman_stabilo or [])
     skor = []
     for h in halaman:
         t = _normal(h["teks"])
-        skor.append((sum(t.count(k) for k in utama), sum(t.count(k) for k in kunci), h["halaman"]))
-    cocok = sorted([s for s in skor if s[0] > 0 or s[1] > 0], key=lambda x: (-x[0], -x[1], x[2]))
+        skor.append((sum(t.count(k) for k in utama), 1 if h["halaman"] in stabilo else 0,
+                     sum(t.count(k) for k in kunci), h["halaman"]))
+    cocok = sorted([s for s in skor if s[0] > 0 or s[1] > 0 or s[2] > 0], key=lambda x: (-x[0], -x[1], -x[2], x[3]))
     dipilih = {nomor[0]}
-    for _, _, n in cocok:
+    for _, _, _, n in cocok:
         if len(dipilih) >= maks:
             break
         dipilih.add(n)
     if len(dipilih) == 1:  # tak ada kata kunci yang cocok
         dipilih.update(nomor[:maks])
     return sorted(dipilih)
+
+
+# --------------------------------------------------------------------------
+# Stabilo (highlight), sidik halaman, nama ganda
+# --------------------------------------------------------------------------
+
+MAKS_STABILO = 40
+
+
+def _rgb(warna):
+    """Warna isian pdfplumber -> (r, g, b) 0..1, atau None bila bukan RGB/CMYK."""
+    if not isinstance(warna, (list, tuple)):
+        return None
+    if len(warna) == 3:
+        return tuple(float(v) for v in warna)
+    if len(warna) == 4:  # CMYK
+        c, m, y, k = (float(v) for v in warna)
+        return ((1 - c) * (1 - k), (1 - m) * (1 - k), (1 - y) * (1 - k))
+    return None
+
+
+def warna_stabilo(warna):
+    """Kuning, hijau, oranye, merah muda yang terang. Biru/abu-abu (latar judul tabel) bukan stabilo."""
+    rgb = _rgb(warna)
+    if rgb is None:
+        return False
+    h, l, s_ = colorsys.rgb_to_hls(*rgb)
+    jenuh = max(rgb) - min(rgb)
+    hue = h * 360
+    biru = 170 <= hue <= 265
+    return jenuh >= 0.2 and max(rgb) >= 0.8 and l >= 0.45 and not biru
+
+
+def kotak_stabilo(page):
+    """Kotak highlight di halaman PDF berteks: anotasi Highlight dan kotak isian berwarna stabilo."""
+    kotak = []
+    for a in page.annots or []:
+        jenis = str((a.get("data") or {}).get("Subtype", ""))
+        if "Highlight" in jenis:
+            kotak.append((a["x0"], a["top"], a["x1"], a["bottom"]))
+    for r in page.rects or []:
+        if r.get("fill") is False:
+            continue
+        tinggi = r.get("height", 0)
+        if 4 <= tinggi <= 60 and r.get("width", 0) >= 15 and warna_stabilo(r.get("non_stroking_color")):
+            kotak.append((r["x0"], r["top"], r["x1"], r["bottom"]))
+    return kotak
+
+
+def teks_dalam_kotak(page, kotak, di_luar_nama=None):
+    x0, top, x1, bottom = kotak
+    x0, top = max(x0, page.bbox[0]), max(top - 1, page.bbox[1])
+    x1, bottom = min(x1, page.bbox[2]), min(bottom + 1, page.bbox[3])
+    if x1 - x0 < 1 or bottom - top < 1:
+        return ""
+    potong = page.crop((x0, top, x1, bottom), strict=False)
+    if di_luar_nama is not None:
+        potong = potong.filter(di_luar_nama)
+    return _bersih(potong.extract_text() or "")
+
+
+def sidik_teks(teks):
+    """Sidik teks halaman (dinormalkan). Hanya halaman yang cukup panjang, agar halaman kosong/sampul
+    yang mirip tidak dianggap kembar. Yang disimpan hanya hash, bukan teks."""
+    n = _normal(teks)
+    if len(n) < 200:
+        return None
+    return hashlib.sha1(n.encode("utf-8")).hexdigest()[:20]
+
+
+def _kolom_nama(kolom):
+    for i, k in enumerate(kolom):
+        if k.lower().startswith("nama"):
+            return i
+    return None
+
+
+def nama_baris(rows, idx):
+    """Nama per baris data (dinormalkan) HANYA untuk dihitung kembarnya; tidak pernah dikeluarkan."""
+    hasil = []
+    if idx is None:
+        return hasil
+    for baris in rows:
+        if not baris or _baris_judul(baris) or _baris_total(baris) or not _baris_terisi(baris):
+            continue
+        if idx < len(baris):
+            n = _normal(baris[idx])
+            if len(n) >= 3:
+                hasil.append(hashlib.sha1(n.encode("utf-8")).hexdigest())
+    return hasil
 
 
 # --------------------------------------------------------------------------
@@ -214,6 +311,8 @@ def ekstrak(path, kata_kunci, maks_kirim, maks_baca, kata_utama=None):
     hitung = {"nik": 0, "nip": 0, "telp": 0, "email": 0}
     halaman_out = []
     tabel_out = []
+    stabilo_out = []
+    sidik_out = []
     berteks = 0
 
     with pdfplumber.open(path) as pdf:
@@ -258,6 +357,7 @@ def ekstrak(path, kata_kunci, maks_kirim, maks_baca, kata_utama=None):
                 if lanjutan:
                     sebelumnya["halaman_akhir"] = no
                     sebelumnya["baris_terisi"] += n
+                    sebelumnya["_nama"].extend(nama_baris(rows, sebelumnya["_idx_nama"]))
                     if nomor_akhir is not None:
                         sebelumnya["_nomor_akhir"] = nomor_akhir
                     entri = sebelumnya
@@ -270,7 +370,9 @@ def ekstrak(path, kata_kunci, maks_kirim, maks_baca, kata_utama=None):
                         "daftar_nama": _daftar_nama(kolom),
                         "_lebar": lebar,
                         "_nomor_akhir": nomor_akhir,
+                        "_idx_nama": _kolom_nama(kolom),
                     }
+                    entri["_nama"] = nama_baris(rows, entri["_idx_nama"])
                     tabel_out.append(entri)
                 if entri["daftar_nama"]:
                     kotak_nama.append(t.bbox)
@@ -290,6 +392,18 @@ def ekstrak(path, kata_kunci, maks_kirim, maks_baca, kata_utama=None):
             mentah = (page.extract_text() or "") if kotak_nama else teks
             if len(mentah.strip()) >= MIN_KARAKTER_HALAMAN:
                 berteks += 1
+            sidik = sidik_teks(mentah)
+            if sidik:
+                sidik_out.append({"halaman": no, "teks": sidik})
+
+            # Teks yang di-highlight, di luar tabel daftar nama (nama tidak pernah dikeluarkan).
+            filter_nama = _di_luar if kotak_nama else None
+            for k in kotak_stabilo(page):
+                if len(stabilo_out) >= MAKS_STABILO:
+                    break
+                isi = teks_dalam_kotak(page, k, filter_nama)
+                if isi:
+                    stabilo_out.append({"halaman": no, "teks": samarkan(isi[:300], hitung)})
 
             for e in {id(x): x for x in ringkasan_baris}.values():
                 teks += (
@@ -301,6 +415,10 @@ def ekstrak(path, kata_kunci, maks_kirim, maks_baca, kata_utama=None):
 
     dibaca = len(halaman_out)
     for e in tabel_out:
+        nama = e.pop("_nama", [])
+        e.pop("_idx_nama", None)
+        if nama:
+            e["baris_ganda"] = len(nama) - len(set(nama))
         e.pop("_lebar", None)
         e.pop("_nomor_akhir", None)
         e["kolom"] = [samarkan(k, {"nik": 0, "nip": 0, "telp": 0, "email": 0}) for k in e["kolom"]]
@@ -328,8 +446,11 @@ def ekstrak(path, kata_kunci, maks_kirim, maks_baca, kata_utama=None):
         "tersamar": hitung,
         "halaman_terpilih": pilih_halaman(
             [h for h in halaman_out if len(h["teks"]) >= MIN_KARAKTER_HALAMAN] or halaman_out,
-            kata_kunci, maks_kirim, kata_utama,
+            kata_kunci, maks_kirim, kata_utama, [x["halaman"] for x in stabilo_out],
         ),
+        "stabilo": stabilo_out,
+        "stabilo_berwarna": True,  # PDF berteks menyimpan warna asli
+        "sidik": sidik_out,
     }
 
 

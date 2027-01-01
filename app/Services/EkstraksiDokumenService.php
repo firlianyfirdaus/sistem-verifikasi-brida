@@ -178,14 +178,29 @@ class EkstraksiDokumenService
             $keluaran .= $potong;
         }
 
+        if (! empty($data['stabilo'])) {
+            // Warna tidak terbawa ke teks; sistem membaca bagian yang di-highlight dan menuliskannya di sini.
+            $keluaran .= "=== TEKS YANG DISTABILO (dibaca sistem) ===\n";
+            foreach (array_slice($data['stabilo'], 0, 40) as $s) {
+                $keluaran .= "- hal. {$s['halaman']}: ".trim((string) $s['teks'])."\n";
+            }
+            $keluaran .= "\n";
+        } elseif (array_key_exists('stabilo', $data)) {
+            $keluaran .= ! empty($data['stabilo_berwarna'])
+                ? "=== TEKS YANG DISTABILO (dibaca sistem) ===\n(tidak ada bagian yang di-highlight)\n\n"
+                : "=== TEKS YANG DISTABILO (dibaca sistem) ===\n(dokumen hitam-putih; highlight tidak dapat diperiksa)\n\n";
+        }
+
         if (! empty($data['tabel'])) {
             $keluaran .= "=== RINGKASAN TABEL (dihitung sistem) ===\n";
             foreach ($data['tabel'] as $t) {
+                $ttd = isset($t['baris_bertanda_tangan']) ? "; {$t['baris_bertanda_tangan']} baris bertanda tangan/paraf" : '';
                 $keluaran .= sprintf(
-                    "- hal. %d-%d: %d baris terisi; kolom: %s%s\n",
+                    "- hal. %d-%d: %d baris terisi%s; kolom: %s%s\n",
                     $t['halaman_awal'],
                     $t['halaman_akhir'],
                     $t['baris_terisi'],
+                    $ttd,
                     implode(', ', $t['kolom'] ?? []) ?: '-',
                     ! empty($t['daftar_nama']) ? ' (daftar nama, isi disembunyikan)' : ''
                 );
@@ -193,6 +208,43 @@ class EkstraksiDokumenService
         }
 
         return $keluaran;
+    }
+
+    /**
+     * Jumlah baris daftar nama yang bertanda tangan/paraf (dihitung lokal dari scan).
+     * Null bila ada tabel daftar nama yang kolom tanda tangannya tidak dikenali, agar
+     * angka sebagian tidak dibaca sebagai angka lengkap.
+     */
+    public static function barisBertandaTangan(?array $tabel): ?int
+    {
+        $total = null;
+        foreach ($tabel ?? [] as $t) {
+            if (empty($t['daftar_nama'])) {
+                continue;
+            }
+            if (! isset($t['baris_bertanda_tangan'])) {
+                return null;
+            }
+            $total = ($total ?? 0) + (int) $t['baris_bertanda_tangan'];
+        }
+
+        return $total;
+    }
+
+    /**
+     * Jumlah baris daftar nama yang namanya tertulis lebih dari sekali dalam satu dokumen
+     * (PDF berteks). Nama tidak disimpan; skrip hanya membandingkan sidiknya.
+     */
+    public static function barisGandaDaftarNama(?array $tabel): ?int
+    {
+        $total = null;
+        foreach ($tabel ?? [] as $t) {
+            if (! empty($t['daftar_nama']) && isset($t['baris_ganda'])) {
+                $total = ($total ?? 0) + (int) $t['baris_ganda'];
+            }
+        }
+
+        return $total;
     }
 
     /**

@@ -108,6 +108,8 @@ class PenilaianBintangService
                 'Nama inovasi hanya tertulis di judul/label tambahan penyusun berkas, bukan di isi dokumen resmi; tidak dihitung: '.implode(', ', $hanyaTambahan).'.');
         }
 
+        $this->cekHalamanKembar($fakta);
+
         // 2. Aturan umum: nama inovasi.
         $namaPerluCek = false;
         $namaAda = $fakta->contains(fn ($f) => $f['nama_ditemukan'] === true);
@@ -620,7 +622,8 @@ class PenilaianBintangService
         if ($definisi === 'orang') {
             // Lampiran II: untuk layanan luring, rekapitulasi wajib dilampiri tanda tangan penerima manfaat.
             // Tangkapan layar jumlah pengguna layanan daring tidak memerlukan tanda tangan.
-            $tanpaTtd = $fakta->filter(fn ($f) => strtolower((string) ($f['fi']['ada_tanda_tangan_penerima'] ?? '')) === 'tidak'
+            $ttd = fn ($f) => $this->statusTtdPenerima($f);
+            $tanpaTtd = $fakta->filter(fn ($f) => $ttd($f) === 'tidak'
                 && strtolower((string) ($f['fi']['bentuk_bukti_penerima'] ?? '')) !== 'tangkapan_layar_pengguna');
             if ($tanpaTtd->isNotEmpty()) {
                 $this->catat('ttd_penerima', 'Tanda tangan penerima manfaat', 'peringatan',
@@ -630,10 +633,11 @@ class PenilaianBintangService
                     return $this->hasil(null, false, 'Bukti penerima manfaat tidak memuat tanda tangan penerima, padahal Lampiran II mewajibkannya untuk layanan luring. Mohon diperiksa verifikator.', ['definisi' => 'orang']);
                 }
             }
-            if ($fakta->contains(fn ($f) => strtolower((string) ($f['fi']['ada_tanda_tangan_penerima'] ?? '')) === 'sebagian')) {
+            // Bila sistem menghitung tanda tangan, baris tanpa tanda tangan sudah dikurangi di jumlahOrang().
+            if ($fakta->contains(fn ($f) => $ttd($f) === 'sebagian' && ! isset($f['sistem']['baris_bertanda_tangan']))) {
                 $this->catat('ttd_sebagian', 'Tanda tangan penerima manfaat', 'peringatan', 'Sebagian baris daftar belum bertanda tangan; jumlah yang sah bisa lebih kecil, mohon dicek.');
             }
-            $n = $this->jumlahOrang($fakta, 'jumlah_orang_tertulis');
+            $n = $this->jumlahOrang($fakta, 'jumlah_orang_tertulis', true);
             if ($n['nilai'] === null) {
                 return $this->hasil(null, false, 'Jumlah penerima manfaat tidak dapat dibaca.', $n);
             }
@@ -930,15 +934,36 @@ class PenilaianBintangService
      * - PDF berteks: dipakai angka yang lebih kecil bila keduanya ada (aturan "angka bertentangan").
      * - Hasil scan: hitungan sistem hanya perkiraan; angka tertulis didahulukan, selisih dicatat.
      */
-    protected function jumlahOrang(Collection $fakta, string $kunciTertulis): array
+    protected function jumlahOrang(Collection $fakta, string $kunciTertulis, bool $hanyaBertandaTangan = false): array
     {
         $sistem = null;
         $dariScan = false;
+        $ganda = 0;
+        $belumTtd = 0;
         foreach ($fakta as $f) {
             if (isset($f['sistem']['baris_daftar_nama'])) {
-                $sistem = ($sistem ?? 0) + (int) $f['sistem']['baris_daftar_nama'];
+                $baris = (int) $f['sistem']['baris_daftar_nama'];
+                // Nama yang tertulis dua kali dalam satu daftar dihitung satu orang.
+                $g = min($baris, (int) ($f['sistem']['baris_ganda'] ?? 0));
+                $ganda += $g;
+                $baris -= $g;
+                // Kemanfaatan luring: baris tanpa tanda tangan/paraf tidak dihitung bila sistem dapat menghitungnya.
+                if ($hanyaBertandaTangan && isset($f['sistem']['baris_bertanda_tangan'])) {
+                    $ttd = min($baris, (int) $f['sistem']['baris_bertanda_tangan']);
+                    $belumTtd += $baris - $ttd;
+                    $baris = $ttd;
+                }
+                $sistem = ($sistem ?? 0) + $baris;
                 $dariScan = $dariScan || ($f['sistem']['sumber_hitung_baris'] ?? '') === 'garis_tabel_scan';
             }
+        }
+        if ($ganda > 0) {
+            $this->catat('baris_ganda', 'Nama tertulis berulang di daftar', 'peringatan',
+                "{$ganda} baris daftar nama memuat nama yang sudah tertulis di baris lain; dihitung sekali.");
+        }
+        if ($belumTtd > 0) {
+            $this->catat('baris_tanpa_ttd', 'Baris tanpa tanda tangan', 'peringatan',
+                "{$belumTtd} baris daftar penerima tidak bertanda tangan/paraf; tidak dihitung.");
         }
         $tertulis = $this->angkaMaks($fakta, [$kunciTertulis]);
         $tertulis = $tertulis !== null ? (int) $tertulis : null;
@@ -1021,16 +1046,135 @@ class PenilaianBintangService
     protected function cekStabilo(Collection $fakta, string $kunciStabilo, string $kunciTercantum, string $bagian): void
     {
         $dihitung = $fakta->filter(fn ($f) => strtolower((string) ($f['fi'][$kunciTercantum] ?? '')) === 'ya' && $f['nama_resmi'] !== 'tidak');
-        $tanpa = $dihitung->filter(fn ($f) => strtolower((string) ($f['fi'][$kunciStabilo] ?? '')) === 'tidak')->pluck('nama_berkas')->all();
-        $gelap = $dihitung->filter(fn ($f) => strtolower((string) ($f['fi'][$kunciStabilo] ?? '')) === 'tidak_terlihat')->pluck('nama_berkas')->all();
+        $status = fn ($f) => $this->statusStabilo($f, $kunciStabilo);
+        $tanpa = $dihitung->filter(fn ($f) => $status($f) === 'tidak')->pluck('nama_berkas')->all();
+        $gelap = $dihitung->filter(fn ($f) => $status($f) === 'tidak_terlihat')->pluck('nama_berkas')->all();
         if ($tanpa) {
             $this->catat('stabilo', 'Highlight pada '.$bagian.' inovasi', 'peringatan',
-                'Lampiran II mewajibkan highlight/tanda pada '.$bagian.' inovasi; belum ada pada: '.implode(', ', $tanpa).'.');
+                'Lampiran II mewajibkan highlight/tanda pada '.$bagian.' inovasi; highlight berwarna belum ditemukan pada: '.implode(', ', $tanpa)
+                .'. Bila ditandai dengan cara lain (lingkaran, kotak, garis bawah), mohon dicek.');
         }
         if ($gelap) {
             $this->catat('stabilo_tidak_terlihat', 'Highlight pada '.$bagian.' inovasi', 'tidak_dapat_diperiksa',
                 'Warna tidak dapat diperiksa otomatis pada: '.implode(', ', $gelap).'; mohon dicek.');
         }
+    }
+
+    /**
+     * Status tanda tangan penerima pada satu dokumen. Hitungan sistem dari kolom tanda tangan/paraf
+     * hasil scan didahulukan; bila kolom itu tidak dikenali, dipakai fakta AI.
+     */
+    protected function statusTtdPenerima(array $f): string
+    {
+        $sistem = $f['sistem'] ?? [];
+        if (isset($sistem['baris_bertanda_tangan'], $sistem['baris_daftar_nama']) && (int) $sistem['baris_daftar_nama'] > 0) {
+            $ttd = (int) $sistem['baris_bertanda_tangan'];
+
+            return $ttd === 0 ? 'tidak' : ($ttd < (int) $sistem['baris_daftar_nama'] ? 'sebagian' : 'ya');
+        }
+
+        return strtolower((string) ($f['fi']['ada_tanda_tangan_penerima'] ?? ''));
+    }
+
+    /**
+     * Status highlight satu dokumen. Bacaan sistem (warna halaman) didahulukan, karena AI menerima
+     * teks tanpa warna; fakta AI hanya dipakai untuk ekstraksi lama atau berkas yang dikirim utuh.
+     */
+    protected function statusStabilo(array $f, string $kunciStabilo): string
+    {
+        $sistem = $f['sistem'] ?? [];
+        if (array_key_exists('stabilo_jumlah', $sistem)) {
+            if ((int) $sistem['stabilo_jumlah'] > 0) {
+                return 'ya';
+            }
+
+            return ! empty($sistem['stabilo_berwarna']) ? 'tidak' : 'tidak_terlihat';
+        }
+
+        return strtolower((string) ($f['fi'][$kunciStabilo] ?? ''));
+    }
+
+    /**
+     * Halaman yang sama persis (atau hasil pindai ulang dari lembar yang sama) dipakai lebih dari
+     * sekali dalam satu klaim, mis. daftar hadir yang sama dilampirkan untuk dua kegiatan.
+     * Hanya peringatan; keputusan ada pada verifikator.
+     */
+    protected function cekHalamanKembar(Collection $fakta): void
+    {
+        $halaman = [];
+        foreach ($fakta as $f) {
+            foreach ($f['sistem']['sidik'] ?? [] as $s) {
+                if (! empty($s['teks'])) {
+                    $halaman[] = ['berkas' => $f['nama_berkas'], 'hlm' => (int) $s['halaman'], 'jenis' => 'teks', 'sidik' => (string) $s['teks']];
+                } elseif (! empty($s['gambar']) && ($bit = base64_decode((string) $s['gambar'], true)) !== false) {
+                    $halaman[] = ['berkas' => $f['nama_berkas'], 'hlm' => (int) $s['halaman'], 'jenis' => 'gambar', 'sidik' => $bit];
+                }
+            }
+        }
+        if (count($halaman) < 2) {
+            return;
+        }
+        $halaman = array_slice($halaman, 0, 150); // batas beban: paling banyak 150 halaman per klaim
+
+        $bitBlok = (int) config('screening_aturan.halaman_kembar.bit_blok', 12);
+        $maksBlok = (int) config('screening_aturan.halaman_kembar.maks_blok', 3);
+        $pasangan = [];
+        $n = count($halaman);
+        for ($i = 0; $i < $n; $i++) {
+            for ($j = $i + 1; $j < $n; $j++) {
+                $a = $halaman[$i];
+                $b = $halaman[$j];
+                if ($a['jenis'] !== $b['jenis']) {
+                    continue;
+                }
+                $sama = $a['jenis'] === 'teks'
+                    ? $a['sidik'] === $b['sidik']
+                    : self::sidikGambarSama($a['sidik'], $b['sidik'], $bitBlok, $maksBlok);
+                if ($sama) {
+                    $pasangan[] = "{$a['berkas']} hlm {$a['hlm']} = {$b['berkas']} hlm {$b['hlm']}";
+                }
+            }
+        }
+        if ($pasangan) {
+            $lebih = count($pasangan) > 10 ? ' (dan '.(count($pasangan) - 10).' pasangan lain)' : '';
+            $this->catat('halaman_kembar', 'Halaman bukti yang sama dipakai berulang', 'peringatan',
+                'Halaman berikut tampak sama: '.implode('; ', array_slice($pasangan, 0, 10)).$lebih.'. Mohon dicek apakah bukti berbeda kegiatan memakai lembar yang sama.');
+        }
+    }
+
+    /**
+     * Dua sidik gambar (blok 8 bait) dianggap lembar yang sama bila blok yang berbeda lebih dari
+     * $bitBlok bit jumlahnya paling banyak $maksBlok.
+     */
+    protected static function sidikGambarSama(string $a, string $b, int $bitBlok, int $maksBlok): bool
+    {
+        if (strlen($a) !== strlen($b) || strlen($a) === 0 || strlen($a) % 8 !== 0) {
+            return false;
+        }
+        static $hitung = null;
+        $hitung ??= array_map(fn ($x) => substr_count(decbin($x), '1'), range(0, 255));
+        $x = $a ^ $b;
+        // Penyaring cepat: tiap blok yang sama menyumbang paling banyak $bitBlok bit.
+        $total = 0;
+        foreach (count_chars($x, 1) as $bait => $jumlah) {
+            $total += $hitung[$bait] * $jumlah;
+        }
+        $blok = intdiv(strlen($x), 8);
+        if ($total > $maksBlok * 64 + ($blok - $maksBlok) * $bitBlok) {
+            return false;
+        }
+        $berbeda = 0;
+        for ($i = 0; $i < $blok; $i++) {
+            $bit = 0;
+            for ($k = $i * 8, $akhir = $k + 8; $k < $akhir; $k++) {
+                $bit += $hitung[ord($x[$k])];
+            }
+            if ($bit > $bitBlok && ++$berbeda > $maksBlok) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     protected function petaTertinggi(Collection $fakta, string $kunci, array $peta, string $awalan): array

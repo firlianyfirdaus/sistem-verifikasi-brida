@@ -108,7 +108,7 @@ return [
         ],
     ],
     12 => [
-        'kata_kunci' => ['standar operasional', 'sop', 'waktu penyelesaian', 'hari kerja'],
+        'kata_kunci' => ['standar operasional', 'sop', 'waktu penyelesaian', 'hari kerja', 'hari kalender'],
         'fakta' => [
             'durasi_layanan_hari' => 'lama proses layanan dalam hari (angka); 1 bila selesai di hari yang sama',
         ],
@@ -139,7 +139,7 @@ return [
         ],
     ],
     16 => [
-        'kata_kunci' => ['penerima manfaat', 'peserta', 'jumlah', 'efisiensi', 'pendapatan', 'tren', 'capaian', 'periode'],
+        'kata_kunci' => ['penerima manfaat', 'peserta', 'jumlah', 'efisiensi', 'pendapatan', 'tren', 'capaian', 'periode', 'tanda tangan', 'paraf'],
         'fakta' => [
             'definisi_operasional' => 'orang | unit | efisiensi | pendapatan | produk | dampak (tren capaian kinerja per periode)',
             'jumlah_orang_tertulis' => 'angka penerima manfaat yang ditulis di dokumen, bila ada',

@@ -130,6 +130,13 @@ class ScreeningDokumenService
             'total_tertulis_tabel' => EkstraksiDokumenService::totalTertulisRekap($data['tabel'] ?? null),
             'sumber_hitung_baris' => ($data['sumber_teks'] ?? null) === 'ocr_lokal' ? 'garis_tabel_scan' : 'tabel_pdf',
             'wajah_disamarkan' => $data['wajah_disamarkan'] ?? null,
+            'baris_bertanda_tangan' => EkstraksiDokumenService::barisBertandaTangan($data['tabel'] ?? null),
+            'baris_ganda' => EkstraksiDokumenService::barisGandaDaftarNama($data['tabel'] ?? null),
+            // Highlight dan sidik halaman dibaca lokal; daftar nama tidak diperiksa stabilonya.
+            'stabilo_jumlah' => is_array($data) && array_key_exists('stabilo', $data) ? count($data['stabilo'] ?? []) : null,
+            'stabilo_halaman' => ! empty($data['stabilo']) ? array_values(array_unique(array_column($data['stabilo'], 'halaman'))) : null,
+            'stabilo_berwarna' => is_array($data) && array_key_exists('stabilo', $data) ? (bool) ($data['stabilo_berwarna'] ?? false) : null,
+            'sidik' => ! empty($data['sidik']) ? array_values($data['sidik']) : null,
         ], fn ($v) => $v !== null);
 
         $rekam = $catat($isi + ['status' => HasilEkstraksi::STATUS_SELESAI, 'fakta' => $fakta]);

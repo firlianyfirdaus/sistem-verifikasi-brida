@@ -127,7 +127,7 @@ def _font(ukuran):
     return ImageFont.load_default(size=ukuran)
 
 
-def _gambar_daftar(judul, mulai, terisi, kosong):
+def _gambar_daftar(judul, mulai, terisi, kosong, acak=None):
     from PIL import Image, ImageDraw
     img = Image.new("RGB", (1240, 1754), "white")
     d = ImageDraw.Draw(img)
@@ -149,7 +149,13 @@ def _gambar_daftar(judul, mulai, terisi, kosong):
         d.text((x[0] + 10, yy), str(n), fill="black", font=f)
         d.text((x[1] + 10, yy), f"Peserta Sintetis {n}", fill="black", font=f)
         d.text((x[2] + 10, yy), f"7371{n:012d}", fill="black", font=f)
-        d.line([(x[3] + 20, yy + 20), (x[3] + 120, yy + 5)], fill="black", width=2)
+        if acak is None:
+            d.line([(x[3] + 20, yy + 20), (x[3] + 120, yy + 5)], fill="black", width=2)
+        else:  # paraf tulisan tangan: bentuk berbeda tiap orang
+            titik = [(x[3] + 15 + acak.randint(0, 40), yy + acak.randint(0, 24))]
+            for _ in range(acak.randint(3, 6)):
+                titik.append((min(x[4] - 15, titik[-1][0] + acak.randint(15, 45)), yy + acak.randint(0, 24)))
+            d.line(titik, fill="black", width=2)
     for i in range(kosong):  # nomor saja, tanpa isi
         yy = y0 + (terisi + i + 1) * tinggi + 10
         d.text((x[0] + 10, yy), str(mulai + terisi + i), fill="black", font=f)
@@ -214,6 +220,88 @@ def arkas_scan():
     return mod.buat(os.path.join(DIR, "arkas_scan_panjang_sintetis.pdf"))
 
 
+def daftar_hadir_kembar():
+    """Tahap 7K: dua lembar daftar hadir dari formulir yang sama tetapi berbeda isi, dan
+    satu salinan hasil pindai ulang lembar pertama (bergeser, berbintik, sedikit kabur)."""
+    import random
+    from PIL import Image, ImageFilter
+    judul = "DAFTAR HADIR KEGIATAN INOVASI SINTETIS"
+    a = _gambar_daftar(judul, 1, 25, 3, acak=random.Random(11))
+    b = _gambar_daftar(judul, 101, 25, 3, acak=random.Random(12))
+    rnd = random.Random(5)
+    c = a.rotate(0.6, resample=Image.BICUBIC, fillcolor="white").transform(a.size, 0, (1, 0, -6, 0, 1, -4), fillcolor="white")
+    piksel = c.load()
+    for _ in range(4000):
+        piksel[rnd.randrange(c.width), rnd.randrange(c.height)] = (110, 110, 110)
+    c = c.filter(ImageFilter.GaussianBlur(0.8))
+    keluar = []
+    for nama, img in (("daftar_hadir_lembar_a_sintetis.png", a), ("daftar_hadir_lembar_b_sintetis.png", b),
+                      ("daftar_hadir_lembar_a_pindai_ulang_sintetis.jpg", c)):
+        path = os.path.join(DIR, nama)
+        img.convert("RGB").save(path, quality=85) if nama.endswith(".jpg") else img.save(path)
+        keluar.append(path)
+    return keluar
+
+
+def stabilo_scan():
+    """Tahap 7K: scan berwarna dengan dua baris di-highlight (kuning, merah muda) dan kepala tabel biru muda."""
+    from PIL import Image, ImageDraw
+    img = Image.new("RGB", (1240, 900), "white")
+    d = ImageDraw.Draw(img)
+    d.text((70, 20), "RENCANA KEGIATAN DAN ANGGARAN CONTOH TAHUN 2025", fill="black", font=_font(30))
+    d.rectangle([60, 80, 1180, 122], fill=(200, 225, 250))
+    d.text((70, 86), "URAIAN KEGIATAN ANGGARAN", fill="black", font=_font(26))
+    baris = ["Kertas HVS 70 gram 5 rim", "Perlengkapan Kegiatan Inovasi Contoh",
+             "Spidol Permanen 2 kotak", "Honor Narasumber Sosialisasi"]
+    for i, t in enumerate(baris):
+        y = 170 + i * 70
+        if i in (1, 3):
+            d.rectangle([60, y - 6, 900, y + 36], fill=(255, 240, 90) if i == 1 else (250, 170, 210))
+        d.text((70, y), t, fill="black", font=_font(28))
+    path = os.path.join(DIR, "stabilo_scan_sintetis.png")
+    img.save(path)
+    return path
+
+
+def stabilo_teks():
+    """Tahap 7K: PDF berteks dengan satu baris berlatar kuning (highlight) dan kepala tabel biru muda."""
+    path = os.path.join(DIR, "stabilo_teks_sintetis.pdf")
+    c = canvas.Canvas(path, pagesize=A4)
+    c.setFont("Helvetica-Bold", 13)
+    c.drawString(60, 800, "RENCANA KERJA PERANGKAT DAERAH CONTOH TAHUN 2025")
+    c.setFillColor(colors.Color(0.78, 0.88, 0.98))
+    c.rect(55, 760, 480, 22, stroke=0, fill=1)
+    c.setFillColor(colors.black)
+    c.setFont("Helvetica", 11)
+    c.drawString(60, 767, "PROGRAM / KEGIATAN / SUB KEGIATAN")
+    for i, t in enumerate(["Penyediaan Administrasi Perkantoran", "Pengembangan Layanan Inovasi Contoh",
+                           "Pemeliharaan Sarana Kantor"]):
+        y = 730 - i * 26
+        if i == 1:
+            c.setFillColor(colors.Color(1, 0.95, 0.3))
+            c.rect(55, y - 5, 330, 18, stroke=0, fill=1)
+            c.setFillColor(colors.black)
+        c.drawString(60, y, t)
+    c.save()
+    return path
+
+
+def daftar_ganda():
+    """Tahap 7K: daftar penerima PDF berteks, 12 baris, dua nama tertulis dua kali."""
+    path = os.path.join(DIR, "daftar_ganda_sintetis.pdf")
+    doc = SimpleDocTemplate(path, pagesize=A4)
+    st = getSampleStyleSheet()
+    rows = [["No", "Nama", "Unit"]]
+    nama = [f"Penerima Sintetis {i}" for i in range(1, 11)] + ["Penerima Sintetis 3", "penerima  sintetis 7"]
+    for i, n in enumerate(nama, 1):
+        rows.append([str(i), n, "Kelurahan Contoh"])
+    t = Table(rows, colWidths=[30, 220, 160])
+    t.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), 0.5, colors.black)]))
+    doc.build([Paragraph("DAFTAR PENERIMA MANFAAT LAYANAN CONTOH 2025", st["Heading3"]), t])
+    return path
+
+
 if __name__ == "__main__":
-    for f in (sk_tim, sk_tim_lanjutan, rkpd_panjang, pindaian, scan_daftar_hadir, scan_sk, foto_kegiatan, kemanfaatan_scan, arkas_scan):
+    for f in (sk_tim, sk_tim_lanjutan, rkpd_panjang, pindaian, scan_daftar_hadir, scan_sk, foto_kegiatan, kemanfaatan_scan, arkas_scan,
+              daftar_hadir_kembar, stabilo_scan, stabilo_teks, daftar_ganda):
         print(f())
