@@ -367,10 +367,75 @@ def foto_salinan():
     return path
 
 
+def ornamen_berulang():
+    """Tahap 7O: PDF panduan berteks dengan strip footer bergambar di setiap halaman dan ilustrasi yang
+    sama dipakai di dua langkah; surat lain memakai kop dan footer bergambar yang sama. Bukan pemakaian
+    ulang bukti, jadi tidak boleh diberi peringatan halaman kembar."""
+    from PIL import Image, ImageDraw
+    from reportlab.lib.utils import ImageReader
+    footer = Image.new("RGB", (1600, 170), (240, 240, 240))
+    d = ImageDraw.Draw(footer)
+    d.rectangle([0, 0, 1599, 14], fill=(30, 80, 160))
+    d.text((40, 60), "Unit Contoh Sintetis  |  Jalan Contoh No. 1  |  layanan.contoh", fill="black", font=_font(34))
+    kop = Image.new("RGB", (1600, 200), "white")
+    d = ImageDraw.Draw(kop)
+    d.ellipse([20, 20, 180, 180], outline="black", width=6)
+    d.text((220, 40), "PEMERINTAH KOTA CONTOH", fill="black", font=_font(50))
+    d.text((220, 110), "UNIT CONTOH SINTETIS", fill="black", font=_font(44))
+    d.line([0, 195, 1599, 195], fill="black", width=5)
+    ilustrasi = Image.new("RGB", (900, 560), "white")
+    d = ImageDraw.Draw(ilustrasi)
+    d.rectangle([0, 0, 899, 559], outline="black", width=4)
+    d.rectangle([0, 0, 899, 60], fill=(60, 120, 200))
+    d.text((20, 12), "Aplikasi Layanan Contoh", fill="white", font=_font(32))
+    for i in range(5):
+        d.rectangle([40, 100 + i * 80, 860, 150 + i * 80], outline="black", width=2)
+        d.text((60, 110 + i * 80), f"Menu contoh {i + 1}", fill="black", font=_font(26))
+
+    def footer_di(c):
+        c.drawImage(ImageReader(footer), 30, 20, width=535, height=535 * 170 / 1600)
+
+    keluar = []
+    path = os.path.join(DIR, "pedoman_ornamen_berulang_sintetis.pdf")
+    c = canvas.Canvas(path, pagesize=A4)
+    for hlm, langkah in enumerate(["Langkah 1: buka aplikasi dan pilih menu layanan.",
+                                   "Langkah 2: isi formulir pada menu yang sama lalu kirim.",
+                                   "Langkah 3: simpan bukti pengajuan dan tunggu pemberitahuan."]):
+        c.setFont("Helvetica-Bold", 13)
+        c.drawString(60, 800, "PANDUAN PENGGUNAAN LAYANAN CONTOH")
+        c.setFont("Helvetica", 11)
+        c.drawString(60, 775, langkah)
+        c.drawString(60, 757, "Ikuti petunjuk berikut secara berurutan agar pengajuan dapat diproses dengan baik.")
+        if hlm < 2:
+            c.drawImage(ImageReader(ilustrasi), 90, 420, width=420, height=420 * 560 / 900)
+        footer_di(c)
+        c.showPage()
+    c.save()
+    keluar.append(path)
+
+    path = os.path.join(DIR, "surat_kop_sama_sintetis.pdf")
+    c = canvas.Canvas(path, pagesize=A4)
+    c.drawImage(ImageReader(kop), 30, 842 - 30 - 535 * 200 / 1600, width=535, height=535 * 200 / 1600)
+    c.setFont("Helvetica", 11)
+    for i, baris in enumerate(["Nomor : 000/UCS/2025", "Perihal : Pemberitahuan layanan contoh",
+                               "Dengan hormat, bersama ini kami sampaikan bahwa layanan contoh telah tersedia",
+                               "dan dapat digunakan oleh masyarakat mulai bulan ini. Terima kasih."]):
+        c.drawString(60, 720 - i * 18, baris)
+    footer_di(c)
+    c.showPage()
+    c.drawImage(ImageReader(kop), 30, 842 - 30 - 535 * 200 / 1600, width=535, height=535 * 200 / 1600)
+    c.drawString(60, 720, "Lampiran surat pemberitahuan layanan contoh, halaman kedua dengan kop yang sama.")
+    footer_di(c)
+    c.showPage()
+    c.save()
+    keluar.append(path)
+    return keluar
+
+
 if __name__ == "__main__":
     for f in (sk_tim, sk_tim_lanjutan, rkpd_panjang, pindaian, scan_daftar_hadir, scan_sk, foto_kegiatan, kemanfaatan_scan, arkas_scan,
               daftar_hadir_kembar, stabilo_scan, stabilo_teks, daftar_ganda,
-              tabel_sama_kop_beda, sampul_beda_tahun, foto_salinan):
+              tabel_sama_kop_beda, sampul_beda_tahun, foto_salinan, ornamen_berulang):
         # Satu fixture yang gagal tidak menghentikan fixture lain; galatnya ditulis ke stderr.
         try:
             print(f())

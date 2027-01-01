@@ -281,6 +281,17 @@ def sidik_teks(teks):
 MAKS_SIDIK_HALAMAN = 30
 MAKS_SIDIK_GAMBAR = 40
 LUAS_GAMBAR_MIN = 0.05  # gambar tertanam minimal 5% luas halaman (logo kop tidak dihitung, foto dokumentasi dihitung)
+# Strip memanjang (kop surat, footer, garis hias): rendah dan jauh lebih lebar daripada tingginya.
+STRIP_TINGGI_MAKS = 0.15  # bagian dari tinggi halaman
+STRIP_RASIO_MIN = 6.0     # lebar : tinggi
+
+
+def _gambar_strip(im, page):
+    lebar = im["x1"] - im["x0"]
+    tinggi = im["bottom"] - im["top"]
+    if tinggi <= 0:
+        return True
+    return tinggi / float(page.height or 1) < STRIP_TINGGI_MAKS and lebar / tinggi >= STRIP_RASIO_MIN
 
 
 def sidik_teks_halaman(teks):
@@ -328,7 +339,8 @@ class _PenyidikGambar:
             return []
         luas = float(page.width * page.height) or 1.0
         besar = [im for im in (page.images or [])
-                 if (im["x1"] - im["x0"]) * (im["bottom"] - im["top"]) / luas >= LUAS_GAMBAR_MIN]
+                 if (im["x1"] - im["x0"]) * (im["bottom"] - im["top"]) / luas >= LUAS_GAMBAR_MIN
+                 and not _gambar_strip(im, page)]
         sedikit_teks = len(_normal(teks_halaman)) < 200
         if not besar and not sedikit_teks:
             return []
@@ -345,6 +357,7 @@ class _PenyidikGambar:
                 keluar.append({"halaman": idx + 1, "gambar": s, "bagian": "halaman",
                                "teks_halaman": sidik_teks_halaman(teks_halaman), "foto": self._og.adalah_foto(img)})
         t, l = img.shape[:2]
+        sudah = set()
         for im in besar:
             if self.jumlah_gambar >= MAKS_SIDIK_GAMBAR:
                 break
@@ -354,7 +367,9 @@ class _PenyidikGambar:
                 continue
             potong = img[y0:y1, x0:x1]
             s = self._og.sidik_gambar(potong)
-            if s:
+            # Beberapa gambar yang sama ditumpuk di posisi yang sama cukup dicatat sekali.
+            if s and s not in sudah:
+                sudah.add(s)
                 self.jumlah_gambar += 1
                 keluar.append({"halaman": idx + 1, "gambar": s, "bagian": "gambar", "foto": self._og.adalah_foto(potong)})
         return keluar

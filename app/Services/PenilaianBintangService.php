@@ -1234,10 +1234,28 @@ class PenilaianBintangService
                 }
             }
         }
+        // Sidik gambar yang hampir tanpa detail (strip kop/footer, garis, bidang polos) terlalu sedikit
+        // isinya untuk menyatakan dua lembar sama; foto dinilai dengan ambangnya sendiri.
+        $minBlok = (int) config('screening_aturan.halaman_kembar.min_blok_berisi', 48);
+        $halaman = array_values(array_filter($halaman, fn ($h) => $h['jenis'] === 'teks' || $h['foto']
+            || self::jumlahBlokBerisi($h['sidik']) >= $minBlok));
         if (count($halaman) < 2) {
             return;
         }
         $halaman = array_slice($halaman, 0, 200); // batas beban per klaim
+
+        // Dua dokumen berbeda dengan nama berkas yang sama diberi nomor dokumen agar catatan tidak
+        // terbaca "berkas hlm 2 = berkas hlm 2".
+        $dokPerNama = [];
+        foreach ($halaman as $h) {
+            $dokPerNama[$h['berkas']][$h['dok']] = true;
+        }
+        foreach ($halaman as &$h) {
+            if (count($dokPerNama[$h['berkas']] ?? []) > 1) {
+                $h['berkas'] .= " (dokumen #{$h['dok']})";
+            }
+        }
+        unset($h);
 
         $bitBlok = (int) config('screening_aturan.halaman_kembar.bit_blok', 12);
         $maksBlok = (int) config('screening_aturan.halaman_kembar.maks_blok', 3);
@@ -1250,6 +1268,11 @@ class PenilaianBintangService
                 $a = $halaman[$i];
                 $b = $halaman[$j];
                 if ($a['jenis'] !== $b['jenis'] || ($a['dok'] === $b['dok'] && $a['hlm'] === $b['hlm'])) {
+                    continue;
+                }
+                // Gambar tertanam yang berulang di dalam satu dokumen (logo, ornamen, ilustrasi yang
+                // dipakai di beberapa langkah panduan) wajar; yang dicari adalah pemakaian ulang lintas bukti.
+                if ($a['dok'] === $b['dok'] && ($a['bagian'] === 'gambar' || $b['bagian'] === 'gambar')) {
                     continue;
                 }
                 if ($a['jenis'] === 'teks') {
@@ -1286,6 +1309,22 @@ class PenilaianBintangService
             $this->catat('halaman_kembar', 'Halaman atau gambar bukti yang sama dipakai berulang', 'peringatan',
                 'Tampak sama: '.implode('; ', array_slice($pasangan, 0, 10)).$lebih.'. Mohon dicek apakah bukti berbeda kegiatan atau tahun memakai lembar/gambar yang sama.');
         }
+    }
+
+    /** Jumlah blok sidik (8 bait per blok) yang memuat gradasi; blok polos bernilai nol semua. */
+    protected static function jumlahBlokBerisi(string $sidik): int
+    {
+        if ($sidik === '' || strlen($sidik) % 8 !== 0) {
+            return 0;
+        }
+        $n = 0;
+        foreach (str_split($sidik, 8) as $blok) {
+            if ($blok !== "\0\0\0\0\0\0\0\0") {
+                $n++;
+            }
+        }
+
+        return $n;
     }
 
     /**

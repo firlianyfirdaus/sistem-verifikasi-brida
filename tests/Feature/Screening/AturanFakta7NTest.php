@@ -333,4 +333,74 @@ class AturanFakta7NTest extends TestCase
         $this->assertSame(HasilScreening::PERLU_TINJAU_MANUAL, $h->status_screening);
         $this->assertStringContainsString('hanya berupa infografis', $h->alasan);
     }
+
+    /* ---------------- Tahap 7O: ornamen, strip kop/footer, nama berkas sama ---------------- */
+
+    public function test_kop_footer_dan_ilustrasi_berulang_tidak_dianggap_kembar(): void
+    {
+        $this->butuhOcr();
+        $klaim = $this->klaimKosong(4, 3);
+        $this->prosesBerkas($klaim, [
+            ['pedoman_ornamen_berulang_sintetis.pdf', 'application/pdf', null],
+            ['surat_kop_sama_sintetis.pdf', 'application/pdf', null],
+        ]);
+
+        // Strip kop/footer tidak diberi sidik gambar; ilustrasi panduan tetap disidik (hanya tidak
+        // dibandingkan di dalam dokumen yang sama).
+        $sidik = $klaim->fresh()->dokumenEvidens->mapWithKeys(fn ($d) => [$d->nama_berkas => collect($d->ekstraksiTerbaru->fakta['sistem']['sidik'] ?? [])]);
+        $this->assertSame(2, $sidik['pedoman_ornamen_berulang_sintetis.pdf']->where('bagian', 'gambar')->count());
+        $this->assertSame(0, $sidik['surat_kop_sama_sintetis.pdf']->where('bagian', 'gambar')->count());
+        $this->assertNull($this->aturan($this->nilai($klaim), 'halaman_kembar'));
+    }
+
+    public function test_pembanding_gambar_mengabaikan_sidik_minim_dan_ornamen_satu_dokumen(): void
+    {
+        $penuh = base64_encode(str_repeat("\xA5", 2048));
+        $minim = base64_encode(str_repeat("\xA5", 8 * 30).str_repeat("\0", 8 * 226)); // 30 dari 256 blok
+
+        $h = $this->nilai($this->klaim(3, 2, [
+            ['sistem' => ['sidik' => [['halaman' => 1, 'gambar' => $minim, 'bagian' => 'gambar']]]],
+            ['sistem' => ['sidik' => [['halaman' => 4, 'gambar' => $minim, 'bagian' => 'gambar']]]],
+        ]));
+        $this->assertNull($this->aturan($h, 'halaman_kembar'), 'strip/bidang polos terlalu sedikit detail');
+
+        $h = $this->nilai($this->klaim(9, 2, [
+            ['sistem' => ['sidik' => [['halaman' => 1, 'gambar' => $minim, 'bagian' => 'halaman', 'foto' => true]]]],
+            ['sistem' => ['sidik' => [['halaman' => 1, 'gambar' => $minim, 'bagian' => 'halaman', 'foto' => true]]]],
+        ]));
+        $this->assertNotNull($this->aturan($h, 'halaman_kembar'), 'foto tetap dibandingkan');
+
+        $h = $this->nilai($this->klaim(4, 2, [
+            ['sistem' => ['sidik' => [['halaman' => 5, 'gambar' => $penuh, 'bagian' => 'gambar'], ['halaman' => 6, 'gambar' => $penuh, 'bagian' => 'gambar']]]],
+        ]));
+        $this->assertNull($this->aturan($h, 'halaman_kembar'), 'ilustrasi berulang dalam satu dokumen wajar');
+
+        $h = $this->nilai($this->klaim(16, 2, [
+            ['sistem' => ['sidik' => [['halaman' => 2, 'gambar' => $penuh, 'bagian' => 'halaman'], ['halaman' => 3, 'gambar' => $penuh, 'bagian' => 'halaman']]]],
+        ]));
+        $this->assertStringContainsString('16_0.pdf hlm 2 = 16_0.pdf hlm 3', $this->aturan($h, 'halaman_kembar')['catatan'] ?? '',
+            'lembar pindaian yang digandakan di dalam satu dokumen tetap ditandai');
+    }
+
+    public function test_dokumen_berbeda_dengan_nama_berkas_sama_diberi_nomor_dokumen(): void
+    {
+        $g = base64_encode(str_repeat("\xA5", 2048));
+        $klaim = $this->klaimKosong(4, 2);
+        $id = [];
+        foreach ([2, 3] as $hlm) {
+            $dok = $this->buatDokumenScreening($klaim, 'eviden/'.uniqid().'.pdf', 'application/pdf', ['nama_berkas' => 'daftar_hadir.pdf']);
+            HasilEkstraksi::create([
+                'id_dokumen' => $dok->id,
+                'jalur' => HasilEkstraksi::JALUR_TEKS,
+                'status' => HasilEkstraksi::STATUS_SELESAI,
+                'versi_model' => 'gemini-uji',
+                'fakta' => ['jenis_dokumen' => 'lainnya', 'nama_inovasi_ditemukan' => true, 'fakta_indikator' => [],
+                    'kutipan' => [], 'sistem' => ['sidik' => [['halaman' => $hlm, 'gambar' => $g, 'bagian' => 'gambar']]]],
+            ]);
+            $id[] = $dok->id;
+        }
+
+        $catatan = $this->aturan($this->nilai($klaim), 'halaman_kembar')['catatan'] ?? '';
+        $this->assertStringContainsString("daftar_hadir.pdf (dokumen #{$id[0]}) hlm 2 = daftar_hadir.pdf (dokumen #{$id[1]}) hlm 3", $catatan);
+    }
 }

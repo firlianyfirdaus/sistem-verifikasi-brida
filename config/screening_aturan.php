@@ -45,7 +45,9 @@ return [
     // formulir yang sama berbeda 10 blok atau lebih.
     // Foto (bernada penuh): salinan yang diubah ukuran/dikompres ulang berbeda 20-35 blok, foto lain
     // sekitar 180 blok, jadi ambangnya 'maks_blok_foto' (Tahap 7N).
-    'halaman_kembar' => ['bit_blok' => 12, 'maks_blok' => 3, 'maks_blok_foto' => 60],
+    // 'min_blok_berisi': sidik non-foto dengan blok berisi kurang dari ini (dari 256) tidak dibandingkan,
+    // karena strip kop/footer atau bidang polos terlalu sedikit detailnya (Tahap 7O).
+    'halaman_kembar' => ['bit_blok' => 12, 'maks_blok' => 3, 'maks_blok_foto' => 60, 'min_blok_berisi' => 48],
 
     // Indikator 20 (video, Lampiran II no 35): dinilai verifikator dengan daftar periksa.
     // Lima unsur substansi: 5 unsur bintang 3, 3-4 unsur bintang 2, 1-2 unsur bintang 1.
