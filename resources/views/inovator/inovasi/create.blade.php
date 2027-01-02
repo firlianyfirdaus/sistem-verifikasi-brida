@@ -87,6 +87,27 @@
                 </div>
             </div>
 
+            {{-- Jenis Inovasi (seperti isian profil aplikasi IID) --}}
+            <div>
+                <label for="jenis_inovasi" class="mb-1.5 block text-sm font-medium text-slate-700">
+                    Jenis Inovasi <span class="text-xs text-slate-400 font-normal">(Digital / Non Digital; terisi otomatis dari laporan BSKDN bila kosong)</span>
+                </label>
+                <select
+                    id="jenis_inovasi"
+                    name="jenis_inovasi"
+                    class="h-10 w-full rounded-lg border border-slate-300 px-3.5 text-sm outline-none transition focus:border-[#8B2424] focus:ring-2 focus:ring-[#8B2424]/10 bg-white @error('jenis_inovasi') border-red-400 @enderror"
+                >
+                    <option value="" {{ old('jenis_inovasi') ? '' : 'selected' }}>Belum diisi</option>
+                    @foreach (\App\Models\Inovasi::JENIS as $jenis)
+                        <option value="{{ $jenis }}" {{ old('jenis_inovasi') === $jenis ? 'selected' : '' }}>{{ $jenis }}</option>
+                    @endforeach
+                </select>
+                <p class="mt-1.5 text-xs text-slate-500">Menentukan aturan Kemanfaatan (tanda tangan penerima wajib untuk nondigital) dan sub-indikator Layanan Terintegrasi.</p>
+                @error('jenis_inovasi')
+                    <p class="mt-1.5 text-xs text-red-600">{{ $message }}</p>
+                @enderror
+            </div>
+
             {{-- Nomor Registrasi Resmi (BSKDN) --}}
             <div>
                 <label for="nomor_registrasi_bskdn" class="mb-1.5 block text-sm font-medium text-slate-700">

@@ -596,6 +596,17 @@ class PenilaianBintangService
                     $this->catat('bukti_integrasi', 'Bukti integrasi layanan', 'peringatan',
                         'Bukti hanya berupa infografis/pernyataan tanpa dokumen kerja sama, foto kegiatan bersama, atau tangkapan layar layanan terintegrasi; mohon dicek.');
                 }
+                // Lampiran II no 30: sub-indikator dipilih sesuai jenis inovasi di profil (Tahap 8A).
+                $jenis = $this->jenisInovasi($klaim);
+                if ($jenis === 'Digital' && $bukti->isNotEmpty() && ! $bukti->contains('tangkapan_layar_aplikasi')) {
+                    $this->catat('sub_indikator_integrasi', 'Sub-indikator digital', 'peringatan',
+                        'Inovasi digital: Lampiran II meminta tangkapan layar web/aplikasi/superApps pada beranda dan bagian proses layanan yang terintegrasi; bukti yang ada bukan tangkapan layar aplikasi.');
+                } elseif ($jenis === 'Non Digital' && $bukti->isNotEmpty() && $bukti->every(fn ($b) => $b === 'tangkapan_layar_aplikasi')) {
+                    $this->catat('sub_indikator_integrasi', 'Sub-indikator nondigital', 'peringatan',
+                        'Inovasi nondigital: Lampiran II meminta dokumen atau foto kegiatan yang menggambarkan integrasi layanan; bukti yang ada hanya tangkapan layar aplikasi.');
+                } elseif ($jenis === null) {
+                    $this->catatJenisKosong('sub-indikator Layanan Terintegrasi tidak dapat dicocokkan dengan jenis inovasi');
+                }
 
                 return $hasil;
 
@@ -726,7 +737,28 @@ class PenilaianBintangService
         }
 
         if ($definisi === 'orang') {
-            // Lampiran II: untuk layanan luring, rekapitulasi wajib dilampiri tanda tangan penerima manfaat.
+            // Lampiran II no 33: "Teruntuk inovasi nondigital, evidence berupa rekapitulasi harus melampirkan
+            // TTD". Jenis inovasi diambil dari profil (Tahap 8A); inovasi digital tidak diwajibkan.
+            $jenis = $this->jenisInovasi($klaim);
+            if ($jenis === 'Digital') {
+                $n = $this->jumlahOrang($fakta, 'jumlah_orang_tertulis');
+                if ($n['nilai'] === null) {
+                    return $this->hasil(null, false, 'Jumlah penerima manfaat tidak dapat dibaca.', $n);
+                }
+                $t = $a['orang'];
+                $tingkat = fn ($x) => $x >= $t['min3'] ? 3 : ($x >= $t['min2'] ? 2 : ($x >= $t['min1'] ? 1 : null));
+                if ($beda = $this->bandingTertulisScan($n, $tingkat, 'penerima manfaat')) {
+                    return $beda + ['fakta' => $n + ['definisi' => 'orang']];
+                }
+
+                return $this->hasil($tingkat($n['nilai']), true,
+                    "Penerima manfaat {$n['nilai']} orang ({$n['sumber']}); inovasi digital, tanda tangan penerima tidak diwajibkan.",
+                    $n + ['definisi' => 'orang', 'jenis_inovasi' => $jenis]);
+            }
+            if ($jenis === null) {
+                $this->catatJenisKosong('aturan tanda tangan penerima untuk inovasi nondigital dipakai');
+            }
+            // Nondigital (atau jenis belum diisi): rekapitulasi wajib dilampiri tanda tangan penerima manfaat.
             // Tangkapan layar jumlah pengguna layanan daring tidak memerlukan tanda tangan.
             $ttd = fn ($f) => $this->statusTtdPenerima($f);
             $tanpaTtd = $fakta->filter(fn ($f) => $ttd($f) === 'tidak'
@@ -1335,6 +1367,18 @@ class PenilaianBintangService
             $this->catat('halaman_kembar', 'Halaman atau gambar bukti yang sama dipakai berulang', 'peringatan',
                 'Tampak sama: '.implode('; ', array_slice($pasangan, 0, 10)).$lebih.'. Mohon dicek apakah bukti berbeda kegiatan atau tahun memakai lembar/gambar yang sama.');
         }
+    }
+
+    /** Jenis inovasi dari profil (Digital / Non Digital), atau null bila belum diisi. */
+    protected function jenisInovasi(KlaimIndikator $klaim): ?string
+    {
+        return \App\Models\Inovasi::normalJenis($klaim->inovasi?->jenis_inovasi);
+    }
+
+    protected function catatJenisKosong(string $akibat): void
+    {
+        $this->catat('jenis_inovasi', 'Jenis inovasi di profil', 'peringatan',
+            "Jenis inovasi (Digital/Non Digital) belum diisi di profil inovasi; {$akibat}. Mohon dilengkapi inovator.");
     }
 
     /** Jumlah blok sidik (8 bait per blok) yang memuat gradasi; blok polos bernilai nol semua. */

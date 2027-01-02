@@ -127,7 +127,7 @@ class IndikatorSeeder extends Seeder
   1 => 
   array (
     'nomor_urut' => 2,
-    'nama' => 'Ketersediaan SDM Terhadap Inovasi Daerah',
+    'nama' => 'Ketersediaan dan Peran SDM terhadap Inovasi Daerah',
     'definisi_operasional' => 'Jumlah SDM yang mengelola suatu inovasi daerah (dalam dua tahun terakhir) dan peran masing-masing dalam inovasi.',
     'bobot' => 2,
     'wajib' => true,
@@ -907,7 +907,7 @@ class IndikatorSeeder extends Seeder
   10 => 
   array (
     'nomor_urut' => 11,
-    'nama' => 'Kuantitas / Jumlah Media Informasi Layanan',
+    'nama' => 'Kemudahan Informasi Layanan',
     'definisi_operasional' => 'Jumlah media yang digunakan dalam penerapan inovasi.',
     'bobot' => 1,
     'wajib' => false,
@@ -1168,7 +1168,7 @@ class IndikatorSeeder extends Seeder
   12 => 
   array (
     'nomor_urut' => 13,
-    'nama' => 'Integrasi Layanan',
+    'nama' => 'Layanan Terintegrasi',
     'definisi_operasional' => 'Inovasi dibangun secara terpadu, mengedepankan prinsip integrasi.',
     'bobot' => 2,
     'wajib' => false,
@@ -1874,7 +1874,7 @@ class IndikatorSeeder extends Seeder
   18 => 
   array (
     'nomor_urut' => 19,
-    'nama' => 'Monitoring & Evaluasi Inovasi Daerah',
+    'nama' => 'Monitoring dan Evaluasi Inovasi Daerah',
     'definisi_operasional' => 'Kepuasan pelaksanaan penggunaan inovasi daerah.',
     'bobot' => 2,
     'wajib' => false,
@@ -1943,8 +1943,8 @@ class IndikatorSeeder extends Seeder
   19 => 
   array (
     'nomor_urut' => 20,
-    'nama' => 'Kualitas Inovasi Daerah',
-    'definisi_operasional' => 'Kualitas inovasi daerah dapat dibuktikan dengan video penerapan.',
+    'nama' => 'Video Inovasi Daerah',
+    'definisi_operasional' => 'Video inovasi daerah dapat dibuktikan dengan video penerapan inovasi daerah.',
     'bobot' => 4,
     'wajib' => true,
     'arketipe' => 'video',

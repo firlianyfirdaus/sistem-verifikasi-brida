@@ -66,6 +66,10 @@
                         <dt class="text-xs text-slate-400 font-medium uppercase tracking-wide">Tahapan</dt>
                         <dd class="mt-0.5"><span class="inline-flex rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">{{ $klaim->inovasi->tahapan }}</span></dd>
                     </div>
+                    <div>
+                        <dt class="text-xs text-slate-400 font-medium uppercase tracking-wide">Jenis Inovasi</dt>
+                        <dd class="mt-0.5 text-slate-700">{{ $klaim->inovasi->jenis_inovasi ?? 'Belum diisi' }}</dd>
+                    </div>
                 </dl>
             </div>
 

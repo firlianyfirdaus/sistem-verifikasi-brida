@@ -8,7 +8,7 @@ Membaca PDF dengan lapisan teks memakai pdfplumber, lalu mencetak JSON ke stdout
   "ok": true,
   "jumlah_halaman": 11,
   "jumlah_url_unik": 44,
-  "header": {"pemda": "...", "nomor_registrasi": "...", "nama_inovasi": "...", "tahapan": "...", "tahun": 2025},
+  "header": {"pemda": "...", "nomor_registrasi": "...", "nama_inovasi": "...", "tahapan": "...", "jenis": "Digital|Non Digital", "tahun": 2025},
   "baris": [
     {"nomor": 1, "nama": "...", "informasi": "...",
      "bukti": [{"label": "...", "url": "https://...", "halaman": 3}],
@@ -202,6 +202,7 @@ def baca_header(halaman_awal):
         "nomor_registrasi": nomor,
         "nama_inovasi": setelah(r"^1\.1\.?\s*Nama Inovasi"),
         "tahapan": setelah(r"^1\.3\.?\s*Tahapan Inovasi"),
+        "jenis": setelah(r"^1\.6\.?\s*Jenis Inovasi"),
         "tahun": tahun,
     }
 

@@ -1,8 +1,11 @@
 """PDF sintetis laporan BSKDN format lama: judul kolom "Indikator SID" terlipat dua baris
 ("SID" turun ke baris kedua karena kolom sempit), seperti laporan 2023 beberapa daerah.
 
-Jalankan: python tests/fixtures/generate_laporan_format_lama.py
+Jalankan: python tests/fixtures/generate_laporan_format_lama.py [jenis] [keluar]
+Dengan argumen jenis (mis. "Digital"), laporan juga memuat butir "1.6. Jenis Inovasi" (Tahap 8A) dan
+disimpan ke berkas lain; tanpa argumen, berkas bawaan tidak berubah.
 """
+import sys
 import os
 
 from reportlab.lib.pagesizes import A4
@@ -12,9 +15,9 @@ KELUAR = os.path.join(os.path.dirname(__file__), "laporan_format_lama.pdf")
 X_NO, X_IND, X_INF, X_BUKTI = 30, 82, 151, 313
 
 
-def buat():
+def buat(keluar=KELUAR, jenis=None):
     lebar, tinggi = A4
-    c = canvas.Canvas(KELUAR, pagesize=A4, invariant=1)
+    c = canvas.Canvas(keluar, pagesize=A4, invariant=1)
     c.setFont("Helvetica-Bold", 12)
     c.drawString(40, tinggi - 60, "LAPORAN INOVASI DAERAH")
     c.setFont("Helvetica", 10)
@@ -22,9 +25,14 @@ def buat():
     c.drawString(40, tinggi - 96, "Nomor Registrasi: 99.01-123456-2023")
     c.drawString(40, tinggi - 116, "1.1. Nama Inovasi")
     c.drawString(40, tinggi - 130, "INOVASI CONTOH FORMAT LAMA")
-    c.drawString(40, tinggi - 160, "2. INDIKATOR INOVASI")
+    geser = 0
+    if jenis:
+        c.drawString(40, tinggi - 150, "1.6. Jenis Inovasi")
+        c.drawString(40, tinggi - 164, jenis)
+        geser = 40
+    c.drawString(40, tinggi - 160 - geser, "2. INDIKATOR INOVASI")
 
-    y = 190
+    y = 190 + geser
     c.setFont("Helvetica-Bold", 9)
     for x, t in ((X_NO, "No."), (X_IND, "Indikator"), (X_INF, "Informasi"), (X_BUKTI, "Bukti Dukung")):
         c.drawString(x, tinggi - y, t)
@@ -51,5 +59,9 @@ def buat():
 
 
 if __name__ == "__main__":
-    buat()
-    print("Generated", KELUAR)
+    if len(sys.argv) >= 3:
+        buat(sys.argv[2], sys.argv[1])
+        print("Generated", sys.argv[2])
+    else:
+        buat()
+        print("Generated", KELUAR)

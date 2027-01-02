@@ -53,6 +53,7 @@ class InovasiController extends Controller
             'nama_inovasi' => ['required', 'string', 'max:255'],
             'tahun_ukur'   => ['required', 'integer', 'min:2000', 'max:2099'],
             'tahapan'      => ['required', 'in:Inisiasi,Uji Coba,Implementasi'],
+            'jenis_inovasi' => ['nullable', 'in:'.implode(',', Inovasi::JENIS)],
             'nomor_registrasi_bskdn' => ['nullable', 'string', 'max:255'],
         ]);
 
@@ -64,6 +65,7 @@ class InovasiController extends Controller
             'id_opd'           => Auth::user()->id_opd,
             'tahun_ukur'       => $request->tahun_ukur,
             'tahapan'          => $request->tahapan,
+            'jenis_inovasi'    => $request->jenis_inovasi ?: null,
             'id_pengguna'      => Auth::id(),
         ]);
 
@@ -141,12 +143,14 @@ class InovasiController extends Controller
             'nama_inovasi' => ['required', 'string', 'max:255'],
             'tahun_ukur'   => ['required', 'integer', 'min:2000', 'max:2099'],
             'tahapan'      => ['required', 'in:Inisiasi,Uji Coba,Implementasi'],
+            'jenis_inovasi' => ['nullable', 'in:'.implode(',', Inovasi::JENIS)],
             'nomor_registrasi_bskdn' => ['nullable', 'string', 'max:255'],
         ]);
 
-        $statusSebelum = "nama:{$inovasi->nama_inovasi}, tahap:{$inovasi->tahapan}";
+        $statusSebelum = "nama:{$inovasi->nama_inovasi}, tahap:{$inovasi->tahapan}, jenis:{$inovasi->jenis_inovasi}";
 
-        $inovasi->update($request->only('nama_inovasi', 'tahun_ukur', 'tahapan', 'nomor_registrasi_bskdn'));
+        $inovasi->update($request->only('nama_inovasi', 'tahun_ukur', 'tahapan', 'nomor_registrasi_bskdn')
+            + ['jenis_inovasi' => $request->jenis_inovasi ?: null]);
 
         LogAudit::catat(
             entitas: 'Inovasi',
@@ -154,7 +158,7 @@ class InovasiController extends Controller
             aksi: 'ubah_inovasi',
             idAktor: Auth::id(),
             statusSebelum: $statusSebelum,
-            statusSesudah: "nama:{$inovasi->nama_inovasi}, tahap:{$inovasi->tahapan}"
+            statusSesudah: "nama:{$inovasi->nama_inovasi}, tahap:{$inovasi->tahapan}, jenis:{$inovasi->jenis_inovasi}"
         );
 
         return redirect()->route('inovator.inovasi.index')

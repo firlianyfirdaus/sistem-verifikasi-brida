@@ -124,6 +124,13 @@ class ImporLaporanController extends Controller
             $inovasi->update(['pemda' => $pemdaLaporan]);
         }
 
+        // Jenis inovasi (Digital/Non Digital): isi hanya bila masih kosong (dipakai aturan Kemanfaatan
+        // dan Layanan Terintegrasi); inovator tetap dapat mengubahnya di profil.
+        $jenisLaporan = Inovasi::normalJenis($data['header']['jenis'] ?? null);
+        if ($jenisLaporan && empty($inovasi->jenis_inovasi)) {
+            $inovasi->update(['jenis_inovasi' => $jenisLaporan]);
+        }
+
         // Nomor registrasi resmi: isi HANYA bila masih kosong. Bila berbeda, tanya di layar konfirmasi.
         if (!empty($nomorLaporan) && empty($inovasi->nomor_registrasi_bskdn)) {
             $inovasi->update(['nomor_registrasi_bskdn' => $nomorLaporan]);
@@ -133,6 +140,7 @@ class ImporLaporanController extends Controller
             'nomor_registrasi_laporan' => $nomorLaporan,
             'nama_inovasi_laporan' => $data['header']['nama_inovasi'] ?? null,
             'tahapan_laporan' => $data['header']['tahapan'] ?? null,
+            'jenis_inovasi_laporan' => $jenisLaporan,
             'tahun_laporan' => $data['header']['tahun'] ?? null,
             'pemda_laporan' => $pemdaLaporan,
         ]);

@@ -8,6 +8,22 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Inovasi extends Model
 {
+    /** Jenis inovasi seperti isian profil aplikasi IID (Kick Off 2026 hlm 17). */
+    public const JENIS = ['Digital', 'Non Digital'];
+
+    /** Rapikan tulisan jenis inovasi dari laporan ("Non Digital", "Nondigital", "DIGITAL") ke nilai baku. */
+    public static function normalJenis(?string $teks): ?string
+    {
+        $t = strtolower(preg_replace('/[^a-z]/i', '', (string) $teks));
+
+        return match (true) {
+            $t === '' => null,
+            str_starts_with($t, 'non') => 'Non Digital',
+            str_starts_with($t, 'digital') => 'Digital',
+            default => null,
+        };
+    }
+
     protected $fillable = [
         'nomor_registrasi',
         'nomor_registrasi_bskdn',
@@ -18,6 +34,7 @@ class Inovasi extends Model
         'id_pengguna',
         'tahun_ukur',
         'tahapan',
+        'jenis_inovasi',
         'status_pengajuan_hapus',
         'alasan_pengajuan_hapus',
         'pesan_penolakan_hapus',

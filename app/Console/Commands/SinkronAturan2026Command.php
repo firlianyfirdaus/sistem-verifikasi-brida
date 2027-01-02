@@ -32,6 +32,19 @@ class SinkronAturan2026Command extends Command
     protected const DEFINISI_LAMA = [
         2 => 'Jumlah SDM yang mengelola inovasi (tahun terakhir).',
         8 => 'Jumlah perangkat daerah yang terlibat dalam penerapan inovasi.',
+        20 => 'Kualitas inovasi daerah dapat dibuktikan dengan video penerapan.',
+    ];
+
+    /**
+     * Nama indikator sebelum penamaan Lampiran II dan Kick Off IID 2026 (Tahap 8A). Diganti hanya bila
+     * nama di DB masih sama dengan nama lama ini; nama lain dianggap ubahan admin.
+     */
+    protected const NAMA_LAMA = [
+        2 => 'Ketersediaan SDM Terhadap Inovasi Daerah',
+        11 => 'Kuantitas / Jumlah Media Informasi Layanan',
+        13 => 'Integrasi Layanan',
+        19 => 'Monitoring & Evaluasi Inovasi Daerah',
+        20 => 'Kualitas Inovasi Daerah',
     ];
 
     protected const KRITERIA_LAMA = [
@@ -589,6 +602,12 @@ class SinkronAturan2026Command extends Command
                     (bool) $indikator->wajib, self::WAJIB_LAMA[$nomor], (bool) $t['wajib'],
                     fn ($v) => $indikator->forceFill(['wajib' => $v])->save(),
                     fn ($v) => $v ? 'ya' : 'tidak');
+            }
+
+            if (isset(self::NAMA_LAMA[$nomor])) {
+                $this->terapkan($isDryRun, "Indikator {$nomor} nama",
+                    (string) $indikator->nama, self::NAMA_LAMA[$nomor], $t['nama'],
+                    fn ($v) => $indikator->forceFill(['nama' => $v])->save());
             }
 
             if (isset(self::DEFINISI_LAMA[$nomor])) {

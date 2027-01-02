@@ -72,6 +72,10 @@
                     @endif
                 </div>
             </div>
+            <div>
+                <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Jenis Inovasi</p>
+                <p class="mt-1 text-base font-medium {{ $inovasi->jenis_inovasi ? 'text-slate-900' : 'text-amber-700' }}">{{ $inovasi->jenis_inovasi ?? 'Belum diisi' }}</p>
+            </div>
         </div>
     </div>
 
