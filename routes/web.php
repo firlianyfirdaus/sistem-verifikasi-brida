@@ -148,6 +148,8 @@ Route::middleware('auth')->group(function () {
         // Klaim per inovasi
         Route::get('/inovasi/{inovasi}', [\App\Http\Controllers\Verifikator\KlaimVerifikasiController::class, 'inovasi'])
             ->name('inovasi.show');
+        Route::get('/inovasi/{inovasi}/status-screening', [\App\Http\Controllers\Verifikator\KlaimVerifikasiController::class, 'statusScreening'])
+            ->name('inovasi.status-screening');
 
         // Riwayat Keputusan (readonly)
         Route::get('/riwayat', [\App\Http\Controllers\Verifikator\RiwayatController::class, 'index'])

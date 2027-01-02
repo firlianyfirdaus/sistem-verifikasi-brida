@@ -88,6 +88,7 @@
                 <h2 class="text-base font-semibold text-slate-800">Per jenis usulan sistem</h2>
                 <p class="mt-0.5 text-xs text-slate-500">Presisi: dari usulan jenis ini, berapa yang disetujui verifikator.</p>
             </div>
+            <div class="overflow-x-auto">
             <table class="w-full text-left text-sm">
                 <thead class="border-b border-slate-200 bg-slate-50">
                     <tr><th class="px-4 py-3 font-semibold text-slate-600">Usulan</th><th class="px-3 py-3 text-center font-semibold text-slate-600">Pasangan</th><th class="px-3 py-3 text-center font-semibold text-slate-600">Presisi</th></tr>
@@ -100,12 +101,14 @@
                     @endforelse
                 </tbody>
             </table>
+            </div>
         </div>
         <div class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
             <div class="border-b border-slate-200 px-5 py-4">
                 <h2 class="text-base font-semibold text-slate-800">Selisih terbanyak</h2>
                 <p class="mt-0.5 text-xs text-slate-500">Bahan untuk memeriksa apakah aturan perlu diperbaiki (tetap harus sesuai Lampiran II).</p>
             </div>
+            <div class="overflow-x-auto">
             <table class="w-full text-left text-sm">
                 <thead class="border-b border-slate-200 bg-slate-50">
                     <tr><th class="px-4 py-3 font-semibold text-slate-600">No</th><th class="px-3 py-3 font-semibold text-slate-600">Usulan sistem</th><th class="px-3 py-3 font-semibold text-slate-600">Keputusan verifikator</th><th class="px-3 py-3 text-center font-semibold text-slate-600">Jumlah</th></tr>
@@ -118,6 +121,7 @@
                     @endforelse
                 </tbody>
             </table>
+            </div>
         </div>
     </div>
 

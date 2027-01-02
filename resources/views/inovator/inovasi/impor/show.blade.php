@@ -92,7 +92,7 @@
                     </span>
                 @endif
                 <div class="flex gap-2">
-                    <form action="{{ route('inovator.impor-laporan.destroy', $imporLaporan->id) }}" method="POST" onsubmit="return confirm('Berkas bukti hasil impor ini akan ikut dihapus. Lanjutkan?');">
+                    <form action="{{ route('inovator.impor-laporan.destroy', $imporLaporan->id) }}" method="POST" data-konfirmasi="Berkas bukti hasil impor ini akan ikut dihapus." data-konfirmasi-judul="Hapus impor laporan?" data-konfirmasi-ya="Ya, hapus" data-bahaya>
                         @csrf
                         @method('DELETE')
                         <button type="submit" class="rounded bg-red-100 px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-200">Hapus Impor</button>
@@ -105,7 +105,7 @@
                     Sedang Diproses...
                 </span>
                 <div class="flex gap-2">
-                    <form action="{{ route('inovator.impor-laporan.destroy', $imporLaporan->id) }}" method="POST" onsubmit="return confirm('Berkas bukti hasil impor ini akan ikut dihapus. Lanjutkan?');">
+                    <form action="{{ route('inovator.impor-laporan.destroy', $imporLaporan->id) }}" method="POST" data-konfirmasi="Berkas bukti hasil impor ini akan ikut dihapus." data-konfirmasi-judul="Hapus impor laporan?" data-konfirmasi-ya="Ya, hapus" data-bahaya>
                         @csrf
                         @method('DELETE')
                         <button type="submit" class="rounded bg-orange-100 px-3 py-1.5 text-sm font-medium text-orange-700 hover:bg-orange-200">Batalkan Impor</button>

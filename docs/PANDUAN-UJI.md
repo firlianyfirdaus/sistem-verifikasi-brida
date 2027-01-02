@@ -2,6 +2,13 @@
 
 Dipakai sebelum demo atau serah terima, setelah `php artisan test` lulus. Siapkan satu akun per peran
 (Inovator, Verifikator, Admin) dan satu inovasi uji. Tandai setiap baris; catat nomor langkah yang gagal.
+Sebelum mulai, jalankan `npm run build` dan biarkan worker menyala di terminal terpisah:
+`php artisan queue:work --queue=screening,impor,default --timeout=600`.
+
+## Semua peran
+
+- [ ] Perkecil jendela peramban (lebar ponsel): menu samping tersembunyi, tombol menu (tiga garis) membuka dan menutupnya; tabel lebar dapat digeser ke samping.
+- [ ] Setiap tindakan hapus, cabut, reset, atau kirim menampilkan dialog konfirmasi bergaya aplikasi (bukan kotak bawaan peramban); tombol Batal membatalkan tindakan.
 
 ## Inovator
 
@@ -16,6 +23,7 @@ Dipakai sebelum demo atau serah terima, setelah `php artisan test` lulus. Siapka
 ## Verifikator
 
 - [ ] Login, buka Antrian Klaim, pilih inovasi uji.
+- [ ] Tepat setelah inovator mengirim klaim, buka halaman inovasi: klaim yang belum diperiksa bertanda "Sedang diproses" dan hasilnya muncul sendiri setelah worker selesai, tanpa muat ulang manual. Bila sudah mulai mengisi keputusan, halaman tidak dimuat ulang; muncul tombol "Tampilkan".
 - [ ] Buka detail klaim: pratinjau berkas jalan; hasil screening menampilkan bintang usulan, alasan, peringatan, dan kutipan.
 - [ ] Putuskan satu klaim sama dengan usulan sistem (tanpa alasan tambahan).
 - [ ] Putuskan satu klaim berbeda dari usulan sistem: sistem meminta alasan internal.

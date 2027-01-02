@@ -32,7 +32,12 @@
             <h1 class="text-xl font-semibold text-slate-800">{{ $inovasi->nama_inovasi }}</h1>
             <p class="mt-0.5 text-sm text-slate-500">{{ $inovasi->opd?->nama_opd ?? $inovasi->opd_pengusul }} &bull; Tahun ukur {{ $inovasi->tahun_ukur ?? '-' }}</p>
         </div>
-        @if($ringkasan['menunggu'] > 0 && auth()->user()->hasRole('Verifikator'))
+        @if(count($screeningMenunggu) > 0)
+        <span class="ml-auto inline-flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm font-medium text-blue-800" data-penanda-antrean>
+            <svg class="h-4 w-4 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"/></svg>
+            Screening berjalan: {{ count($screeningMenunggu) }} klaim menunggu
+        </span>
+        @elseif($ringkasan['menunggu'] > 0 && auth()->user()->hasRole('Verifikator'))
         <form method="POST" action="{{ route('verifikator.inovasi.screening', $inovasi->id) }}" class="ml-auto">
             @csrf
             <button type="submit" class="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50"
@@ -142,8 +147,15 @@
                             @endif
                         </td>
                         <td class="px-4 py-4 max-w-sm">
-                            @if($s)
+                            @php $diantre = in_array($klaim->id, $screeningMenunggu, true); @endphp
+                            @if($diantre && ! $s)
+                                <span class="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700 ring-1 ring-inset ring-blue-600/20">
+                                    <svg class="h-3 w-3 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"/></svg>
+                                    Sedang diproses&hellip;
+                                </span>
+                            @elseif($s)
                                 <span class="inline-flex rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset {{ $lencanaScreening[$s->status_screening] ?? 'bg-slate-50 text-slate-600 ring-slate-300' }}">{{ $s->labelStatus() }}</span>
+                                @if($diantre)<span class="ml-1 text-[11px] text-blue-700">diperbarui&hellip;</span>@endif
                                 <p class="mt-1 text-xs text-slate-500 line-clamp-2" title="{{ $s->alasan }}">{{ $s->alasan }}</p>
                             @else
                                 <span class="text-xs text-slate-400">Belum diperiksa</span>
@@ -179,4 +191,36 @@
 
     <p class="text-xs text-slate-500">Bintang dan status screening adalah usulan sistem berdasarkan aturan Indikator IID 2026. Keputusan akhir tetap pada verifikator, dan hasil screening tidak ditampilkan kepada inovator.</p>
 </div>
+@if(count($screeningMenunggu) > 0)
+@push('scripts')
+<script>
+    // Perbarui halaman sendiri saat worker menyimpan hasil screening baru (baca-saja, tanpa Gemini).
+    (function () {
+        const url = @json(route('verifikator.inovasi.status-screening', $inovasi->id));
+        let menunggu = @json($screeningMenunggu).join(',');
+        let terbaru = null;
+        const mulai = Date.now();
+
+        async function cek() {
+            if (Date.now() - mulai > 30 * 60 * 1000) return; // berhenti setelah 30 menit
+            try {
+                const r = await fetch(url, { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' });
+                if (r.ok) {
+                    const d = await r.json();
+                    const jejak = JSON.stringify(d.terbaru);
+                    if (terbaru === null) terbaru = jejak;
+                    if (d.menunggu.join(',') !== menunggu || jejak !== terbaru) {
+                        window.location.reload();
+                        return;
+                    }
+                }
+            } catch (e) { /* jaringan putus sesaat: coba lagi */ }
+            setTimeout(cek, 8000);
+        }
+        setTimeout(cek, 4000);
+    })();
+</script>
+@endpush
+@endif
+
 @endsection

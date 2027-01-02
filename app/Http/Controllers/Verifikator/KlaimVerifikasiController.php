@@ -11,6 +11,7 @@ use App\Models\KlaimIndikator;
 use App\Models\LogAudit;
 use App\Models\Notifikasi;
 use App\Models\Opd;
+use App\Services\AntreanScreeningService;
 use App\Services\KlaimService;
 use App\Services\RingkasanVerifikasiService;
 use Illuminate\Http\Request;
@@ -48,11 +49,12 @@ class KlaimVerifikasiController extends Controller
     /**
      * Semua klaim indikator satu inovasi: bintang klaim vs usulan sistem, status, alasan.
      */
-    public function inovasi(Request $request, Inovasi $inovasi, RingkasanVerifikasiService $ringkasan)
+    public function inovasi(Request $request, Inovasi $inovasi, RingkasanVerifikasiService $ringkasan, AntreanScreeningService $antrean)
     {
         $inovasi->load('opd');
         $semua = $ringkasan->klaimInovasi($inovasi);
         $ring = $ringkasan->ringkas($semua);
+        $menunggu = $antrean->klaimMenunggu($semua->pluck('id')) ?? [];
 
         $klaims = $semua;
         if ($request->filled('status') && $request->status !== 'semua') {
@@ -64,32 +66,52 @@ class KlaimVerifikasiController extends Controller
             'klaims' => $klaims,
             'ringkasan' => $ring,
             'layanan' => $ringkasan,
+            'screeningMenunggu' => $menunggu,
         ]);
+    }
+
+    /**
+     * Status screening satu inovasi (JSON, baca-saja): klaim yang masih di antrean dan ID hasil
+     * screening terbaru per klaim. Dipanggil berkala oleh halaman verifikator selama ada klaim
+     * yang menunggu, agar hasil muncul tanpa muat ulang manual. Tidak memanggil Gemini.
+     */
+    public function statusScreening(Inovasi $inovasi, AntreanScreeningService $antrean)
+    {
+        $ids = $inovasi->klaimIndikators()->pluck('id')->map(fn ($i) => (int) $i)->all();
+
+        return response()->json($antrean->status($ids));
     }
 
     /**
      * Jalankan ulang screening otomatis untuk klaim inovasi yang masih menunggu (antrean latar belakang).
      */
-    public function jalankanScreening(Inovasi $inovasi)
+    public function jalankanScreening(Inovasi $inovasi, AntreanScreeningService $antrean)
     {
         if (! config('screening.aktif')) {
             return back()->with('error', 'Screening otomatis sedang dinonaktifkan (SCREENING_AKTIF=false).');
         }
 
         $klaims = $inovasi->klaimIndikators()->where('status_klaim', 'Dalam Verifikasi')->get();
-        foreach ($klaims as $klaim) {
+        // Klaim yang tugasnya masih di antrean tidak dimasukkan lagi (cegah tugas ganda).
+        $sudahAntre = array_flip($antrean->klaimMenunggu($klaims->pluck('id')) ?? []);
+        $baru = $klaims->reject(fn ($k) => isset($sudahAntre[$k->id]));
+        foreach ($baru as $klaim) {
             ProcessOcrJob::dispatch($klaim);
         }
         LogAudit::catat('Inovasi', $inovasi->id, 'jalankan_ulang_screening', Auth::id(), null, null,
-            ['jumlah_klaim' => $klaims->count()]);
+            ['jumlah_klaim' => $baru->count(), 'sudah_di_antrean' => count($sudahAntre)]);
 
-        return back()->with('success', $klaims->count().' klaim dimasukkan ke antrean screening. Muat ulang halaman ini beberapa saat lagi.');
+        if ($baru->isEmpty()) {
+            return back()->with('success', 'Semua klaim sudah ada di antrean screening. Hasil akan muncul otomatis di halaman ini.');
+        }
+
+        return back()->with('success', $baru->count().' klaim dimasukkan ke antrean screening. Hasil akan muncul otomatis di halaman ini.');
     }
 
     /**
      * Detail klaim + form keputusan (SKPL-09 / UC-07)
      */
-    public function show(KlaimIndikator $klaim)
+    public function show(KlaimIndikator $klaim, AntreanScreeningService $antrean)
     {
         $klaim->load([
             'inovasi.opd',
@@ -106,7 +128,9 @@ class KlaimVerifikasiController extends Controller
             ->orderBy('waktu_keputusan', 'desc')
             ->get();
 
-        return view('verifikator.klaim.show', compact('klaim', 'riwayatKeputusan'));
+        $screeningMenunggu = in_array($klaim->id, $antrean->klaimMenunggu([$klaim->id]) ?? [], true);
+
+        return view('verifikator.klaim.show', compact('klaim', 'riwayatKeputusan', 'screeningMenunggu'));
     }
 
     /**

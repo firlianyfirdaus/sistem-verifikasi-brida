@@ -69,7 +69,7 @@
                             </td>
                             <td class="px-3 py-3 text-right">
                                 @unless ($t->dicabut_pada)
-                                    <form method="POST" action="{{ route('admin.api-token.destroy', $t) }}" onsubmit="return confirm('Cabut token ini? Sistem mitra tidak dapat memakainya lagi.')">
+                                    <form method="POST" action="{{ route('admin.api-token.destroy', $t) }}" data-konfirmasi="Sistem mitra tidak dapat memakai token ini lagi." data-konfirmasi-judul="Cabut token?" data-konfirmasi-ya="Ya, cabut" data-bahaya>
                                         @csrf @method('DELETE')
                                         <button type="submit" class="text-xs font-medium text-red-700 hover:underline">Cabut</button>
                                     </form>

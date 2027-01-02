@@ -85,6 +85,7 @@
     <form id="form-konfirmasi" action="{{ route('inovator.impor-laporan.proses', $imporLaporan->id) }}" method="POST">
         @csrf
         <div class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+            <div class="overflow-x-auto">
             <table class="min-w-full divide-y divide-slate-200">
                 <thead class="bg-slate-50">
                     <tr>
@@ -189,6 +190,7 @@
                     @endforeach
                 </tbody>
             </table>
+            </div>
         </div>
 
         <div class="mt-6 flex justify-end gap-3">

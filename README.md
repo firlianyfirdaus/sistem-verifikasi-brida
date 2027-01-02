@@ -107,7 +107,18 @@ pip install pdfplumber pypdfium2 opencv-python numpy pytesseract reportlab pillo
 ```
 
 Isi `.env`: `GEMINI_API_KEY` (jangan pernah di-commit), `IMPOR_PYTHON_BIN`, `TESSERACT_BIN` bila Tesseract tidak ada di PATH,
-dan `QUEUE_CONNECTION=database`. Jalankan `php artisan queue:work` agar screening berjalan setelah klaim dikirim.
+dan `QUEUE_CONNECTION=database`.
+
+Impor bukti dan screening dikerjakan di latar belakang. Selama aplikasi dipakai, biarkan satu worker menyala
+di terminal terpisah (di server dipasang sebagai layanan, mis. Supervisor atau Task Scheduler):
+
+```bash
+php artisan queue:work --queue=screening,impor,default --timeout=600
+```
+
+Tanpa worker, klaim yang dikirim tetap tercatat, tetapi halaman verifikator menampilkan "Sedang diproses"
+sampai worker berjalan. Halaman verifikator memperbarui hasil screening sendiri tanpa muat ulang manual.
+Setelah mengubah tampilan (berkas Blade atau CSS), jalankan `npm run build` lagi.
 
 ## Perintah penting
 

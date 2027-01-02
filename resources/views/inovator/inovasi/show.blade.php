@@ -239,7 +239,7 @@
             
             <div class="flex items-center gap-3">
                 @if($siapKirimCount > 0)
-                <form action="{{ route('inovator.inovasi.kirim-semua-klaim', $inovasi->id) }}" method="POST" onsubmit="return confirm('Kirim {{ $siapKirimCount }} klaim yang siap ke verifikator?')">
+                <form action="{{ route('inovator.inovasi.kirim-semua-klaim', $inovasi->id) }}" method="POST" data-konfirmasi="{{ $siapKirimCount }} klaim yang siap akan dikirim ke verifikator." data-konfirmasi-judul="Kirim klaim?" data-konfirmasi-ya="Ya, kirim">
                     @csrf
                     <button type="submit" class="flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 shadow-sm transition">
                         <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/></svg>

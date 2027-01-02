@@ -17,12 +17,35 @@
     {{-- SweetAlert2 --}}
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
-    <style>[x-cloak]{display:none!important}</style>
+    <style>
+        [x-cloak]{display:none!important}
+        /* Dialog SweetAlert2 mengikuti gaya aplikasi */
+        .swal2-popup{border-radius:1rem;font-family:inherit;padding:1.5rem 1.25rem 1.25rem}
+        .swal2-title{font-size:1.125rem;font-weight:600;color:#1e293b}
+        .swal2-html-container{font-size:.875rem;line-height:1.6;color:#475569}
+        .swal2-styled{border-radius:.5rem!important;font-size:.875rem!important;font-weight:500!important;padding:.6rem 1.1rem!important}
+        .swal2-styled:focus{box-shadow:0 0 0 3px rgba(139,36,36,.25)!important}
+        .swal2-icon{transform:scale(.8);margin:.5rem auto .25rem}
+    </style>
+
+    <script>
+        // Warna tombol bawaan semua dialog SweetAlert2 disamakan dengan warna aplikasi.
+        if (window.Swal) {
+            window.Swal = window.Swal.mixin({
+                confirmButtonColor: '#8B2424',
+                cancelButtonColor: '#64748b',
+                cancelButtonText: 'Batal',
+            });
+        }
+    </script>
 
     @stack('styles')
 </head>
 
-<body class="min-h-screen bg-slate-50 text-slate-800">
+<body class="min-h-screen bg-slate-50 text-slate-800"
+      x-data="{ menuTerbuka: false }"
+      x-on:keydown.escape.window="menuTerbuka = false"
+      x-bind:class="menuTerbuka ? 'max-lg:overflow-hidden' : ''">
 
     <div class="min-h-screen">
 
@@ -34,15 +57,30 @@
                    border-b border-slate-200 bg-white"
         >
 
-            <div class="flex h-full items-center justify-between px-6">
+            <div class="flex h-full items-center justify-between gap-3 px-3 sm:px-6">
+
+                <div class="flex min-w-0 items-center gap-1 sm:gap-2">
+
+                {{-- Tombol menu (hamburger) untuk layar kecil --}}
+                <button
+                    type="button"
+                    class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 lg:hidden"
+                    x-on:click="menuTerbuka = ! menuTerbuka"
+                    x-bind:aria-expanded="menuTerbuka.toString()"
+                    aria-controls="sidebar-utama"
+                    aria-label="Buka menu"
+                >
+                    <svg x-show="! menuTerbuka" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M4 6h16M4 12h16M4 18h16"/></svg>
+                    <svg x-show="menuTerbuka" x-cloak class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
 
                 {{-- Logo & System Name --}}
-                <a href="{{ route('dashboard') }}" class="flex items-center gap-3 transition hover:opacity-80">
+                <a href="{{ route('dashboard') }}" class="flex min-w-0 items-center gap-3 transition hover:opacity-80">
 
                     <img
                         src="{{ asset('image/logo-brida.png') }}"
                         alt="Logo BRIDA"
-                        class="h-10 w-auto"
+                        class="h-9 w-auto sm:h-10"
                     >
 
                     <div class="hidden sm:block">
@@ -59,8 +97,10 @@
 
                 </a>
 
+                </div>
 
-                <div class="flex items-center gap-4 md:gap-6">
+
+                <div class="flex shrink-0 items-center gap-3 md:gap-6">
                     
         {{-- Notifikasi Bell (Kondisional per Role) --}}
                     @php
@@ -187,15 +227,28 @@
         {{-- =====================================================
             SIDEBAR
         ====================================================== --}}
+        {{-- Latar gelap saat menu terbuka di layar kecil --}}
+        <div
+            x-show="menuTerbuka"
+            x-cloak
+            x-transition.opacity
+            x-on:click="menuTerbuka = false"
+            class="fixed inset-0 top-16 z-30 bg-slate-900/40 lg:hidden"
+            aria-hidden="true"
+        ></div>
+
         <aside
+            id="sidebar-utama"
             class="fixed left-0 top-16 bottom-0 z-40
-                   hidden w-64 border-r border-slate-200
-                   bg-white lg:block"
+                   w-72 max-w-[85vw] border-r border-slate-200 bg-white
+                   -translate-x-full transition-transform duration-200 ease-out
+                   lg:w-64 lg:translate-x-0"
+            x-bind:style="menuTerbuka ? 'translate: 0 0; transform: none' : ''"
         >
 
             <div class="flex h-full flex-col">
 
-                <nav class="flex-1 px-4 py-6">
+                <nav class="flex-1 overflow-y-auto px-4 py-6" x-on:click="if ($event.target.closest('a')) menuTerbuka = false">
 
                     <p class="mb-3 px-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
                         Menu Utama
@@ -376,7 +429,7 @@
         ====================================================== --}}
         <main class="pt-16 lg:pl-64">
 
-            <div class="min-h-[calc(100vh-4rem)] p-6 lg:p-8">
+            <div class="min-h-[calc(100vh-4rem)] p-4 sm:p-6 lg:p-8">
 
                 @yield('content')
 
@@ -435,6 +488,54 @@
 
     </script>
 
+
+    {{-- =========================================================
+        DIALOG KONFIRMASI (menggantikan kotak confirm bawaan peramban)
+        Pakai: <form data-konfirmasi="Pesan" data-konfirmasi-judul="Judul"
+                     data-konfirmasi-ya="Ya, hapus" data-bahaya> ... </form>
+        atau di skrip: konfirmasi('Pesan', { judul, ya, bahaya }).then(ok => ...)
+    ========================================================== --}}
+    <script>
+        window.konfirmasi = function (pesan, opsi) {
+            opsi = opsi || {};
+            if (typeof Swal === 'undefined') {
+                return Promise.resolve(window.confirm(pesan));
+            }
+            return Swal.fire({
+                title: opsi.judul || 'Konfirmasi',
+                text: pesan,
+                icon: opsi.ikon || (opsi.bahaya ? 'warning' : 'question'),
+                showCancelButton: true,
+                confirmButtonText: opsi.ya || 'Ya, lanjutkan',
+                cancelButtonText: 'Batal',
+                confirmButtonColor: '#8B2424',
+                cancelButtonColor: '#64748b',
+                reverseButtons: true,
+                focusCancel: !!opsi.bahaya,
+            }).then(function (hasil) { return hasil.isConfirmed; });
+        };
+
+        document.addEventListener('submit', function (e) {
+            const form = e.target;
+            if (!(form instanceof HTMLFormElement) || !form.hasAttribute('data-konfirmasi')) return;
+            if (form.dataset.terkonfirmasi === '1') { delete form.dataset.terkonfirmasi; return; }
+            e.preventDefault();
+            const tombol = e.submitter || null;
+            window.konfirmasi(form.dataset.konfirmasi, {
+                judul: form.dataset.konfirmasiJudul,
+                ya: form.dataset.konfirmasiYa,
+                bahaya: form.hasAttribute('data-bahaya'),
+            }).then(function (ok) {
+                if (!ok) return;
+                form.dataset.terkonfirmasi = '1';
+                if (typeof form.requestSubmit === 'function') {
+                    tombol ? form.requestSubmit(tombol) : form.requestSubmit();
+                } else {
+                    form.submit();
+                }
+            });
+        }, true);
+    </script>
 
     @stack('scripts')
 

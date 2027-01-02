@@ -186,15 +186,29 @@
                     </h3>
                     @if($hs)
                     <span class="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset {{ $warnaPanel[$hs->status_screening] ?? 'bg-slate-100 text-slate-600 ring-slate-300' }}">{{ $hs->labelStatus() }}</span>
+                    @elseif($screeningMenunggu)
+                    <span class="inline-flex items-center rounded-md bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700">Diproses</span>
                     @else
                     <span class="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">Manual</span>
                     @endif
                 </div>
 
-                @if(! $hs)
+                @if($screeningMenunggu)
+                <div class="mb-3 flex items-start gap-2 rounded-lg border border-blue-200 bg-blue-50 p-3 text-xs leading-relaxed text-blue-800" data-penanda-antrean>
+                    <svg class="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"/></svg>
+                    <span>{{ $hs ? 'Screening ulang sedang diproses. Hasil di bawah adalah hasil sebelumnya; hasil baru akan muncul otomatis.' : 'Sedang diproses. Hasil screening akan muncul otomatis di sini; Anda tetap bisa memeriksa berkas sambil menunggu.' }}</span>
+                </div>
+                @endif
+                <div id="banner-screening-baru" class="mb-3 hidden items-center justify-between gap-3 rounded-lg border border-green-200 bg-green-50 p-3 text-xs text-green-800">
+                    <span>Hasil screening baru sudah tersedia.</span>
+                    <button type="button" onclick="window.location.reload()" class="shrink-0 rounded-md bg-green-700 px-2.5 py-1 font-medium text-white hover:bg-green-800">Tampilkan</button>
+                </div>
+
+                @if(! $hs && ! $screeningMenunggu)
                 <div class="rounded-lg bg-slate-50 p-3 border border-slate-200 text-xs text-slate-600 leading-relaxed">
                     Belum tersedia. Klaim ini belum diperiksa otomatis; tinjau berkas secara manual atau jalankan ulang screening dari halaman inovasi.
                 </div>
+                @elseif(! $hs)
                 @else
                 <div class="grid grid-cols-2 gap-3 mb-3">
                     <div class="rounded-lg border border-slate-200 p-2.5 text-center">
@@ -538,5 +552,48 @@
     });
 </script>
 @endpush
+
+@if($screeningMenunggu)
+@push('scripts')
+<script>
+    // Tunggu hasil screening dari antrean (baca-saja, tanpa Gemini). Bila verifikator belum mulai
+    // mengisi keputusan, halaman dimuat ulang sendiri; bila sudah, tampilkan tombol agar isian tidak hilang.
+    (function () {
+        const url = @json(route('verifikator.inovasi.status-screening', $klaim->id_inovasi));
+        const idKlaim = @json((string) $klaim->id);
+        const awal = @json($klaim->screeningTerbaru?->id);
+        const mulai = Date.now();
+
+        function sedangMengisi() {
+            const f = document.getElementById('form-keputusan');
+            if (!f) return false;
+            if (f.querySelector('input[type=radio]:checked, input[type=checkbox]:checked')) return true;
+            return Array.from(f.querySelectorAll('textarea')).some(t => t.value.trim() !== '');
+        }
+
+        async function cek() {
+            if (Date.now() - mulai > 30 * 60 * 1000) return;
+            try {
+                const r = await fetch(url, { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' });
+                if (r.ok) {
+                    const d = await r.json();
+                    const masihAntre = d.menunggu.map(String).includes(idKlaim);
+                    const baru = (d.terbaru[idKlaim] ?? null) !== awal;
+                    if (baru || !masihAntre) {
+                        if (!sedangMengisi()) { window.location.reload(); return; }
+                        const b = document.getElementById('banner-screening-baru');
+                        b.classList.remove('hidden'); b.classList.add('flex');
+                        document.querySelectorAll('[data-penanda-antrean]').forEach(el => el.remove());
+                        return;
+                    }
+                }
+            } catch (e) { /* coba lagi */ }
+            setTimeout(cek, 8000);
+        }
+        setTimeout(cek, 4000);
+    })();
+</script>
+@endpush
+@endif
 
 @endsection

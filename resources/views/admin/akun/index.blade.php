@@ -94,7 +94,7 @@
                             <td class="px-5 py-4">
                                 <div class="flex items-center justify-end gap-1.5">
                                     {{-- Reset Sandi --}}
-                                    <form method="POST" action="{{ route('admin.akun.reset-password', $u) }}" onsubmit="return confirm('Reset kata sandi {{ $u->name }}? Sandi sementara akan ditampilkan.')">
+                                    <form method="POST" action="{{ route('admin.akun.reset-password', $u) }}" data-konfirmasi="Kata sandi {{ $u->name }} akan diganti dengan sandi sementara yang ditampilkan setelah ini." data-konfirmasi-judul="Reset kata sandi?" data-konfirmasi-ya="Ya, reset">
                                         @csrf @method('PATCH')
                                         <button type="submit" title="Reset Kata Sandi" class="rounded-md border border-slate-200 p-1.5 text-slate-500 hover:bg-amber-50 hover:text-amber-600">
                                             <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"/></svg>
@@ -119,7 +119,7 @@
                                     </a>
                                     {{-- Hapus --}}
                                     @if ($u->id !== auth()->id())
-                                    <form method="POST" action="{{ route('admin.akun.destroy', $u) }}" onsubmit="return confirm('Hapus akun {{ $u->name }}? Tindakan ini permanen.')">
+                                    <form method="POST" action="{{ route('admin.akun.destroy', $u) }}" data-konfirmasi="Akun {{ $u->name }} akan dihapus permanen." data-konfirmasi-judul="Hapus akun?" data-konfirmasi-ya="Ya, hapus" data-bahaya>
                                         @csrf @method('DELETE')
                                         <button type="submit" title="Hapus" class="rounded-md border border-slate-200 p-1.5 text-slate-500 hover:bg-red-50 hover:text-red-600">
                                             <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
