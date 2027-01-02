@@ -94,6 +94,12 @@ class IndikatorController extends Controller
             metadata: ['nama' => $indikator->nama]
         );
 
+        // Kembali ke halaman asal: daftar indikator bila dibuka dari daftar, selain itu detail indikator.
+        if ($request->input('dari') === 'daftar') {
+            return redirect()->route('admin.indikator.index', ['tahun' => $indikator->tahun_berlaku])
+                ->with('success', 'Indikator berhasil diperbarui.');
+        }
+
         return redirect()->route('admin.indikator.show', $indikator)
             ->with('success', 'Indikator berhasil diperbarui.');
     }

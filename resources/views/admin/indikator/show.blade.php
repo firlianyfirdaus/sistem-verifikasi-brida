@@ -6,7 +6,13 @@
 <div class="mx-auto max-w-4xl space-y-6">
 
     <div>
-        <a href="{{ route('admin.indikator.index') }}" class="text-sm text-slate-500 hover:text-[#8B2424]">&larr; Kembali ke Kelola Indikator</a>
+        <nav aria-label="Jejak halaman" class="flex flex-wrap items-center gap-1.5 text-sm text-slate-500">
+            <a href="{{ route('admin.master-data') }}" class="hover:text-[#8B2424]">Master Data</a>
+            <span class="text-slate-300">/</span>
+            <a href="{{ route('admin.indikator.index') }}" class="hover:text-[#8B2424]">Kelola Indikator</a>
+            <span class="text-slate-300">/</span>
+            <span class="text-slate-700">{{ $indikator->nama }}</span>
+        </nav>
     </div>
 
     @include('admin.partials.flash')

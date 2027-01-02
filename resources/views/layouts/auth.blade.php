@@ -100,6 +100,8 @@
     </div>
 
 
+    @include('partials.lihat-sandi')
+
     @stack('scripts')
 
 </body>
