@@ -432,10 +432,49 @@ def ornamen_berulang():
     return keluar
 
 
+def sop_pengesahan():
+    """Tahap 7P: SOP berteks yang pengesahannya (tanda tangan + cap) ditempel sebagai gambar di samping
+    label "Disahkan Oleh" pada kepala tabel, dan SOP serupa yang kolom pengesahannya kosong."""
+    from PIL import Image, ImageDraw
+    from reportlab.lib.utils import ImageReader
+    ttd = Image.new("RGB", (480, 180), "white")
+    d = ImageDraw.Draw(ttd)
+    d.ellipse([10, 20, 160, 170], outline=(60, 60, 160), width=5)
+    d.ellipse([40, 50, 130, 140], outline=(60, 60, 160), width=3)
+    d.line([(150, 120), (220, 60), (260, 130), (320, 50), (360, 110), (420, 70)], fill="black", width=5)
+    d.text((170, 140), "Pejabat Contoh, S.Pd.", fill="black", font=_font(22))
+    keluar = []
+    for nama, pakai_ttd in (("sop_pengesahan_gambar_sintetis.pdf", True), ("sop_tanpa_pengesahan_sintetis.pdf", False)):
+        path = os.path.join(DIR, nama)
+        c = canvas.Canvas(path, pagesize=A4)
+        c.setFont("Helvetica-Bold", 12)
+        c.drawString(40, 800, "UNIT CONTOH SINTETIS")
+        c.setFont("Helvetica", 8)
+        for i, (label, nilai) in enumerate([("Nomor SOP", ": 000/SOP/UCS/2026"), ("Tanggal Pembuatan", ": 6 Juli 2026"),
+                                             ("Tanggal Efektif", ": 10 Juli 2026"), ("Disahkan Oleh", ""),
+                                             ("Nama SOP", ": Layanan Contoh")]):
+            y = 800 - i * 16 - (40 if i == 4 else 0)
+            c.rect(300, y - 4, 90, 16)
+            c.rect(390, y - 4, 170, 16 if i != 3 else 56)
+            c.drawString(304, y, label)
+            if nilai:
+                c.drawString(394, y, nilai)
+        if pakai_ttd:
+            c.drawImage(ImageReader(ttd), 400, 700, width=150, height=150 * 180 / 480)
+        c.setFont("Helvetica", 10)
+        for i, langkah in enumerate(["1. Pemohon mengisi formulir layanan contoh (10 menit).",
+                                     "2. Petugas memeriksa kelengkapan berkas (30 menit).",
+                                     "3. Hasil layanan diserahkan kepada pemohon pada hari yang sama."]):
+            c.drawString(40, 640 - i * 18, langkah)
+        c.save()
+        keluar.append(path)
+    return keluar
+
+
 if __name__ == "__main__":
     for f in (sk_tim, sk_tim_lanjutan, rkpd_panjang, pindaian, scan_daftar_hadir, scan_sk, foto_kegiatan, kemanfaatan_scan, arkas_scan,
               daftar_hadir_kembar, stabilo_scan, stabilo_teks, daftar_ganda,
-              tabel_sama_kop_beda, sampul_beda_tahun, foto_salinan, ornamen_berulang):
+              tabel_sama_kop_beda, sampul_beda_tahun, foto_salinan, ornamen_berulang, sop_pengesahan):
         # Satu fixture yang gagal tidak menghentikan fixture lain; galatnya ditulis ke stderr.
         try:
             print(f())

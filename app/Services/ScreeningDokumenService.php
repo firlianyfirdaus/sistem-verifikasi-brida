@@ -221,6 +221,8 @@ class ScreeningDokumenService
             'stabilo_halaman' => ! empty($data['stabilo']) ? array_values(array_unique(array_column($data['stabilo'], 'halaman'))) : null,
             'stabilo_berwarna' => is_array($data) && array_key_exists('stabilo', $data) ? (bool) ($data['stabilo_berwarna'] ?? false) : null,
             'sidik' => ! empty($data['sidik']) ? array_values($data['sidik']) : null,
+            // Label pengesahan yang disertai gambar tanda tangan/cap (tidak ada di lapisan teks).
+            'pengesahan_bergambar' => ! empty($data['pengesahan_gambar']) ? array_values($data['pengesahan_gambar']) : null,
         ], fn ($v) => $v !== null);
     }
 

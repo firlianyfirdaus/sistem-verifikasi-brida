@@ -403,6 +403,47 @@ def nama_baris(rows, idx):
 
 MIN_KARAKTER_HALAMAN = 30
 
+# Label pengesahan (mis. "Disahkan oleh", "Mengesahkan", "Ditetapkan", "Mengetahui", atau label pendek
+# yang diakhiri "oleh") yang di samping/bawahnya ditempel gambar seukuran tanda tangan/cap. Pengesahan
+# semacam itu tidak ada di lapisan teks, jadi AI yang hanya menerima teks tidak dapat melihatnya.
+_LABEL_PENGESAHAN = re.compile(
+    r"^(?:\w*(?:sah|tetap|ketahui|setuju)\w*(?:\s+oleh)?|(?:\S+\s+){0,2}oleh)\s*:?$", re.I)
+
+
+def pengesahan_bergambar(page):
+    """Kembalikan label pengesahan pertama yang disertai gambar tanda tangan/cap di dekatnya, atau None."""
+    try:
+        kata = page.extract_words()
+    except Exception:  # pragma: no cover - PDF rusak sebagian
+        return None
+    gambar = [im for im in (page.images or [])
+              if (im["x1"] - im["x0"]) >= 50 and (im["bottom"] - im["top"]) >= 20
+              and (im["x1"] - im["x0"]) * (im["bottom"] - im["top"]) <= 0.2 * float(page.width * page.height)]
+    if not gambar:
+        return None
+    # Kata dikelompokkan per baris, lalu dipisah per sel bila jaraknya lebar (tabel kepala SOP).
+    baris = {}
+    for k in kata:
+        baris.setdefault(round(k["top"] / 3), []).append(k)
+    for isi in baris.values():
+        isi.sort(key=lambda k: k["x0"])
+        segmen = [[isi[0]]]
+        for k in isi[1:]:
+            (segmen[-1].append(k) if k["x0"] - segmen[-1][-1]["x1"] <= 15 else segmen.append([k]))
+        for seg in segmen:
+            label = " ".join(k["text"] for k in seg)
+            if len(seg) > 4 or not _LABEL_PENGESAHAN.match(label):
+                continue
+            x0, x1 = seg[0]["x0"], seg[-1]["x1"]
+            top, bottom = min(k["top"] for k in seg), max(k["bottom"] for k in seg)
+            for im in gambar:
+                kanan = (0 <= im["x0"] - x1 + 5 <= 250 and im["top"] <= bottom + 80 and im["bottom"] >= top - 10)
+                bawah = (0 <= im["top"] - top and im["top"] - bottom <= 120
+                         and im["x0"] <= x1 + 200 and im["x1"] >= x0 - 50)
+                if kanan or bawah:
+                    return label[:40]
+    return None
+
 
 def ekstrak(path, kata_kunci, maks_kirim, maks_baca, kata_utama=None):
     pdfplumber = _impor_pdfplumber()
@@ -411,6 +452,7 @@ def ekstrak(path, kata_kunci, maks_kirim, maks_baca, kata_utama=None):
     tabel_out = []
     stabilo_out = []
     sidik_out = []
+    pengesahan_out = []
     berteks = 0
     penyidik = _PenyidikGambar(path)
 
@@ -505,6 +547,12 @@ def ekstrak(path, kata_kunci, maks_kirim, maks_baca, kata_utama=None):
                 if isi:
                     stabilo_out.append({"halaman": no, "teks": samarkan(isi[:300], hitung)})
 
+            label_sah = pengesahan_bergambar(page)
+            if label_sah:
+                pengesahan_out.append({"halaman": no, "label": label_sah})
+                teks += (f"\n[SISTEM: di samping/bawah label \"{label_sah}\" ada gambar tanda tangan/cap "
+                         "yang ditempel; isinya tidak terbaca sebagai teks]")
+
             for e in {id(x): x for x in ringkasan_baris}.values():
                 teks += (
                     f"\n[TABEL DAFTAR NAMA hal. {e['halaman_awal']}-{e['halaman_akhir']}: "
@@ -551,6 +599,7 @@ def ekstrak(path, kata_kunci, maks_kirim, maks_baca, kata_utama=None):
         "stabilo": stabilo_out,
         "stabilo_berwarna": True,  # PDF berteks menyimpan warna asli
         "sidik": sidik_out,
+        "pengesahan_gambar": pengesahan_out,
     }
 
 

@@ -572,7 +572,13 @@ class PenilaianBintangService
                 }
                 $b = $hari <= $a['maks3'] ? 3 : ($hari <= $a['maks2'] ? 2 : 1);
                 $sop = $fakta->map(fn ($f) => strtolower((string) ($f['fi']['sop_disahkan'] ?? '')))->filter();
-                if ($sop->isNotEmpty() && ! $sop->contains('ya')) {
+                // Pengesahan yang ditempel sebagai gambar (tanda tangan/cap di samping label pengesahan)
+                // dibaca sistem dari tata letak PDF; AI yang hanya menerima teks tidak dapat melihatnya.
+                $sahGambar = $fakta->flatMap(fn ($f) => $f['sistem']['pengesahan_bergambar'] ?? [])->first();
+                if ($sahGambar && $sop->isNotEmpty() && ! $sop->contains('ya')) {
+                    $this->catat('sop_pengesahan_gambar', 'SOP disahkan pejabat', 'lulus',
+                        "Pengesahan berupa gambar tanda tangan/cap di samping label \"{$sahGambar['label']}\" (hlm {$sahGambar['halaman']}); dibaca dari tata letak berkas, mohon dicek verifikator.");
+                } elseif ($sop->isNotEmpty() && ! $sop->contains('ya')) {
                     $this->catat('sop_belum_disahkan', 'SOP disahkan pejabat', 'peringatan', 'SOP tidak tampak ditandatangani atau disahkan pejabat/pimpinan unit; Lampiran II meminta SOP yang disahkan.');
                 }
 

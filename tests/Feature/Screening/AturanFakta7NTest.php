@@ -126,7 +126,7 @@ class AturanFakta7NTest extends TestCase
     }
 
     /** Proses berkas fixture lewat alur lengkap (ekstraksi lokal -> Gemini tiruan). */
-    private function prosesBerkas(KlaimIndikator $klaim, array $berkas): void
+    private function prosesBerkas(KlaimIndikator $klaim, array $berkas, array $faktaIndikator = []): void
     {
         config(['screening.aktif' => true, 'screening.gemini.api_key' => 'kunci-uji', 'screening.gemini.izinkan_berkas_utuh' => true]);
         RateLimiter::clear(GeminiService::KUNCI_LIMIT_MENIT);
@@ -135,7 +135,7 @@ class AturanFakta7NTest extends TestCase
             'jenis_dokumen' => 'lainnya',
             'tahun_dokumen' => 2025,
             'nama_inovasi_ditemukan' => true,
-            'fakta_indikator' => [],
+            'fakta_indikator' => $faktaIndikator,
             'kutipan' => [],
             'keyakinan' => 0.8,
         ]))]);
@@ -402,5 +402,29 @@ class AturanFakta7NTest extends TestCase
 
         $catatan = $this->aturan($this->nilai($klaim), 'halaman_kembar')['catatan'] ?? '';
         $this->assertStringContainsString("daftar_hadir.pdf (dokumen #{$id[0]}) hlm 2 = daftar_hadir.pdf (dokumen #{$id[1]}) hlm 3", $catatan);
+    }
+
+    /* ---------------- Tahap 7P: pengesahan berupa gambar ---------------- */
+
+    public function test_pengesahan_sop_berupa_gambar_dibaca_sistem_walau_ai_menjawab_tidak(): void
+    {
+        $this->butuhOcr();
+        $fi = [['kunci' => 'durasi_layanan_hari', 'nilai' => '1'], ['kunci' => 'sop_disahkan', 'nilai' => 'tidak']];
+
+        $klaim = $this->klaimKosong(12, 3);
+        $this->prosesBerkas($klaim, [['sop_pengesahan_gambar_sintetis.pdf', 'application/pdf', null]], $fi);
+        $e = $klaim->fresh()->dokumenEvidens->first()->ekstraksiTerbaru;
+        $this->assertSame([['halaman' => 1, 'label' => 'Disahkan Oleh']], $e->fakta['sistem']['pengesahan_bergambar'] ?? null);
+        $this->assertStringContainsString('gambar tanda tangan/cap', collect($e->halaman_teks)->pluck('teks')->implode(' '),
+            'AI diberi tahu bahwa ada pengesahan bergambar');
+        $h = $this->nilai($klaim);
+        $this->assertSame(3, $h->bintang_sistem);
+        $this->assertNull($this->aturan($h, 'sop_belum_disahkan'));
+        $this->assertSame('lulus', $this->aturan($h, 'sop_pengesahan_gambar')['hasil'] ?? null);
+
+        $klaim = $this->klaimKosong(12, 3);
+        $this->prosesBerkas($klaim, [['sop_tanpa_pengesahan_sintetis.pdf', 'application/pdf', null]], $fi);
+        $this->assertArrayNotHasKey('pengesahan_bergambar', $klaim->fresh()->dokumenEvidens->first()->ekstraksiTerbaru->fakta['sistem']);
+        $this->assertNotNull($this->aturan($this->nilai($klaim), 'sop_belum_disahkan'), 'kolom pengesahan kosong tetap diberi peringatan');
     }
 }
