@@ -160,6 +160,10 @@ Route::middleware('auth')->group(function () {
         // Laporan & Rekapitulasi (SKPL-13 / UC-11)
         Route::get('/laporan', [\App\Http\Controllers\Verifikator\LaporanController::class, 'index'])
             ->name('laporan.index');
+        Route::get('/laporan/excel', [\App\Http\Controllers\Verifikator\LaporanController::class, 'excel'])
+            ->name('laporan.excel');
+        Route::get('/laporan/cetak', [\App\Http\Controllers\Verifikator\LaporanController::class, 'cetak'])
+            ->name('laporan.cetak');
 
         // Pengajuan Hapus Inovasi
         Route::get('/pengajuan-hapus', [\App\Http\Controllers\Verifikator\PengajuanHapusController::class, 'index'])
@@ -215,5 +219,13 @@ Route::middleware('auth')->group(function () {
         // Log Audit
         Route::get('/log-audit', [\App\Http\Controllers\Admin\LogAuditController::class, 'index'])
             ->name('log-audit.index');
+
+        // Laporan & Rekapitulasi (UC-11: aktor Verifikator dan Admin)
+        Route::get('/laporan', [\App\Http\Controllers\Verifikator\LaporanController::class, 'index'])
+            ->name('laporan.index');
+        Route::get('/laporan/excel', [\App\Http\Controllers\Verifikator\LaporanController::class, 'excel'])
+            ->name('laporan.excel');
+        Route::get('/laporan/cetak', [\App\Http\Controllers\Verifikator\LaporanController::class, 'cetak'])
+            ->name('laporan.cetak');
     });
 });
