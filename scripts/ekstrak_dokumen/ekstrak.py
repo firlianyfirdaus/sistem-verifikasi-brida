@@ -134,11 +134,24 @@ def _baris_terisi(baris):
     return len(selain_nomor) > 0
 
 
+def _bernomor(baris):
+    return bool(baris) and re.fullmatch(r"\d{1,4}\.?", _bersih(baris[0])) is not None
+
+
+def _tabel_bernomor(rows):
+    """Tabel yang baris datanya bernomor urut di kolom pertama. Pada tabel seperti ini baris tanpa
+    nomor adalah lanjutan baris di atasnya (teks sel yang terpotong ke baris berikutnya), bukan orang baru."""
+    data = [b for b in rows if b and not _baris_judul(b) and not _baris_total(b) and _baris_terisi(b)]
+    bernomor = sum(1 for b in data if _bernomor(b))
+    return bernomor >= 3 and bernomor * 2 >= len(data)
+
+
 def ringkas_tabel(rows):
     """Kembalikan (kolom_judul, jumlah_baris_terisi, ada_judul)."""
     kolom = []
     ada_judul = False
     n = 0
+    bernomor = _tabel_bernomor(rows)
     for i, baris in enumerate(rows):
         if not baris:
             continue
@@ -152,6 +165,8 @@ def ringkas_tabel(rows):
         if sel and all(re.fullmatch(r"\(?\d{1,2}\)?", s) for s in sel) and len(sel) >= 3:
             continue
         if _baris_total(baris):
+            continue
+        if bernomor and not _bernomor(baris):
             continue
         if _baris_terisi(baris):
             n += 1
@@ -387,13 +402,19 @@ def nama_baris(rows, idx):
     hasil = []
     if idx is None:
         return hasil
+    bernomor = _tabel_bernomor(rows)
     for baris in rows:
         if not baris or _baris_judul(baris) or _baris_total(baris) or not _baris_terisi(baris):
             continue
-        if idx < len(baris):
-            n = _normal(baris[idx])
-            if len(n) >= 3:
-                hasil.append(hashlib.sha1(n.encode("utf-8")).hexdigest())
+        if bernomor and not _bernomor(baris):
+            continue
+        # Tabel dengan sel gabungan sering bergeser kolomnya: bila sel di bawah judul "Nama" kosong,
+        # nama diambil dari sel terisi pertama di sebelah kanannya (paling jauh dua sel).
+        sel = [baris[j] for j in range(idx, min(idx + 3, len(baris)))]
+        isi = next((c for c in sel if _normal(c) and not re.fullmatch(r"[\d\s.]+", _bersih(c))), "")
+        n = _normal(isi)
+        if len(n) >= 3:
+            hasil.append(hashlib.sha1(n.encode("utf-8")).hexdigest())
     return hasil
 
 

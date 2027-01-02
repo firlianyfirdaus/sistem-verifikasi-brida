@@ -1047,8 +1047,17 @@ class PenilaianBintangService
         $ganda = 0;
         $belumTtd = 0;
         $ttdTerhitung = $hanyaBertandaTangan;
+        // SDM (maks per dokumen): hitungan pasti dari tabel PDF berteks didahulukan atas perkiraan dari
+        // garis tabel scan; scan hanya dipakai bila tidak ada sumber pasti (Tahap 7Q).
+        $adaPasti = $maksPerDokumen && $fakta->contains(fn ($f) => isset($f['sistem']['baris_daftar_nama'])
+            && ($f['sistem']['sumber_hitung_baris'] ?? '') !== 'garis_tabel_scan');
+        $gandaTerpilih = 0;
         foreach ($fakta as $f) {
             if (isset($f['sistem']['baris_daftar_nama'])) {
+                $scan = ($f['sistem']['sumber_hitung_baris'] ?? '') === 'garis_tabel_scan';
+                if ($adaPasti && $scan) {
+                    continue;
+                }
                 $baris = (int) $f['sistem']['baris_daftar_nama'];
                 // Nama yang tertulis dua kali dalam satu daftar dihitung satu orang.
                 $g = min($baris, (int) ($f['sistem']['baris_ganda'] ?? 0));
@@ -1064,9 +1073,20 @@ class PenilaianBintangService
                 }
                 // SDM: SK tiap tahun memuat tim yang sama, jadi dipakai dokumen dengan jumlah terbanyak,
                 // tidak dijumlahkan antardokumen. Daftar penerima manfaat per kelas/kelompok dijumlahkan.
-                $sistem = $maksPerDokumen ? max($sistem ?? 0, $baris) : ($sistem ?? 0) + $baris;
-                $dariScan = $dariScan || ($f['sistem']['sumber_hitung_baris'] ?? '') === 'garis_tabel_scan';
+                if ($maksPerDokumen) {
+                    if ($sistem === null || $baris > $sistem) {
+                        $sistem = $baris;
+                        $gandaTerpilih = $g;
+                        $dariScan = $scan;
+                    }
+                } else {
+                    $sistem = ($sistem ?? 0) + $baris;
+                    $dariScan = $dariScan || $scan;
+                }
             }
+        }
+        if ($maksPerDokumen) {
+            $ganda = $gandaTerpilih; // hanya dokumen yang dipakai
         }
         if ($ganda > 0) {
             $this->catat('baris_ganda', 'Nama tertulis berulang di daftar', 'peringatan',

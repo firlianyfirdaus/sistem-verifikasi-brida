@@ -471,10 +471,34 @@ def sop_pengesahan():
     return keluar
 
 
+def sk_sel_gabungan():
+    """Tahap 7Q: SK berteks yang lampiran timnya memakai sel gabungan. Nama sebagian baris bergeser ke
+    kolom sebelah, gelar yang terpotong pindah ke baris tanpa nomor, dan dua nama tertulis dua kali.
+    Isinya 12 baris bernomor = 10 orang."""
+    nama = ["Peserta Sintetis Satu", "Peserta Sintetis Dua", "Peserta Sintetis Tiga", "Peserta Sintetis Empat",
+            "Peserta Sintetis Lima", "Peserta Sintetis Enam", "Peserta Sintetis Tujuh", "Peserta Sintetis Dua",
+            "Peserta Sintetis Delapan", "Peserta Sintetis Sembilan", "Peserta Sintetis Lima", "Peserta Sintetis Sepuluh"]
+    data = [["No", "Nama Pelaksana", "", "Jabatan", "Jabatan Dalam Tim"]]
+    gaya = [("GRID", (0, 0), (-1, -1), 0.5, colors.black), ("SPAN", (1, 0), (2, 0)), ("FONTSIZE", (0, 0), (-1, -1), 8)]
+    for i, n in enumerate(nama, 1):
+        geser = i % 3 == 0  # setiap baris ketiga namanya tertulis di sel sebelah kanan
+        data.append([str(i), "" if geser else n, n if geser else "", "Pelaksana Unit Contoh", "Anggota"])
+        if i in (2, 7):  # gelar terpotong ke baris berikutnya tanpa nomor
+            data.append(["", "S.Pd.", "", "", ""])
+    path = os.path.join(DIR, "sk_sel_gabungan_sintetis.pdf")
+    doc = SimpleDocTemplate(path, pagesize=A4)
+    st = getSampleStyleSheet()
+    tabel = Table(data, colWidths=[30, 120, 90, 130, 90])
+    tabel.setStyle(TableStyle(gaya))
+    doc.build([Paragraph("LAMPIRAN KEPUTUSAN KEPALA UNIT CONTOH SINTETIS", st["Title"]),
+               Paragraph("Tim Pelaksana Inovasi Contoh Tahun 2026", st["Normal"]), Spacer(1, 12), tabel])
+    return path
+
+
 if __name__ == "__main__":
     for f in (sk_tim, sk_tim_lanjutan, rkpd_panjang, pindaian, scan_daftar_hadir, scan_sk, foto_kegiatan, kemanfaatan_scan, arkas_scan,
               daftar_hadir_kembar, stabilo_scan, stabilo_teks, daftar_ganda,
-              tabel_sama_kop_beda, sampul_beda_tahun, foto_salinan, ornamen_berulang, sop_pengesahan):
+              tabel_sama_kop_beda, sampul_beda_tahun, foto_salinan, ornamen_berulang, sop_pengesahan, sk_sel_gabungan):
         # Satu fixture yang gagal tidak menghentikan fixture lain; galatnya ditulis ke stderr.
         try:
             print(f())

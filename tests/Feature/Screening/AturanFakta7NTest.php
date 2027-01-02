@@ -427,4 +427,38 @@ class AturanFakta7NTest extends TestCase
         $this->assertArrayNotHasKey('pengesahan_bergambar', $klaim->fresh()->dokumenEvidens->first()->ekstraksiTerbaru->fakta['sistem']);
         $this->assertNotNull($this->aturan($this->nilai($klaim), 'sop_belum_disahkan'), 'kolom pengesahan kosong tetap diberi peringatan');
     }
+
+    /* ---------------- Tahap 7Q: hitungan daftar nama yang lebih akurat ---------------- */
+
+    public function test_tabel_bernomor_dengan_sel_gabungan_dihitung_per_nomor_dan_nama_bergeser_tetap_dibaca(): void
+    {
+        $this->butuhOcr();
+        $klaim = $this->klaimKosong(2, 1);
+        $this->prosesBerkas($klaim, [['sk_sel_gabungan_sintetis.pdf', 'application/pdf', null]],
+            [['kunci' => 'jenis_penetapan', 'nilai' => 'sk'], ['kunci' => 'peran_tertulis', 'nilai' => 'ya']]);
+
+        $sistem = $klaim->fresh()->dokumenEvidens->first()->ekstraksiTerbaru->fakta['sistem'];
+        $this->assertSame(12, $sistem['baris_daftar_nama'], 'baris lanjutan tanpa nomor bukan orang baru');
+        $this->assertSame(2, $sistem['baris_ganda'], 'nama di sel yang bergeser tetap dibandingkan; gelar terpotong bukan nama');
+        $this->assertStringContainsString('10 orang', $this->nilai($klaim)->alasan);
+    }
+
+    public function test_sdm_mendahulukan_hitungan_pdf_berteks_atas_perkiraan_scan(): void
+    {
+        $h = $this->nilai($this->klaim(2, 3, [
+            $this->fi(['jenis_penetapan' => 'sk', 'peran_tertulis' => 'ya'], ['sistem' => ['baris_daftar_nama' => 33, 'baris_ganda' => 2, 'sumber_hitung_baris' => 'tabel_pdf']]),
+            $this->fi(['jenis_penetapan' => 'sk', 'peran_tertulis' => 'ya'], ['sistem' => ['baris_daftar_nama' => 35, 'sumber_hitung_baris' => 'garis_tabel_scan']]),
+        ]));
+
+        $this->assertSame(3, $h->bintang_sistem);
+        $this->assertStringContainsString('31 orang', $h->alasan);
+        $this->assertStringNotContainsString('scan', $h->alasan);
+        $this->assertNull($this->aturan($h, 'perkiraan_scan'));
+        $this->assertStringContainsString('2 baris', $this->aturan($h, 'baris_ganda')['catatan'] ?? '');
+
+        $h = $this->nilai($this->klaim(2, 3, [
+            $this->fi(['jenis_penetapan' => 'sk', 'peran_tertulis' => 'ya'], ['sistem' => ['baris_daftar_nama' => 35, 'sumber_hitung_baris' => 'garis_tabel_scan']]),
+        ]));
+        $this->assertStringContainsString('perkiraan hitungan baris dari scan', $h->alasan, 'tanpa sumber pasti, scan tetap dipakai sebagai perkiraan');
+    }
 }
