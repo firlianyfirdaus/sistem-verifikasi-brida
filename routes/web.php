@@ -220,6 +220,16 @@ Route::middleware('auth')->group(function () {
         Route::get('/log-audit', [\App\Http\Controllers\Admin\LogAuditController::class, 'index'])
             ->name('log-audit.index');
 
+        // Token API mitra dan ekspor hasil verifikasi (UC-13)
+        Route::get('/api-token', [\App\Http\Controllers\Admin\TokenApiController::class, 'index'])
+            ->name('api-token.index');
+        Route::post('/api-token', [\App\Http\Controllers\Admin\TokenApiController::class, 'store'])
+            ->name('api-token.store');
+        Route::delete('/api-token/{apiToken}', [\App\Http\Controllers\Admin\TokenApiController::class, 'destroy'])
+            ->name('api-token.destroy');
+        Route::get('/ekspor-hasil-verifikasi', [\App\Http\Controllers\Admin\TokenApiController::class, 'ekspor'])
+            ->name('ekspor-hasil');
+
         // Statistik kalibrasi (UC-14)
         Route::get('/kalibrasi', [\App\Http\Controllers\Admin\KalibrasiController::class, 'index'])
             ->name('kalibrasi.index');
