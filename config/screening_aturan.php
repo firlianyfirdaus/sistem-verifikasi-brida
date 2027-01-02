@@ -47,6 +47,10 @@ return [
     // sekitar 180 blok, jadi ambangnya 'maks_blok_foto' (Tahap 7N).
     // 'min_blok_berisi': sidik non-foto dengan blok berisi kurang dari ini (dari 256) tidak dibandingkan,
     // karena strip kop/footer atau bidang polos terlalu sedikit detailnya (Tahap 7O).
+    // Statistik kalibrasi (SRS UC-14): jumlah pasangan usulan sistem-keputusan verifikator per indikator
+    // sebelum statistiknya dianggap cukup untuk menjadi dasar perubahan aturan (Tahap 8D).
+    'kalibrasi' => ['min_pasangan' => 30],
+
     'halaman_kembar' => ['bit_blok' => 12, 'maks_blok' => 3, 'maks_blok_foto' => 60, 'min_blok_berisi' => 48],
 
     // Indikator 20 (video, Lampiran II no 35): dinilai verifikator dengan daftar periksa.

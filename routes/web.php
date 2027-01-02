@@ -220,6 +220,10 @@ Route::middleware('auth')->group(function () {
         Route::get('/log-audit', [\App\Http\Controllers\Admin\LogAuditController::class, 'index'])
             ->name('log-audit.index');
 
+        // Statistik kalibrasi (UC-14)
+        Route::get('/kalibrasi', [\App\Http\Controllers\Admin\KalibrasiController::class, 'index'])
+            ->name('kalibrasi.index');
+
         // Laporan & Rekapitulasi (UC-11: aktor Verifikator dan Admin)
         Route::get('/laporan', [\App\Http\Controllers\Verifikator\LaporanController::class, 'index'])
             ->name('laporan.index');
