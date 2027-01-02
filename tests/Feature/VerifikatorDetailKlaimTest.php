@@ -338,7 +338,7 @@ class VerifikatorDetailKlaimTest extends TestCase
     }
 
     /**
-     * 5.f: Inovator lain = 403; role lain = 403; pemilik berkas = 200.
+     * 5.f: Inovator lain = 403; pemilik berkas dan Admin = 200.
      */
     public function test_akses_berkas_oleh_inovator_lain_dan_role_lain_mendapat_403(): void
     {
@@ -374,14 +374,14 @@ class VerifikatorDetailKlaimTest extends TestCase
             ->get(route('verifikator.berkas.unduh', $dokumen))
             ->assertStatus(403);
 
-        // Role lain (Admin) -> 403
+        // Admin -> 200: SRS Tabel 21, Admin melihat seluruh dokumen (baca saja; Tahap 8E).
         $this->actingAs($this->admin)
             ->get(route('verifikator.berkas.pratinjau', $dokumen))
-            ->assertStatus(403);
+            ->assertStatus(200);
 
         $this->actingAs($this->admin)
             ->get(route('verifikator.berkas.unduh', $dokumen))
-            ->assertStatus(403);
+            ->assertStatus(200);
     }
 
     /**

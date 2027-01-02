@@ -14,6 +14,7 @@ class BerkasController extends Controller
     /**
      * Otorisasi akses berkas:
      * - Verifikator: hanya berkas dari klaim yang berstatus sudah dikirim.
+     * - Admin: seluruh berkas (SRS Tabel 21, baca saja).
      * - Inovator: hanya berkas miliknya sendiri.
      * - Role lain & inovator lain: 403.
      */
@@ -44,7 +45,12 @@ class BerkasController extends Controller
             return;
         }
 
-        // Role lain (mis. Admin, dll.): 403
+        // Admin: seluruh dokumen (SRS Tabel 21), hanya membaca.
+        if ($user->hasRole('Admin')) {
+            return;
+        }
+
+        // Role lain: 403
         abort(403, 'Peran Anda tidak memiliki izin untuk mengakses berkas ini.');
     }
 

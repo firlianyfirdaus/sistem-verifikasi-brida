@@ -32,7 +32,7 @@
             <h1 class="text-xl font-semibold text-slate-800">{{ $inovasi->nama_inovasi }}</h1>
             <p class="mt-0.5 text-sm text-slate-500">{{ $inovasi->opd?->nama_opd ?? $inovasi->opd_pengusul }} &bull; Tahun ukur {{ $inovasi->tahun_ukur ?? '-' }}</p>
         </div>
-        @if($ringkasan['menunggu'] > 0)
+        @if($ringkasan['menunggu'] > 0 && auth()->user()->hasRole('Verifikator'))
         <form method="POST" action="{{ route('verifikator.inovasi.screening', $inovasi->id) }}" class="ml-auto">
             @csrf
             <button type="submit" class="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50"

@@ -325,6 +325,10 @@
         ============================================== --}}
         <div class="xl:col-span-4">
             <div class="sticky top-24 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+                @unlessrole('Verifikator')
+                <h2 class="text-base font-semibold text-slate-800 mb-1">Keputusan</h2>
+                <p class="text-sm text-slate-600">Halaman ini dibuka dalam mode lihat saja. Keputusan akhir hanya dapat ditetapkan verifikator (SRS Tabel 21).</p>
+                @else
                 <h2 class="text-base font-semibold text-slate-800 mb-1">Buat Keputusan</h2>
                 <p class="text-xs text-slate-500 mb-5">Periksa seluruh berkas eviden sebelum membuat keputusan akhir.</p>
 
@@ -496,6 +500,7 @@
                         Kirim Keputusan
                     </button>
                 </form>
+                @endunlessrole
             </div>
         </div>
 

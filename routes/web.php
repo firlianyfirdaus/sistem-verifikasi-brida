@@ -135,8 +135,9 @@ Route::middleware('auth')->group(function () {
     // -----------------------------------------------------------------
     // ROLE: VERIFIKATOR
     // -----------------------------------------------------------------
-    Route::middleware(['role:Verifikator'])->prefix('verifikator')->name('verifikator.')->group(function () {
-
+    // Lihat klaim, dokumen, hasil screening, dan riwayat: Verifikator dan Admin (SRS Tabel 21: Admin
+    // melihat seluruh dokumen dan skor/alasan AI, tetapi tidak menetapkan keputusan akhir).
+    Route::middleware(['role:Verifikator|Admin'])->prefix('verifikator')->name('verifikator.')->group(function () {
         // Antrian Klaim (SKPL-08 / UC-07)
         Route::get('/klaim', [\App\Http\Controllers\Verifikator\KlaimVerifikasiController::class, 'index'])
             ->name('klaim.index');
@@ -144,18 +145,22 @@ Route::middleware('auth')->group(function () {
         Route::get('/klaim/{klaim}', [\App\Http\Controllers\Verifikator\KlaimVerifikasiController::class, 'show'])
             ->name('klaim.show');
 
-        Route::post('/klaim/{klaim}/putuskan', [\App\Http\Controllers\Verifikator\KlaimVerifikasiController::class, 'putuskan'])
-            ->name('klaim.putuskan');
-
-        // Klaim per inovasi + jalankan ulang screening otomatis
+        // Klaim per inovasi
         Route::get('/inovasi/{inovasi}', [\App\Http\Controllers\Verifikator\KlaimVerifikasiController::class, 'inovasi'])
             ->name('inovasi.show');
-        Route::post('/inovasi/{inovasi}/screening', [\App\Http\Controllers\Verifikator\KlaimVerifikasiController::class, 'jalankanScreening'])
-            ->name('inovasi.screening');
 
         // Riwayat Keputusan (readonly)
         Route::get('/riwayat', [\App\Http\Controllers\Verifikator\RiwayatController::class, 'index'])
             ->name('riwayat.index');
+    });
+
+    Route::middleware(['role:Verifikator'])->prefix('verifikator')->name('verifikator.')->group(function () {
+
+        // Keputusan akhir (UC-07) dan jalankan ulang screening: hanya Verifikator.
+        Route::post('/klaim/{klaim}/putuskan', [\App\Http\Controllers\Verifikator\KlaimVerifikasiController::class, 'putuskan'])
+            ->name('klaim.putuskan');
+        Route::post('/inovasi/{inovasi}/screening', [\App\Http\Controllers\Verifikator\KlaimVerifikasiController::class, 'jalankanScreening'])
+            ->name('inovasi.screening');
 
         // Laporan & Rekapitulasi (SKPL-13 / UC-11)
         Route::get('/laporan', [\App\Http\Controllers\Verifikator\LaporanController::class, 'index'])

@@ -20,7 +20,8 @@ class RiwayatController extends Controller
                 'klaim.indikator',
                 'klaim.parameter.indikator',
             ])
-            ->where('id_verifikator', Auth::id());
+            // Admin melihat seluruh riwayat keputusan; verifikator hanya keputusannya sendiri.
+            ->when(! Auth::user()->hasRole('Admin'), fn ($q) => $q->where('id_verifikator', Auth::id()));
 
         // Filter Keputusan
         if ($request->filled('keputusan') && $request->keputusan !== 'semua') {
@@ -45,7 +46,7 @@ class RiwayatController extends Controller
         // Statistik singkat bulan berjalan
         $bulanIni = now()->month;
         $tahunIni = now()->year;
-        $statsBulanIni = KeputusanVerifikasi::where('id_verifikator', Auth::id())
+        $statsBulanIni = KeputusanVerifikasi::when(! Auth::user()->hasRole('Admin'), fn ($q) => $q->where('id_verifikator', Auth::id()))
             ->whereMonth('waktu_keputusan', $bulanIni)
             ->whereYear('waktu_keputusan', $tahunIni)
             ->selectRaw('keputusan, count(*) as total')
