@@ -19,6 +19,17 @@
 
     <style>
         [x-cloak]{display:none!important}
+        /* Menu samping dapat diciutkan menjadi ikon saja di layar lebar; pilihan diingat per peramban */
+        #sidebar-utama{transition-property:translate,transform,width}
+        main{transition:padding-left .2s ease-out}
+        @media (min-width:1024px){
+            html.menu-ciut #sidebar-utama{width:4.5rem}
+            html.menu-ciut main{padding-left:4.5rem}
+            html.menu-ciut #sidebar-utama .label-menu,
+            html.menu-ciut #sidebar-utama .judul-menu{display:none}
+            html.menu-ciut #sidebar-utama nav{padding-left:.75rem;padding-right:.75rem}
+            html.menu-ciut #sidebar-utama nav a{justify-content:center;padding-left:0;padding-right:0}
+        }
         /* Dialog SweetAlert2 mengikuti gaya aplikasi */
         .swal2-popup{border-radius:1rem;font-family:inherit;padding:1.5rem 1.25rem 1.25rem}
         .swal2-title{font-size:1.125rem;font-weight:600;color:#1e293b}
@@ -29,6 +40,20 @@
     </style>
 
     <script>
+        // Terapkan pilihan menu ciut sebelum halaman digambar agar tidak berkedip.
+        try { if (localStorage.getItem('menuCiut') === '1') document.documentElement.classList.add('menu-ciut'); } catch (e) {}
+        window.ciutkanMenu = function () {
+            const ciut = document.documentElement.classList.toggle('menu-ciut');
+            try { localStorage.setItem('menuCiut', ciut ? '1' : '0'); } catch (e) {}
+        };
+        document.addEventListener('DOMContentLoaded', function () {
+            // Saat menu ciut, nama menu tampil sebagai keterangan ketika kursor diarahkan ke ikon.
+            document.querySelectorAll('#sidebar-utama nav a').forEach(function (a) {
+                const label = a.querySelector('.label-menu');
+                if (label && !a.title) a.title = label.textContent.trim();
+            });
+        });
+
         // Warna tombol bawaan semua dialog SweetAlert2 disamakan dengan warna aplikasi.
         if (window.Swal) {
             window.Swal = window.Swal.mixin({
@@ -64,8 +89,9 @@
                 {{-- Tombol menu (hamburger) untuk layar kecil --}}
                 <button
                     type="button"
-                    class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 lg:hidden"
-                    x-on:click="menuTerbuka = ! menuTerbuka"
+                    class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
+                    x-on:click="window.matchMedia('(min-width: 1024px)').matches ? window.ciutkanMenu() : (menuTerbuka = ! menuTerbuka)"
+                    title="Tampilkan / sembunyikan menu"
                     x-bind:aria-expanded="menuTerbuka.toString()"
                     aria-controls="sidebar-utama"
                     aria-label="Buka menu"
@@ -250,7 +276,7 @@
 
                 <nav class="flex-1 overflow-y-auto px-4 py-6" x-on:click="if ($event.target.closest('a')) menuTerbuka = false">
 
-                    <p class="mb-3 px-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
+                    <p class="judul-menu mb-3 px-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
                         Menu Utama
                     </p>
 
@@ -263,7 +289,7 @@
                                    {{ request()->routeIs('dashboard') ? 'bg-red-50 text-[#C62828]' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900' }}"
                         >
                             <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
-                            Dashboard
+                            <span class="label-menu truncate">Dashboard</span>
                         </a>
 
                         {{-- ================================================
@@ -277,7 +303,7 @@
                                    {{ request()->routeIs('inovator.inovasi.*') ? 'bg-red-50 text-[#C62828]' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900' }}"
                         >
                             <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
-                            Inovasi Saya
+                            <span class="label-menu truncate">Inovasi Saya</span>
                         </a>
 
                         @endif
@@ -293,7 +319,7 @@
                                    {{ request()->routeIs('verifikator.klaim.*') ? 'bg-red-50 text-[#C62828]' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900' }}"
                         >
                             <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
-                            Antrian Klaim
+                            <span class="label-menu truncate">Antrian Klaim</span>
                         </a>
 
                         <a
@@ -302,7 +328,7 @@
                                    {{ request()->routeIs('verifikator.riwayat.*') ? 'bg-red-50 text-[#C62828]' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900' }}"
                         >
                             <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                            Riwayat Keputusan
+                            <span class="label-menu truncate">Riwayat Keputusan</span>
                         </a>
 
                         <a
@@ -311,7 +337,7 @@
                                    {{ request()->routeIs('verifikator.laporan.*') ? 'bg-red-50 text-[#C62828]' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900' }}"
                         >
                             <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-                            Laporan & Rekapitulasi
+                            <span class="label-menu truncate">Laporan & Rekapitulasi</span>
                         </a>
 
                         <a
@@ -322,7 +348,7 @@
                             <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
                             </svg>
-                            Pengajuan Hapus
+                            <span class="label-menu truncate">Pengajuan Hapus</span>
                         </a>
 
                         @endif
@@ -338,7 +364,7 @@
                                    {{ request()->routeIs('admin.master-data*') ? 'bg-red-50 text-[#C62828]' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900' }}"
                         >
                             <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4"/></svg>
-                            Master Data
+                            <span class="label-menu truncate">Master Data</span>
                         </a>
 
                         <a
@@ -347,7 +373,7 @@
                                    {{ request()->routeIs('admin.opd.*') ? 'bg-red-50 text-[#C62828]' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900' }}"
                         >
                             <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0H5m14 0h2M5 21H3"/></svg>
-                            Kelola OPD
+                            <span class="label-menu truncate">Kelola OPD</span>
                         </a>
 
                         <a
@@ -356,7 +382,7 @@
                                    {{ request()->routeIs('admin.indikator.*') ? 'bg-red-50 text-[#C62828]' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900' }}"
                         >
                             <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
-                            Kelola Indikator
+                            <span class="label-menu truncate">Kelola Indikator</span>
                         </a>
 
                         <a
@@ -365,7 +391,7 @@
                                    {{ request()->routeIs('admin.kelola-akun*') || request()->routeIs('admin.akun.*') ? 'bg-red-50 text-[#C62828]' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900' }}"
                         >
                             <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
-                            Kelola Akun
+                            <span class="label-menu truncate">Kelola Akun</span>
                         </a>
 
                         <a
@@ -374,7 +400,7 @@
                                    {{ request()->routeIs('admin.log-audit.*') ? 'bg-red-50 text-[#C62828]' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900' }}"
                         >
                             <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-                            Log Audit
+                            <span class="label-menu truncate">Log Audit</span>
                         </a>
 
                         <a
@@ -383,7 +409,7 @@
                                    {{ request()->routeIs('verifikator.klaim.*') || request()->routeIs('verifikator.inovasi.*') ? 'bg-red-50 text-[#C62828]' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900' }}"
                         >
                             <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
-                            Klaim & Dokumen (lihat)
+                            <span class="label-menu truncate">Klaim & Dokumen (lihat)</span>
                         </a>
 
                         <a
@@ -392,7 +418,7 @@
                                    {{ request()->routeIs('admin.laporan.*') ? 'bg-red-50 text-[#C62828]' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900' }}"
                         >
                             <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
-                            Laporan & Rekapitulasi
+                            <span class="label-menu truncate">Laporan & Rekapitulasi</span>
                         </a>
 
                         <a
@@ -401,7 +427,7 @@
                                    {{ request()->routeIs('admin.kalibrasi.*') ? 'bg-red-50 text-[#C62828]' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900' }}"
                         >
                             <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
-                            Statistik Kalibrasi
+                            <span class="label-menu truncate">Statistik Kalibrasi</span>
                         </a>
 
                         <a
@@ -410,7 +436,7 @@
                                    {{ request()->routeIs('admin.api-token.*') ? 'bg-red-50 text-[#C62828]' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900' }}"
                         >
                             <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"/></svg>
-                            Token API & Ekspor
+                            <span class="label-menu truncate">Token API & Ekspor</span>
                         </a>
 
                         @endif

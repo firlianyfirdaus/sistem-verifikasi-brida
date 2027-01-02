@@ -39,6 +39,21 @@ class TampilanResponsifTest extends TestCase
         $this->assertStringContainsString('window.konfirmasi', $html);
     }
 
+    public function test_menu_samping_dapat_diciutkan_di_layar_lebar(): void
+    {
+        $inovasi = $this->buatInovasiScreening('Inovasi Contoh Tampilan');
+        $html = $this->actingAs($this->verifikator($inovasi->id_opd))
+            ->get(route('verifikator.klaim.index'))->assertOk()->getContent();
+
+        // Tombol menu tampil di semua ukuran layar; di layar lebar menu menciut menjadi ikon saja.
+        $this->assertMatchesRegularExpression('/<button[^>]*aria-controls="sidebar-utama"/s', $html);
+        preg_match('/<button[^>]*?class="([^"]*)"[^>]*?aria-controls="sidebar-utama"/s', $html, $m);
+        $this->assertStringNotContainsString('lg:hidden', $m[1] ?? '');
+        $this->assertStringContainsString('window.ciutkanMenu', $html);
+        $this->assertStringContainsString('html.menu-ciut #sidebar-utama', $html);
+        $this->assertStringContainsString('<span class="label-menu truncate">Antrian Klaim</span>', $html);
+    }
+
     public function test_tidak_ada_lagi_confirm_bawaan_peramban_di_tampilan(): void
     {
         $sisa = [];

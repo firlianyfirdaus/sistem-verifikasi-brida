@@ -7,7 +7,7 @@ Sebelum mulai, jalankan `npm run build` dan biarkan worker menyala di terminal t
 
 ## Semua peran
 
-- [ ] Perkecil jendela peramban (lebar ponsel): menu samping tersembunyi, tombol menu (tiga garis) membuka dan menutupnya; tabel lebar dapat digeser ke samping.
+- [ ] Di layar lebar, tombol menu (tiga garis) menciutkan menu samping menjadi ikon saja dan pilihan itu tetap saat pindah halaman. Perkecil jendela (lebar ponsel): menu samping tersembunyi, tombol yang sama membuka dan menutupnya; tabel lebar dapat digeser ke samping.
 - [ ] Setiap tindakan hapus, cabut, reset, atau kirim menampilkan dialog konfirmasi bergaya aplikasi (bukan kotak bawaan peramban); tombol Batal membatalkan tindakan.
 
 ## Inovator
